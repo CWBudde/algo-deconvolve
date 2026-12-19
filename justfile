@@ -14,36 +14,46 @@ fmt:
 check-formatted:
     treefmt --allow-missing-formatter --fail-on-change
 
-# Run linters
+# Run linters, in the library module and in bench/
 lint:
     golangci-lint run --timeout=2m ./...
+    cd bench && golangci-lint run --timeout=3m ./...
 
 # Run linters with auto-fix
 lint-fix:
     golangci-lint run --fix --timeout=2m ./...
+    cd bench && golangci-lint run --fix --timeout=3m ./...
 
-# Ensure go.mod is tidy
+# Ensure go.mod is tidy, in both modules
 check-tidy:
     go mod tidy
     git diff --exit-code go.mod
     if [ -f go.sum ]; then git diff --exit-code go.sum; fi
+    cd bench && go mod tidy
+    git diff --exit-code bench/go.mod bench/go.sum
 
-# Run all tests
+# Run all tests. bench/ is a module of its own (see bench/doc.go), so
+# `go test ./...` at the root does not reach it.
 test:
     go test ./...
+    cd bench && go test ./...
 
 # Run tests with race detector
 test-race:
     go test -race ./...
+    cd bench && go test -race ./...
 
-# Run tests with coverage
+# Run tests with coverage; bench/ gets a report of its own
 test-coverage:
     go test -coverprofile=coverage.out ./...
     go tool cover -html=coverage.out -o coverage.html
+    cd bench && go test -coverprofile=coverage.out ./...
+    cd bench && go tool cover -html=coverage.out -o coverage.html
 
 # Run benchmarks
 bench:
     go test -run=^$ -bench=. -benchmem ./...
+    cd bench && go test -run=^$ -bench=. -benchmem ./...
 
 # Download the external test audio listed in testdata/sources.json
 corpus-fetch *ARGS:
