@@ -103,12 +103,18 @@ func ExternalGrid(root string) ([]Scenario, error) {
 // the peak), at most duration seconds are kept, the result is resampled to
 // sampleRate and scaled to the peak DryPeak. A file that is cut short is
 // faded out over 5 ms; a file shorter than duration is returned whole.
+//
+// duration must round to at least one sample, both at the rate of the file
+// and at sampleRate. Less than that is an error, as is a file of which
+// nothing is left at sampleRate.
 func LoadDry(path string, sampleRate int, duration float64) ([]float64, error) {
 	switch {
 	case sampleRate <= 0:
 		return nil, errors.New("bench: sample rate must be positive")
 	case !(duration > 0) || math.IsInf(duration, 0):
 		return nil, errors.New("bench: duration must be positive and finite")
+	case math.Round(duration*float64(sampleRate)) < 1:
+		return nil, fmt.Errorf("bench: a duration of %g s is shorter than one sample at %d Hz", duration, sampleRate)
 	}
 
 	f, err := os.Open(path)
@@ -125,6 +131,13 @@ func LoadDry(path string, sampleRate int, duration float64) ([]float64, error) {
 	channels, rate := buf.Format.NumChannels, buf.Format.SampleRate
 	if channels < 1 || rate <= 0 {
 		return nil, fmt.Errorf("bench: %s has %d channels at %d Hz", path, channels, rate)
+	}
+
+	// The lengths to keep stay floats: a long duration in samples need not
+	// fit an int.
+	want := math.Round(duration * float64(rate))
+	if want < 1 {
+		return nil, fmt.Errorf("bench: a duration of %g s is shorter than one sample of %s at %d Hz", duration, path, rate)
 	}
 
 	x := make([]float64, len(buf.Data)/channels)
@@ -147,8 +160,8 @@ func LoadDry(path string, sampleRate int, duration float64) ([]float64, error) {
 	x = x[start:]
 
 	cut := false
-	if want := int(math.Round(duration * float64(rate))); len(x) > want {
-		x, cut = x[:want], true
+	if float64(len(x)) > want {
+		x, cut = x[:int(want)], true
 	}
 
 	if rate != sampleRate {
@@ -156,10 +169,16 @@ func LoadDry(path string, sampleRate int, duration float64) ([]float64, error) {
 		if err != nil {
 			return nil, fmt.Errorf("bench: resample %s from %d to %d Hz: %w", path, rate, sampleRate, err)
 		}
+
+		// A few samples at a high rate are less than one at a low rate.
+		if len(x) == 0 {
+			return nil, fmt.Errorf("bench: nothing is left of %s after resampling from %d to %d Hz", path, rate, sampleRate)
+		}
 	}
 
-	if want := int(math.Round(duration * float64(sampleRate))); len(x) > want {
-		x = x[:want]
+	// At least one sample: the duration was checked against sampleRate above.
+	if want = math.Round(duration * float64(sampleRate)); float64(len(x)) > want {
+		x = x[:int(want)]
 	}
 
 	if cut {

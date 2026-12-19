@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/cwbudde/wav"
@@ -137,10 +138,127 @@ func TestLoadDryShortFileAndErrors(t *testing.T) {
 		{silent, testRate, 1},
 		{short, 0, 1},
 		{short, testRate, 0},
+		{short, testRate, -1},
+		{short, testRate, math.NaN()},
+		{short, testRate, math.Inf(1)},
 	} {
 		if _, err := LoadDry(bad.path, bad.rate, bad.duration); err == nil {
 			t.Errorf("LoadDry(%s, %d, %g): no error", filepath.Base(bad.path), bad.rate, bad.duration)
 		}
+	}
+}
+
+// TestLoadDryDurationBelowOneSample asks for less than one sample. That is an
+// error and must not reach the code that takes the peak of what is left.
+func TestLoadDryDurationBelowOneSample(t *testing.T) {
+	t.Parallel()
+
+	const rate = 96000
+
+	tone := make([]float32, rate/10)
+	for i := range tone {
+		tone[i] = float32(0.5 * math.Cos(2*math.Pi*1000*float64(i)/rate))
+	}
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "tone.wav")
+	slow := filepath.Join(dir, "slow.wav")
+
+	writeTestWAV(t, path, rate, 1, tone)
+	writeTestWAV(t, slow, 8000, 1, tone)
+
+	for _, tc := range []struct {
+		name     string
+		path     string
+		rate     int
+		duration float64
+	}{
+		// 0.096 samples of the file: the cut would leave nothing.
+		{"no resampling", path, rate, 1e-6},
+		{"both rates", path, testRate, 1e-6},
+		// Two samples of the file, but 0.16 samples at the requested rate.
+		{"requested rate", path, 8000, 2e-5},
+		// Two samples at the requested rate, but 0.16 samples of the file.
+		{"file rate", slow, rate, 2e-5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			x, err := LoadDry(tc.path, tc.rate, tc.duration)
+			if err == nil {
+				t.Fatalf("LoadDry(%d Hz, %g s) returned %d samples and no error", tc.rate, tc.duration, len(x))
+			}
+
+			if !strings.Contains(err.Error(), "shorter than one sample") {
+				t.Errorf("LoadDry(%d Hz, %g s): %v, want an error that names the duration as too short", tc.rate, tc.duration, err)
+			}
+		})
+	}
+
+	// Half a sample rounds up to one: the shortest duration that is accepted.
+	// One sample that is cut from a longer file is faded to zero, which is
+	// reported as silence.
+	if _, err := LoadDry(path, rate, 0.5/rate); err == nil || !strings.Contains(err.Error(), "silent after the cut") {
+		t.Errorf("LoadDry of one sample: %v, want the error of a file that is silent after the cut", err)
+	}
+
+	x, err := LoadDry(path, rate, 2.0/rate)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(x) != 2 {
+		t.Errorf("len = %d, want 2", len(x))
+	}
+}
+
+// TestLoadDryShortestFilesAndLongestDuration covers the ends of the input: a
+// file without samples, a file of one sample, and a duration beyond what an
+// int can count in samples.
+func TestLoadDryShortestFilesAndLongestDuration(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	empty := filepath.Join(dir, "empty.wav")
+	single := filepath.Join(dir, "single.wav")
+	short := filepath.Join(dir, "short.wav")
+
+	tone := make([]float32, 4800)
+	for i := range tone {
+		tone[i] = float32(0.5 * math.Cos(2*math.Pi*440*float64(i)/testRate))
+	}
+
+	writeTestWAV(t, empty, testRate, 1, nil)
+	writeTestWAV(t, single, 96000, 1, []float32{0.5})
+	writeTestWAV(t, short, testRate, 1, tone)
+
+	if x, err := LoadDry(empty, testRate, 1); err == nil {
+		t.Errorf("LoadDry of a file without samples returned %d samples and no error", len(x))
+	}
+
+	// One sample at 96 kHz is a file like any other.
+	x, err := LoadDry(single, 96000, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(x) != 1 || math.Abs(x[0]) != DryPeak {
+		t.Errorf("LoadDry of one sample: %v, want one sample of %g", x, DryPeak)
+	}
+
+	// At 8 kHz it is a twelfth of a sample: the resampler returns nothing.
+	if x, err := LoadDry(single, 8000, 1); err == nil || !strings.Contains(err.Error(), "nothing is left") {
+		t.Errorf("LoadDry of a twelfth of a sample: %d samples and %v, want the error that nothing is left", len(x), err)
+	}
+
+	// 1e300 s is finite, but its length in samples is not an int.
+	x, err = LoadDry(short, testRate, 1e300)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(x) != len(tone) {
+		t.Errorf("len = %d, want the %d samples of the file", len(x), len(tone))
 	}
 }
 
