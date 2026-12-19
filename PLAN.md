@@ -97,11 +97,9 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       filter-design signatures) and tag a first release. Needed by 1.1. The same
       for `algo-mixedphase` (pins `algo-dsp` v0.5.1, `algo-fft` v0.6.10, no tag),
       needed by 5.2.
-      (2026-12-19) — partial: algo-acoustics#19 bumps every sibling and is
-      merged; the first tag, proposed as v0.2.0, does not exist yet.
-      algo-acoustics#20 is open: it bumps `algo-dsp` to v0.17.0, which the
-      release gate requires, and makes the release guard run under bash 3.2;
-      the tag follows its merge. The module uses
+      (2026-12-19) — partial: the `algo-acoustics` half is done. v0.2.0 is its
+      first tag; it pins `algo-dsp` v0.17.0 (algo-acoustics#19, #20, #21). The
+      `algo-mixedphase` half is open. `algo-acoustics` uses
       `go-sofa` v0.3.1, released for this: v0.3.0 `Save` failed on Windows
       (go-sofa#43). The `algo-mixedphase` bump is on the local branch
       `chore/bump-siblings`, not pushed: it compiles with no code change, but 12

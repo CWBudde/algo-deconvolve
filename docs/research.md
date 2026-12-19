@@ -731,8 +731,8 @@ Surveyed on 2026-12-18 from the local checkouts; the `algo-dsp` rows were
 updated on 2026-12-19 for v0.17.0. Versions: `algo-fft` v0.8.0, `algo-dsp`
 v0.17.0 (v0.15.0 changed the filter-design signatures against v0.13),
 `algo-vecmath` v0.1.3, `algo-approx` v0.2.0, `algo-tensor` v0.5.0, `algo-pde`
-v0.3.0. `algo-acoustics` and `algo-mixedphase` have no tags. `algo-acoustics`
-pins `algo-dsp` v0.16.0 on `main`; `algo-mixedphase` still pins v0.5.1.
+v0.3.0, `algo-acoustics` v0.2.0 (its first tag; it pins `algo-dsp` v0.17.0).
+`algo-mixedphase` has no tag and still pins `algo-dsp` v0.5.1.
 
 | Need                                                                   | Package                                             | Identifiers                                                                                        |
 | ---------------------------------------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
