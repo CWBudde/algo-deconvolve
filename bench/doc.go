@@ -27,8 +27,18 @@
 // and a ray-traced energy histogram for the late part. PolackIR and RoomIR
 // state where they deviate from the model and from algo-acoustics.
 //
+// # Scoring
+//
+// An Estimator turns a Case into an estimate of the dry signal and of the
+// impulse response. Run generates a set of scenarios, scores every estimator
+// on each with the metrics package of the library and returns one table, to
+// be written as text or JSON (PLAN item 1.2). Case.Truth hands the ground
+// truth to the scorer for a single case.
+//
 // # Module
 //
 // The package is a module of its own, so that algo-acoustics does not become a
-// dependency of the library (PLAN, open decisions).
+// dependency of the library (PLAN, open decisions). It uses the library
+// module from the directory above it (the replace directive in go.mod), not a
+// released version.
 package bench
