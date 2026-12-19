@@ -13,8 +13,8 @@ other dry signal into the same space.
 > convolution, generated from seeds), the scorer in [metrics/](metrics/doc.go)
 > (errors of `T60`, EDT, `DRR`, `C50` and `C80`, distances of the decay curve,
 > the waveform and the spectrum of the impulse response, SI-SDR of the direct
-> sound, re-synthesis error; one table per estimator and scenario as text and
-> JSON, filled by `bench.Run`) and the downloader for real recordings in
+> sound, re-synthesis error; one table with a row per estimator and scenario, as text
+> and JSON, filled by `bench.Run`) and the downloader for real recordings in
 > `cmd/corpus`. The literature review, the theory and the recommended approach
 > are in [docs/research.md](docs/research.md); the roadmap is in
 > [PLAN.md](PLAN.md).

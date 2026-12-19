@@ -196,9 +196,11 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       raised by 3 dB reads `DRR` −3.0000 dB; an orthogonal error at −20 dB
       reads NPM −20.043 dB, the exact value of the formula; noise at −15 dB
       reads SI-SDR 15.00000 dB; the late part doubled reads 6.0206 dB late and
-      0 early. A value that does not exist is NaN (`null` in JSON): for the dry
-      control these are `T60`, EDT, the late distance and the errors of `DRR`,
-      `C50` and `C80`. Open points are in 1.4.
+      0 early. The window of the `DRR` sits at `PreDelay`, not at the largest
+      sample: a reflection of 1.2 at 10 ms reads −2.88 dB, where
+      `measure/ir.DRR` gives 5.77 dB. A value that does not exist is NaN
+      (`null` in JSON): for the dry control these are `T60`, EDT, the late
+      distance and the errors of `DRR`, `C50` and `C80`. Open points are in 1.4.
 - [ ] 1.3 `bench` — Floor and ceiling estimators, so that every later number has
       a scale: (a) the trivial split `ĥ = δ, ŝ = y`; (b) oracle parameters: true
       `T60(f)`/`DRR` → 2.4 synthesis; (c) oracle source: `ĥ` by non-blind
@@ -207,12 +209,12 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
 - [ ] 1.4 `bench`, `metrics` — Open points from 1.1 and 1.2: (a) a log-spectral
       distance smoothed in fractional octaves: on raw bins two realisations of
       one statistical tail read 7.7 dB (late) and 6.8 dB (early), so a perfect
-      parametric IR of 2.4 cannot read near 0; (b) `DRR` taken at `PreDelay`:
-      `measure/ir.DRR` centres on the absolute peak, which is the direct path
-      in all 120 `Grid` cases but need not be in an estimate (an option
-      upstream first); (c) `RoomIR` close to two walls still fails with
-      band-dependent absorption (the −60 dB pre-ringing guard), and a
-      reflection that falls on the direct sample changes the scale of the IR;
+      parametric IR of 2.4 cannot read near 0; (b) a mark for decay times
+      that are those of the octave filter: a unit impulse followed by zeros
+      reads `T60` 0.07 s at 63 Hz down to 0.001 s at 8 kHz, which matters for
+      the trivial split of 1.3 (a); (c) `RoomIR` close to two walls still
+      fails with band-dependent absorption (the −60 dB pre-ringing guard), and
+      a reflection that falls on the direct sample changes the scale of the IR;
       (d) render `Grid` once for the tests that walk it: the `bench` tests take
       24 s, 9 s before 1.2; (e) Morgan 1998 and Le Roux 2019 are missing in
       research §10.
