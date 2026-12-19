@@ -67,7 +67,9 @@ func (a *analysis) compare(h, est []float64) ChannelReport {
 		})
 	}
 
-	split := max(1, int(math.Round(a.cfg.splitMs*1e-3*a.fs)))
+	// Limited as a float first: a very long split need not fit an int.
+	longest := float64(max(len(h), len(est)))
+	split := max(1, int(math.Min(math.Round(a.cfg.splitMs*1e-3*a.fs), longest)))
 	ch.LSDEarly = logSpectralDistance(h[:min(split, len(h))], est[:min(split, len(est))], a.fs)
 	ch.LSDLate = logSpectralDistance(h[min(split, len(h)):], est[min(split, len(est)):], a.fs)
 
@@ -87,7 +89,12 @@ func (a *analysis) measure(h []float64) side {
 		return s
 	}
 
-	if v, err := a.an.DRR(h, a.cfg.drrWindowMs); err == nil {
+	// measure/ir.Analyzer.DRR centres its window on the largest sample. Here
+	// the direct path is sample 0 whatever its level, and the part of that
+	// window from the direct path on is the samples 0 to w. Their energy over
+	// the energy after them is the clarity with the boundary at w + 1 samples.
+	w := math.Round(a.cfg.drrWindowMs * 1e-3 * a.fs)
+	if v, err := a.an.Clarity(h, 1000*(w+1)/a.fs); err == nil {
 		s.drr = v
 	}
 

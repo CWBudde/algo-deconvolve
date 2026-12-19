@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/cwbudde/algo-dsp/dsp/filter/bank"
@@ -227,7 +228,7 @@ func TestScoreSISDR(t *testing.T) {
 	// The estimate of the trivial split holds the reverberation: what follows
 	// the end of s counts as distortion.
 	longer := mustScore(t, tc.truth, tc.truth.Y[0], tc.h, tc.pre).SISDR
-	if !(longer < 15) {
+	if !(longer < 15) || math.IsInf(longer, 0) {
 		t.Errorf("SI-SDR of the observation against s = %.2f dB, want a finite value below 15 dB", longer)
 	}
 }
@@ -890,4 +891,56 @@ func TestScoreUndefinedValues(t *testing.T) {
 			t.Errorf("early distance %g dB, late distance %g dB, want 0 and 0", ch.LSDEarly, ch.LSDLate)
 		}
 	})
+}
+
+// TestScoreDRRAtTheDirectPath checks that the direct-sound window of the DRR
+// sits at PreDelay (definition A) and not at the largest sample: a reflection
+// that is louder than the direct path is reverberant energy.
+func TestScoreDRRAtTheDirectPath(t *testing.T) {
+	t.Parallel()
+
+	tc := newTestCase(t)
+
+	const reflection = testRate / 100 // 10 ms after the direct path
+
+	loud := slices.Clone(tc.h)
+	loud[tc.pre+reflection] = 1.2
+
+	// The ratio by hand: the samples of the window, the direct path first,
+	// over all that follow.
+	ratio := func(h []float64, windowMs float64) float64 {
+		w := int(math.Round(windowMs * 1e-3 * testRate))
+
+		return 10 * math.Log10(sumSquares(h[tc.pre:tc.pre+w+1])/sumSquares(h[tc.pre+w+1:]))
+	}
+
+	for _, windowMs := range []float64{0, 1, 20} {
+		used := windowMs
+		if used == 0 {
+			used = mir.DefaultDRRWindowMs
+		}
+
+		r, err := Score(monoTruth(t, tc.s, loud, tc.pre), &Estimate{S: tc.s, H: [][]float64{tc.h}, PreDelay: []int{tc.pre}},
+			Options{DRRWindowMs: windowMs})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		drr := r.Channels[0].DRR
+		t.Logf("window %g ms: DRR %.4f dB with the reflection, %.4f dB without, error %+.4f dB", used, drr.True, drr.Estimate, drr.Error)
+
+		if !near(drr.True, ratio(loud, used), 1e-9) {
+			t.Errorf("window %g ms: true DRR = %.6f dB, want %.6f dB around the direct path", used, drr.True, ratio(loud, used))
+		}
+
+		if !near(drr.Estimate, ratio(tc.h, used), 1e-9) {
+			t.Errorf("window %g ms: estimated DRR = %.6f dB, want %.6f dB", used, drr.Estimate, ratio(tc.h, used))
+		}
+	}
+
+	// With the default window the reflection is reverberant energy that the
+	// estimate lacks, so the estimate reads too high.
+	if e := mustScore(t, monoTruth(t, tc.s, loud, tc.pre), tc.s, tc.h, tc.pre).Channels[0].DRR.Error; !(e > 0) {
+		t.Errorf("DRR error = %+.4f dB, want a positive one", e)
+	}
 }

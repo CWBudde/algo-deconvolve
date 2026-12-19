@@ -141,10 +141,14 @@ type ChannelReport struct {
 	// absent. The noise-compensated decay times of
 	// measure/ir.Analyzer.AnalyzeBands are used.
 	Bands []BandReport
-	// DRR is the direct-to-reverberant ratio in dB with a direct-sound
-	// window of ±Options.DRRWindowMs around the largest sample, which is the
-	// direct path in an impulse response by definition A
-	// (measure/ir.Analyzer.DRR), with the error in dB.
+	// DRR is the direct-to-reverberant ratio in dB, with the error in dB: the
+	// energy from the direct path to Options.DRRWindowMs after it, both
+	// included, over the energy after that. The window sits at PreDelay
+	// (definition A), not at the largest sample as in
+	// measure/ir.Analyzer.DRR, so a reflection that is louder than the direct
+	// path counts as reverberant. Where the direct path is the largest sample
+	// and nothing precedes it, the two agree. It is +Inf if nothing follows
+	// the window and −Inf if the window holds no energy.
 	DRR Pair
 	// C50 and C80 are the clarity in dB, the energy of the first 50 ms and
 	// 80 ms from the direct path on over the energy after them
@@ -201,8 +205,9 @@ type ChannelReport struct {
 	// with y and ŝ * ĥ both starting at sample 0 and the shorter one
 	// continued by zeros. It needs no alignment: delay moved between ŝ and
 	// ĥ leaves the convolution unchanged. For the true pair it is the level
-	// of the noise in y; it is −Inf for an exact re-synthesis and NaN if y
-	// has no energy.
+	// of the noise in y. Without noise it is −Inf only where the convolution
+	// is exact; the FFT convolution of longer signals leaves about −300 dB.
+	// It is NaN if y has no energy.
 	Resynthesis float64
 }
 
@@ -238,8 +243,11 @@ type Report struct {
 // searched.
 //
 // A quantity that does not exist for the given input is NaN in the report:
-// the reverberation time of a unit impulse, the late spectrum of an impulse
-// response that ends before the split. Score returns an error only for input
+// the reverberation time of a unit impulse of one sample, the late spectrum
+// of an impulse response that ends before the split. A unit impulse that is
+// followed by zeros is not such a case: its decay times are those of the
+// octave filters (about 0.07 s at 63 Hz), and they grow with the number of
+// zeros that the fit can see. Score returns an error only for input
 // that is not a case at all: a nil argument, a sample rate that is not
 // positive, an empty signal, channel counts that do not agree, a pre-delay
 // outside its impulse response, a sample that is not finite, or an option

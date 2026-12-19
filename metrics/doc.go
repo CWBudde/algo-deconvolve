@@ -64,8 +64,8 @@
 //     takes its ground truth from the tools of that corpus. This package
 //     reports the error of one case, with the ground truth measured by
 //     algo-dsp/measure/ir on the known impulse response (direct-sound window
-//     of ±2.5 ms for DRR); statistics over the rows of a Table are left to the
-//     caller.
+//     of 2.5 ms from the direct path on for DRR); statistics over the rows of
+//     a Table are left to the caller.
 //   - T60 is T30, the slope between −5 dB and −35 dB of the decay curve. Where
 //     measure/ir gives no T30, because the decay does not stay 10 dB above the
 //     noise floor down to −35 dB, it is T20 (−5 dB to −25 dB), and each value
@@ -73,11 +73,14 @@
 //     T30 can be compared with a T20.
 //   - An estimate that is not an impulse response by definition A is not
 //     rejected. Clarity, the decay curve and the spectra start at sample
-//     PreDelay whatever is there. measure/ir places the direct-sound window
-//     of the DRR at the absolute peak of what it is given, here the response
-//     from PreDelay on, and starts the decay times of a band at the peak of
-//     the band signal: if the direct path of ĥ is not its largest sample from
-//     PreDelay on, its DRR is that of the peak.
+//     PreDelay whatever is there, and so does the direct-sound window of the
+//     DRR: measure/ir.Analyzer.DRR centres it on the absolute peak, which
+//     need not be the direct path, so the ratio is taken with
+//     measure/ir.Analyzer.Clarity from PreDelay on. measure/ir starts the
+//     decay times of a band at the peak of the band signal.
+//   - The decay times of a band cannot be shorter than those of its octave
+//     filter. An impulse response that is a unit impulse followed by zeros
+//     reads about 0.07 s at 63 Hz and 0.001 s at 8 kHz, not "no value".
 //   - NPM and SI-SDR are computed without a search for the best lag, in the
 //     alignment given above. Le Roux et al. define the SI-SDR for signals of
 //     one length; here the shorter one counts as continued by zeros.
