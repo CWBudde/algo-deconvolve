@@ -291,7 +291,10 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       measure `Grid` again: the bump
       changes every ray-traced IR, so the numbers of 1.1 for the rooms
       (`T30` 0.32–0.49 s, `DRR` −10.8…+8.0 dB) no longer hold. Check whether
-      the two workarounds for the late field (0.10) are still needed.
+      the two workarounds in `RoomIR` for the open late-field findings of
+      0.10 are still needed: the noise from `HistogramToPoissonBuffer` instead
+      of `RaytraceEngine.RenderMono`, and the level match before the mixing
+      time instead of the alignment in `Renderer`.
       **Reuse:** `algo-acoustics` (`raytrace.RayTracer`,
       `hybrid.HistogramToPoissonBuffer`).
       **Done when:** the per-band `T30` of the ray-traced rooms is within 10 %
