@@ -10,6 +10,7 @@ require (
 )
 
 require (
+	github.com/cwbudde/algo-vecmath v0.1.3 // indirect
 	github.com/go-audio/riff v1.0.0 // indirect
 	golang.org/x/sys v0.40.0 // indirect
 )
