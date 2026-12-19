@@ -18,7 +18,7 @@ identifiability limits (§1.2) and the chosen method layers (§9). The roadmap i
 ## Commands
 
 ```bash
-just test   # go test ./...
+just test   # go test ./... in the library module and in bench/ (a module of its own)
 just lint   # golangci-lint
 just fmt    # treefmt: gofumpt, gci, shfmt, prettier
 just ci     # everything CI runs

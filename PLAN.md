@@ -21,7 +21,9 @@ Every item carries up to three lines:
 
 - **Default definition of "direct sound"**: A (anechoic, IR includes a unit
   direct path) or B (direct + early kept in the dry signal), §3. The proposal is
-  A, with B as an option.
+  A, with B as an option. Decided so far (2026-12-19): the bench stores its
+  ground truth by A; B follows from that pair. The default of the public API is
+  still open.
 - **Scope of v0.1**: mono and stereo recordings of one source in one room (§4,
   cases a–c). Full mixes only after source separation; `algo-separate` is still
   a skeleton, so this is not near.
@@ -34,9 +36,10 @@ Every item carries up to three lines:
   WebAssembly, plain HTML/CSS/JS, hand-drawn canvas plots, GitHub Pages) with
   the Web Worker and ES modules of `algo-mixedphase`. The alternative is the
   React/Vite/TypeScript stack of `algo-audio-editor`, which is much heavier.
-- **`algo-acoustics` as a dependency** (item 1.1): it pulls in a CLI framework
-  and SOFA and GLL readers. The proposal is to keep it out of the library's
-  `go.mod` by putting the scenario generator in a nested module `bench/`.
+- **`algo-acoustics` as a dependency** (item 1.1): decided (2026-12-19). The
+  scenario generator is the nested module `bench/`, so `algo-acoustics` stays
+  out of the library's `go.mod`. The consequence: packages of the root module
+  cannot import the bench in their tests, so scoring runs live in `bench/`.
 - **Learned prior** (Phase 9): in scope only if the classical layers plateau.
   `algo-tensor` cannot run a U-Net or a diffusion model today (§9.1).
 
@@ -115,6 +118,19 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       too slowly, or its low reading on stationary noise moves the `T60` or
       `DRR` estimate.
       **Refs:** Cohen 2003.
+- [ ] 0.10 `algo-acoustics` — The ray tracer decays faster than Sabine or
+      Eyring predict. Found while building 1.1, in a shoebox of 6 × 4.5 × 2.8 m
+      with uniform walls: at an absorption of 0.05 the energy histogram of
+      `raytrace.RayTracer` gives `T60` 0.6–0.9 s where Eyring gives 2.1 s; at
+      0.3 it gives about 0.25 s against 0.30 s. The excess is 30–70 dB/s,
+      larger in the high bands and about the same for every absorption and
+      scattering coefficient tried. The cause is not investigated. It caps the
+      room scenarios of 1.1 near 1 s. Two smaller findings on the same path,
+      which `bench` works around: `RaytraceEngine.RenderMono` renders the late
+      field as white noise from `t = 0`, so it puts energy ahead of the direct
+      sound (1 % of the total in one probe) and drops the per-band decay; and
+      `Renderer` left a step of about +5 dB at the crossover in a probe with
+      scattering walls. Needed by 1.1 only for rooms with `T60` above 1 s.
 
 ## Phase 1: Bench
 
@@ -129,7 +145,7 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       (EGFxSet); Richter 2024 (EARS).
       **Reuse:** `github.com/cwbudde/wav`; `algo-fft.ConvolveReal64`;
       `algo-dsp/dsp/resample`.
-- [ ] 1.1 `bench` — Synthetic ground truth: convolve dry signals with known IRs,
+- [x] 1.1 `bench` — Synthetic ground truth: convolve dry signals with known IRs,
       add noise at a chosen SNR, and keep `s`, `h`, `y`. IRs: image-source and
       ray-traced shoebox rooms, mono and stereo pairs, plus Polack tails with a
       chosen `T60(f)` and `DRR`. Dry material: synthetic signals (impulse trains,
@@ -142,6 +158,20 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       **Reuse:** `algo-acoustics` (`scene`, `ism.ISMSolver`, `ir.RenderMono`,
       `Renderer.RenderStereo`, `ir.RenderMonoPoisson`); `algo-dsp/dsp/signal`
       (noise, sweeps, impulses); `algo-fft.ConvolveReal64`.
+      (2026-12-19) — done as the nested module `bench/`. `Grid` holds 120
+      scenarios at 48 kHz (14 tail and control conditions and 6 room
+      conditions, each with the 6 dry kinds) and renders in 8 s. Measured:
+      `y − v` equals `s * h` to 2.6e-15 and the SNR is met to 0.0001 dB; the
+      direct path is exactly 1.0 with zeros before it in all 120 cases; Polack
+      tails meet the `DRR` to 0.001 dB and the per-band `T60` within 3.8 %
+      (63 Hz–8 kHz) when `T60` is flat or falls by 10 % per octave. Where it
+      falls by a third per octave, the band above reads up to 14 % long,
+      because the octave filter of the analysis passes the slower band below.
+      The rooms reach `T30` 0.32–0.49 s at 1 kHz and `DRR` −10.8…+8.0 dB;
+      longer rooms wait for 0.10. Stereo is a spaced pair of omnidirectional
+      microphones, not `Renderer.RenderStereo`, which is binaural and needs an
+      HRTF set. Real dry signals come from `ExternalGrid` (12 OpenAIR files ×
+      2 tails), which is skipped without the corpus.
 - [ ] 1.2 `metrics` — Scorer for an estimate `(ŝ, ĥ)`: per-band `T60`/EDT error,
       `DRR`, `C50`, `C80`, EDC distance, NPM, early/late log-spectral distance,
       SI-SDR of `ŝ`, and the re-synthesis error `‖y − ŝ * ĥ‖`. One table per
