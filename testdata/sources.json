@@ -1,0 +1,517 @@
+{
+  "sets": [
+    {
+      "name": "diffrir",
+      "title": "DIFFRIR: music played and recorded in four real rooms, with the measured IR of the same path",
+      "licence": "CC-BY-4.0",
+      "record": "https://zenodo.org/records/11195833",
+      "cite": "M. Wang, R. Sawata, S. Clarke, R. Gao, S. Wu, J. Wu: Hearing Anything Anywhere, CVPR 2024",
+      "note": "Real dry/IR/wet triplets at 48 kHz. dry is the loopback of the signal sent to the loudspeaker, ir the swept-sine measurement of the same loudspeaker-microphone path (671884 samples), wet the recording; the files are time-aligned so that dry convolved with ir estimates wet. mono{row} is a measurement microphone, bin{row} a binaural microphone (2 channels). The music clips come from the Free Music Archive dataset and carry production reverb of their own; their per-track licences are not listed in the record. xyzs.npy holds all microphone positions in metres, the rows used here are 0 and 5 (mono) and 0 and 1 (binaural).",
+      "archives": [
+        {
+          "url": "https://zenodo.org/api/records/11195833/files/classroomBase.zip/content",
+          "arrays": [
+            {
+              "member": "classroomBase/RIRs.npy",
+              "axes": "rl",
+              "rows": [
+                0,
+                5
+              ],
+              "sampleRate": 48000,
+              "out": "diffrir/classroom/mono{row}_ir.wav"
+            },
+            {
+              "member": "classroomBase/music.npy",
+              "axes": "rsl",
+              "rows": [
+                0,
+                5
+              ],
+              "sampleRate": 48000,
+              "out": "diffrir/classroom/mono{row}_song{song}_wet.wav"
+            },
+            {
+              "member": "classroomBase/music_dls.npy",
+              "axes": "rsl",
+              "rows": [
+                0,
+                5
+              ],
+              "sampleRate": 48000,
+              "out": "diffrir/classroom/mono{row}_song{song}_dry.wav"
+            },
+            {
+              "member": "classroomBase/bin_RIRs.npy",
+              "axes": "rcl",
+              "rows": [
+                0,
+                1
+              ],
+              "sampleRate": 48000,
+              "out": "diffrir/classroom/bin{row}_ir.wav"
+            },
+            {
+              "member": "classroomBase/bin_music.npy",
+              "axes": "rscl",
+              "rows": [
+                0,
+                1
+              ],
+              "sampleRate": 48000,
+              "out": "diffrir/classroom/bin{row}_song{song}_wet.wav"
+            },
+            {
+              "member": "classroomBase/bin_music_dls.npy",
+              "axes": "rsl",
+              "rows": [
+                0,
+                1
+              ],
+              "sampleRate": 48000,
+              "out": "diffrir/classroom/bin{row}_song{song}_dry.wav"
+            }
+          ],
+          "files": [
+            {
+              "member": "classroomBase/xyzs.npy",
+              "out": "diffrir/classroom/xyzs.npy"
+            },
+            {
+              "member": "classroomBase/bin_xyzs.npy",
+              "out": "diffrir/classroom/bin_xyzs.npy"
+            }
+          ]
+        },
+        {
+          "url": "https://zenodo.org/api/records/11195833/files/dampenedBase.zip/content",
+          "arrays": [
+            {
+              "member": "dampenedBase/RIRs.npy",
+              "axes": "rl",
+              "rows": [
+                0,
+                5
+              ],
+              "sampleRate": 48000,
+              "out": "diffrir/dampened/mono{row}_ir.wav"
+            },
+            {
+              "member": "dampenedBase/music.npy",
+              "axes": "rsl",
+              "rows": [
+                0,
+                5
+              ],
+              "sampleRate": 48000,
+              "out": "diffrir/dampened/mono{row}_song{song}_wet.wav"
+            },
+            {
+              "member": "dampenedBase/music_dls.npy",
+              "axes": "rsl",
+              "rows": [
+                0,
+                5
+              ],
+              "sampleRate": 48000,
+              "out": "diffrir/dampened/mono{row}_song{song}_dry.wav"
+            },
+            {
+              "member": "dampenedBase/bin_RIRs.npy",
+              "axes": "rcl",
+              "rows": [
+                0,
+                1
+              ],
+              "sampleRate": 48000,
+              "out": "diffrir/dampened/bin{row}_ir.wav"
+            },
+            {
+              "member": "dampenedBase/bin_music.npy",
+              "axes": "rscl",
+              "rows": [
+                0,
+                1
+              ],
+              "sampleRate": 48000,
+              "out": "diffrir/dampened/bin{row}_song{song}_wet.wav"
+            },
+            {
+              "member": "dampenedBase/bin_music_dls.npy",
+              "axes": "rsl",
+              "rows": [
+                0,
+                1
+              ],
+              "sampleRate": 48000,
+              "out": "diffrir/dampened/bin{row}_song{song}_dry.wav"
+            }
+          ],
+          "files": [
+            {
+              "member": "dampenedBase/xyzs.npy",
+              "out": "diffrir/dampened/xyzs.npy"
+            },
+            {
+              "member": "dampenedBase/bin_xyzs.npy",
+              "out": "diffrir/dampened/bin_xyzs.npy"
+            }
+          ]
+        },
+        {
+          "url": "https://zenodo.org/api/records/11195833/files/hallwayBase.zip/content",
+          "arrays": [
+            {
+              "member": "hallwayBase/RIRs.npy",
+              "axes": "rl",
+              "rows": [
+                0,
+                5
+              ],
+              "sampleRate": 48000,
+              "out": "diffrir/hallway/mono{row}_ir.wav"
+            },
+            {
+              "member": "hallwayBase/music.npy",
+              "axes": "rsl",
+              "rows": [
+                0,
+                5
+              ],
+              "sampleRate": 48000,
+              "out": "diffrir/hallway/mono{row}_song{song}_wet.wav"
+            },
+            {
+              "member": "hallwayBase/music_dls.npy",
+              "axes": "rsl",
+              "rows": [
+                0,
+                5
+              ],
+              "sampleRate": 48000,
+              "out": "diffrir/hallway/mono{row}_song{song}_dry.wav"
+            },
+            {
+              "member": "hallwayBase/bin_RIRs.npy",
+              "axes": "rcl",
+              "rows": [
+                0,
+                1
+              ],
+              "sampleRate": 48000,
+              "out": "diffrir/hallway/bin{row}_ir.wav"
+            },
+            {
+              "member": "hallwayBase/bin_music.npy",
+              "axes": "rscl",
+              "rows": [
+                0,
+                1
+              ],
+              "sampleRate": 48000,
+              "out": "diffrir/hallway/bin{row}_song{song}_wet.wav"
+            },
+            {
+              "member": "hallwayBase/bin_music_dls.npy",
+              "axes": "rsl",
+              "rows": [
+                0,
+                1
+              ],
+              "sampleRate": 48000,
+              "out": "diffrir/hallway/bin{row}_song{song}_dry.wav"
+            }
+          ],
+          "files": [
+            {
+              "member": "hallwayBase/xyzs.npy",
+              "out": "diffrir/hallway/xyzs.npy"
+            },
+            {
+              "member": "hallwayBase/bin_xyzs.npy",
+              "out": "diffrir/hallway/bin_xyzs.npy"
+            }
+          ]
+        },
+        {
+          "url": "https://zenodo.org/api/records/11195833/files/complexBase.zip/content",
+          "arrays": [
+            {
+              "member": "complexBase/RIRs.npy",
+              "axes": "rl",
+              "rows": [
+                0,
+                5
+              ],
+              "sampleRate": 48000,
+              "out": "diffrir/complex/mono{row}_ir.wav"
+            },
+            {
+              "member": "complexBase/music.npy",
+              "axes": "rsl",
+              "rows": [
+                0,
+                5
+              ],
+              "sampleRate": 48000,
+              "out": "diffrir/complex/mono{row}_song{song}_wet.wav"
+            },
+            {
+              "member": "complexBase/music_dls.npy",
+              "axes": "rsl",
+              "rows": [
+                0,
+                5
+              ],
+              "sampleRate": 48000,
+              "out": "diffrir/complex/mono{row}_song{song}_dry.wav"
+            },
+            {
+              "member": "complexBase/bin_RIRs.npy",
+              "axes": "rcl",
+              "rows": [
+                0,
+                1
+              ],
+              "sampleRate": 48000,
+              "out": "diffrir/complex/bin{row}_ir.wav"
+            },
+            {
+              "member": "complexBase/bin_music.npy",
+              "axes": "rscl",
+              "rows": [
+                0,
+                1
+              ],
+              "sampleRate": 48000,
+              "out": "diffrir/complex/bin{row}_song{song}_wet.wav"
+            },
+            {
+              "member": "complexBase/bin_music_dls.npy",
+              "axes": "rsl",
+              "rows": [
+                0,
+                1
+              ],
+              "sampleRate": 48000,
+              "out": "diffrir/complex/bin{row}_song{song}_dry.wav"
+            }
+          ],
+          "files": [
+            {
+              "member": "complexBase/xyzs.npy",
+              "out": "diffrir/complex/xyzs.npy"
+            },
+            {
+              "member": "complexBase/bin_xyzs.npy",
+              "out": "diffrir/complex/bin_xyzs.npy"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "arni",
+      "title": "Arni: IRs of one room with variable wall absorption",
+      "licence": "CC-BY-4.0",
+      "record": "https://zenodo.org/records/6985104",
+      "cite": "K. Prawda, S. J. Schlecht, V. Välimäki: Calibrating the Sabine and Eyring formulas, JASA 152(2), 2022",
+      "note": "Measured IRs, 2.4 s at 44.1 kHz, 32-bit float, not normalised (peaks near 0.01, direct sound 42 to 49 ms after the start). numClosed is the number of the 55 wall panels in the closed, reflective state; numComb is the panel combination, mic the receiver (1 to 5). One combination each for 0, 5, 25, 45 and 55 closed panels, receivers 1, 3 and 5, first sweep. Broadband T20 measured on these files: about 0.45, 0.46, 0.6, 0.85 and 1.2 s.",
+      "archives": [
+        {
+          "url": "https://zenodo.org/api/records/6985104/files/IR_Arni_upload_numClosed_0-5.zip/content",
+          "files": [
+            {
+              "match": "^IR_numClosed_(?:0_numComb_1|5_numComb_442)_mic_[135]_sweep_1\\.wav$",
+              "out": "arni/${0}"
+            }
+          ]
+        },
+        {
+          "url": "https://zenodo.org/api/records/6985104/files/IR_Arni_upload_numClosed_16-25.zip/content",
+          "files": [
+            {
+              "match": "^IR_numClosed_25_numComb_2442_mic_[135]_sweep_1\\.wav$",
+              "out": "arni/${0}"
+            }
+          ]
+        },
+        {
+          "url": "https://zenodo.org/api/records/6985104/files/IR_Arni_upload_numClosed_36-45.zip/content",
+          "files": [
+            {
+              "match": "^IR_numClosed_45_numComb_4442_mic_[135]_sweep_1\\.wav$",
+              "out": "arni/${0}"
+            }
+          ]
+        },
+        {
+          "url": "https://zenodo.org/api/records/6985104/files/IR_Arni_upload_numClosed_46-55.zip/content",
+          "files": [
+            {
+              "match": "^IR_numClosed_55_numComb_0_mic_[135]_sweep_1\\.wav$",
+              "out": "arni/${0}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "egfxset",
+      "title": "EGFxSet: electric guitar notes, direct and through the reverb of an amplifier",
+      "licence": "CC-BY-4.0",
+      "record": "https://zenodo.org/records/7044411",
+      "cite": "H. Pedroza, G. Meza, I. R. Roman: EGFxSet: Electric guitar tones processed through real effects of distortion, modulation, delay and reverb, ISMIR 2022 late-breaking demo, doi:10.5281/zenodo.7044411",
+      "note": "Real dry/wet pairs without an IR: each note (5 s, 48 kHz, 24 bit, file name string-fret) was recorded direct and then played through the reverb section of an Orange CR-60 combo amplifier set to plate, spring and hall (reverb amount 1.0, clean channel). The direct signal has no room in it; the processed files also carry the colouration of the amplifier. Whether clean and processed files are sample-aligned is not documented. Middle pickup, frets 0, 3, 7, 12 and 19 on all six strings.",
+      "archives": [
+        {
+          "url": "https://zenodo.org/api/records/7044411/files/Clean.zip/content",
+          "files": [
+            {
+              "match": "^Clean/Middle/([1-6]-(?:0|3|7|12|19))\\.wav$",
+              "out": "egfxset/clean/${1}.wav"
+            }
+          ]
+        },
+        {
+          "url": "https://zenodo.org/api/records/7044411/files/Plate-Reverb.zip/content",
+          "files": [
+            {
+              "match": "^Plate Reverb/Middle/([1-6]-(?:0|3|7|12|19))\\.wav$",
+              "out": "egfxset/plate/${1}.wav"
+            }
+          ]
+        },
+        {
+          "url": "https://zenodo.org/api/records/7044411/files/Spring-Reverb.zip/content",
+          "files": [
+            {
+              "match": "^Spring Reverb/Middle/([1-6]-(?:0|3|7|12|19))\\.wav$",
+              "out": "egfxset/spring/${1}.wav"
+            }
+          ]
+        },
+        {
+          "url": "https://zenodo.org/api/records/7044411/files/Hall-Reverb.zip/content",
+          "files": [
+            {
+              "match": "^Hall Reverb/Middle/([1-6]-(?:0|3|7|12|19))\\.wav$",
+              "out": "egfxset/hall/${1}.wav"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "openair",
+      "title": "OpenAIR anechoic recordings: instruments, voice and a starter pistol",
+      "licence": "CC-BY-SA-4.0",
+      "record": "https://zenodo.org/records/1186905",
+      "cite": "Anechoic audio database of www.openairlib.net (University of York), snapshot of 26 February 2018",
+      "note": "Dry sources recorded in an anechoic chamber, mono, mostly 96 kHz. The Zenodo record is tagged CC BY-SA 4.0, but its description says the originals are CC BY-SA or CC BY-NC without a per-file list; check openair.hosted.york.ac.uk before redistributing a file. The archive on Zenodo is a truncated upload without a zip directory, so it is read front to back (about 550 MB) and its last member is unreadable.",
+      "archives": [
+        {
+          "url": "https://zenodo.org/api/records/1186905/files/anechoic_openAIRlib_ccsa.zip/content",
+          "stream": true,
+          "files": [
+            {
+              "member": "anechoic_openAIRlib_ccsa/A_Pavane/complete_-_treble_front-ed-16bit.wav",
+              "out": "openair/viol-consort-treble.wav"
+            },
+            {
+              "member": "anechoic_openAIRlib_ccsa/Bass_Viol/bvf-piece.wav",
+              "out": "openair/bass-viol-piece.wav"
+            },
+            {
+              "member": "anechoic_openAIRlib_ccsa/Bass_Viol/bvf-pizz-arp.wav",
+              "out": "openair/bass-viol-pizzicato.wav"
+            },
+            {
+              "member": "anechoic_openAIRlib_ccsa/Classical_Bassoon/b1-sc.wav",
+              "out": "openair/bassoon-scale.wav"
+            },
+            {
+              "member": "anechoic_openAIRlib_ccsa/Classical_Bassoon/b1c-piece.wav",
+              "out": "openair/bassoon-piece.wav"
+            },
+            {
+              "member": "anechoic_openAIRlib_ccsa/Natural_Baroque_Trumpet/tr-1780-fanfare-32.wav",
+              "out": "openair/trumpet-fanfare.wav"
+            },
+            {
+              "member": "anechoic_openAIRlib_ccsa/Natural_Baroque_Trumpet/tr-1780-piece1-t-32.wav",
+              "out": "openair/trumpet-piece.wav"
+            },
+            {
+              "member": "anechoic_openAIRlib_ccsa/Operatic_Voice/singing.wav",
+              "out": "openair/voice-singing.wav"
+            },
+            {
+              "member": "anechoic_openAIRlib_ccsa/Pocket_Cornet/tr-1912-piece5-st-32.wav",
+              "out": "openair/cornet-piece.wav"
+            },
+            {
+              "member": "anechoic_openAIRlib_ccsa/Pocket_Cornet/tr-1912-sc-32.wav",
+              "out": "openair/cornet-scale.wav"
+            },
+            {
+              "member": "anechoic_openAIRlib_ccsa/Starter_Pistol/anechoic_gunshot_0.wav",
+              "out": "openair/starter-pistol.wav"
+            },
+            {
+              "member": "anechoic_openAIRlib_ccsa/Tenor_Viol/tvf-pizz.wav",
+              "out": "openair/tenor-viol-pizzicato.wav"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ears",
+      "title": "EARS: anechoic speech, four speakers",
+      "licence": "CC-BY-NC-4.0",
+      "restricted": "non-commercial use only",
+      "record": "https://github.com/facebookresearch/ears_dataset",
+      "cite": "J. Richter et al.: EARS: An Anechoic Fullband Speech Dataset Benchmarked for Speech Enhancement and Dereverberation, Interspeech 2024",
+      "note": "Dry speech recorded in an anechoic chamber at 48 kHz. Two read passages and two sentence blocks per speaker, regular speaking style.",
+      "archives": [
+        {
+          "url": "https://github.com/facebookresearch/ears_dataset/releases/download/dataset/p001.zip",
+          "files": [
+            {
+              "match": "^p001/((?:rainbow|sentences)_0[12]_regular)\\.wav$",
+              "out": "ears/p001_${1}.wav"
+            }
+          ]
+        },
+        {
+          "url": "https://github.com/facebookresearch/ears_dataset/releases/download/dataset/p002.zip",
+          "files": [
+            {
+              "match": "^p002/((?:rainbow|sentences)_0[12]_regular)\\.wav$",
+              "out": "ears/p002_${1}.wav"
+            }
+          ]
+        },
+        {
+          "url": "https://github.com/facebookresearch/ears_dataset/releases/download/dataset/p003.zip",
+          "files": [
+            {
+              "match": "^p003/((?:rainbow|sentences)_0[12]_regular)\\.wav$",
+              "out": "ears/p003_${1}.wav"
+            }
+          ]
+        },
+        {
+          "url": "https://github.com/facebookresearch/ears_dataset/releases/download/dataset/p004.zip",
+          "files": [
+            {
+              "match": "^p004/((?:rainbow|sentences)_0[12]_regular)\\.wav$",
+              "out": "ears/p004_${1}.wav"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

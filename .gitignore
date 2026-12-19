@@ -1,0 +1,34 @@
+# Binaries and executables
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+
+# Testing and coverage
+.coverprofile
+coverage.txt
+coverage.html
+*.prof
+
+# IDEs and Editors
+.vscode/
+.idea/
+*.swp
+*~
+
+# Operating System
+.DS_Store
+
+# Misc
+.env
+.tmp/
+
+
+# AI agents
+.claude/
+.ccbatch/
+
+# External test audio, fetched by cmd/corpus (see testdata/README.md)
+/testdata/external/
+/testdata/generated/

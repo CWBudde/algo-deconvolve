@@ -1,0 +1,46 @@
+# algo-deconvolve
+
+Blind deconvolution of reverberant audio in Go. A recording made in a room goes
+in. Two things come out: the **direct sound** (the recording with the room
+removed) and an **impulse response** that a convolution reverb can load to put any
+other dry signal into the same space.
+
+**Module**: `github.com/cwbudde/algo-deconvolve`
+
+> **Status: research.** Nothing is implemented yet. The literature review, the
+> theory and the recommended approach are in [docs/research.md](docs/research.md);
+> the roadmap is in [PLAN.md](PLAN.md).
+
+## The problem in one paragraph
+
+A recording is `y = s * h + v`: the dry source `s` convolved with the room's
+impulse response `h`, plus noise. Recovering both from `y` alone is ill-posed:
+any filter can be moved from one factor to the other (docs/research.md §1.2).
+`algo-deconvolve` therefore returns the most plausible split under explicit
+priors: a unit direct path, an exponentially decaying late tail per frequency
+band, and a temporally sparse source. With stereo recordings of a real room the
+early part becomes identifiable from the cross-relation between the channels.
+
+## Planned layers
+
+1. Parametric room estimation (`T60(f)`, `DRR`, pre-delay) and a synthesised IR.
+2. Linear-prediction dereverberation (WPE) and a "pseudo-intrusive" IR.
+3. Joint refinement with a subband decay operator and an NMF source prior.
+4. Stereo refinement of the early reflections from the cross-relation.
+5. An informed mode for the case where the dry signal is known.
+
+A browser demo (Go compiled to WebAssembly, like the
+[algo-dsp demo](https://cwbudde.github.io/algo-dsp/)) is planned on top of the
+public API: load a recording, listen to the direct sound, inspect and export the
+impulse response.
+
+Built on [algo-fft](https://github.com/cwbudde/algo-fft),
+[algo-dsp](https://github.com/cwbudde/algo-dsp),
+[algo-vecmath](https://github.com/cwbudde/algo-vecmath),
+[algo-mixedphase](https://github.com/cwbudde/algo-mixedphase) and, for
+ground-truth test IRs, [algo-acoustics](https://github.com/cwbudde/algo-acoustics).
+docs/research.md §9.1 lists what each one provides and what is still missing.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

@@ -1,0 +1,48 @@
+# treefmt configuration for algo-deconvolve
+
+[global]
+excludes = [
+    "**/.gitignore",
+    "**/.git/**",
+    "go.sum",
+    "go.mod",
+    "**/*.txt",
+    "CHANGELOG.md",
+    "LICENSE",
+
+    "**/*.wav",
+    "**/testdata/**",
+    "testdata/**",
+
+    "bin/**",
+    "dist/**",
+    "coverage.out",
+    "coverage.html",
+]
+
+[formatter.gofumpt]
+command = "gofumpt"
+options = ["-w"]
+includes = ["*.go"]
+
+[formatter.gci]
+command = "gci"
+options = ["write"]
+includes = ["*.go"]
+priority = 1
+
+[formatter.shellcheck]
+command = "shellcheck"
+includes = ["*.sh"]
+
+[formatter.shfmt]
+command = "shfmt"
+options = ["-s", "-w"]
+includes = ["*.sh"]
+priority = 1
+
+[formatter.prettier]
+command = "prettier"
+options = ["-w"]
+includes = ["*.md", "*.yaml", "*.yml", "*.json"]
+excludes = ["**/*.sops.*"]
