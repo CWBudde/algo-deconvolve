@@ -172,18 +172,51 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       microphones, not `Renderer.RenderStereo`, which is binaural and needs an
       HRTF set. Real dry signals come from `ExternalGrid` (12 OpenAIR files ×
       2 tails), which is skipped without the corpus.
-- [ ] 1.2 `metrics` — Scorer for an estimate `(ŝ, ĥ)`: per-band `T60`/EDT error,
+- [x] 1.2 `metrics` — Scorer for an estimate `(ŝ, ĥ)`: per-band `T60`/EDT error,
       `DRR`, `C50`, `C80`, EDC distance, NPM, early/late log-spectral distance,
       SI-SDR of `ŝ`, and the re-synthesis error `‖y − ŝ * ĥ‖`. One table per
       estimator × scenario, as text and JSON.
       **Refs:** §7; Eaton 2016 (ACE protocol for `T60`/`DRR` scoring).
       **Reuse:** `algo-dsp/measure/ir` (after 0.1), `dsp/filter/bank.Octave`,
       `dsp/conv`.
+      (2026-12-19) — done as the package `metrics` of the library module
+      (`Score`, and `Table` as text and JSON) and `bench.Run` with the
+      `Estimator` interface; `bench/go.mod` uses the library through a
+      `replace`. `T60` (T30, else T20), EDT, `DRR`, `C50`, `C80` and the
+      Schroeder curve come from `measure/ir`; NPM, SI-SDR, the log-spectral
+      and the EDC distance are written here. The IRs are compared from their
+      direct path, the pre-delay error is a number of its own, and no lag is
+      searched. Measured: the truth against itself on all 120 `Grid` scenarios
+      has every defined error at exactly 0, NPM −Inf and SI-SDR +Inf. Its
+      re-synthesis error is the noise level ‖v‖/‖y‖, which is
+      −10·log10(1 + 10^(SNR/10)): −10.41 dB at 10 dB SNR, and within 0.05 dB
+      of −SNR only from 20 dB up. A `T60` 20 % longer reads +16.3…+24.9 % per
+      band on Polack tails (3 pairs of seeds) and +19.99…+20.02 % on decaying
+      tones; on Gaussian tails the bands below 1 kHz read +12.5…+23.3 %. A tail
+      raised by 3 dB reads `DRR` −3.0000 dB; an orthogonal error at −20 dB
+      reads NPM −20.043 dB, the exact value of the formula; noise at −15 dB
+      reads SI-SDR 15.00000 dB; the late part doubled reads 6.0206 dB late and
+      0 early. A value that does not exist is NaN (`null` in JSON): for the dry
+      control these are `T60`, EDT, the late distance and the errors of `DRR`,
+      `C50` and `C80`. Open points are in 1.4.
 - [ ] 1.3 `bench` — Floor and ceiling estimators, so that every later number has
       a scale: (a) the trivial split `ĥ = δ, ŝ = y`; (b) oracle parameters: true
       `T60(f)`/`DRR` → 2.4 synthesis; (c) oracle source: `ĥ` by non-blind
       deconvolution of `y` by the true `s`.
       **Reuse:** `algo-dsp/dsp/conv.Deconvolve` (`DeconvWiener`).
+- [ ] 1.4 `bench`, `metrics` — Open points from 1.1 and 1.2: (a) a log-spectral
+      distance smoothed in fractional octaves: on raw bins two realisations of
+      one statistical tail read 7.7 dB (late) and 6.8 dB (early), so a perfect
+      parametric IR of 2.4 cannot read near 0; (b) `DRR` taken at `PreDelay`:
+      `measure/ir.DRR` centres on the absolute peak, which is the direct path
+      in all 120 `Grid` cases but need not be in an estimate (an option
+      upstream first); (c) `RoomIR` close to two walls still fails with
+      band-dependent absorption (the −60 dB pre-ringing guard), and a
+      reflection that falls on the direct sample changes the scale of the IR;
+      (d) render `Grid` once for the tests that walk it: the `bench` tests take
+      24 s, 9 s before 1.2; (e) Morgan 1998 and Le Roux 2019 are missing in
+      research §10.
+      **Reuse:** `algo-dsp/dsp/spectrum.SmoothFractionalOctave`.
 
 ## Phase 2: Parametric layer (§5.1)
 

@@ -7,12 +7,17 @@ other dry signal into the same space.
 
 **Module**: `github.com/cwbudde/algo-deconvolve`
 
-> **Status: research.** No estimator is implemented yet. What exists is the test
-> material: the synthetic ground truth in [bench/](bench/doc.go) (dry signals,
-> impulse responses and their noisy convolution, generated from seeds) and the
-> downloader for real recordings in `cmd/corpus`. The literature review, the
-> theory and the recommended approach are in [docs/research.md](docs/research.md);
-> the roadmap is in [PLAN.md](PLAN.md).
+> **Status: research.** No estimator is implemented yet. What exists is the
+> bench that every estimator will be scored by: the synthetic ground truth in
+> [bench/](bench/doc.go) (dry signals, impulse responses and their noisy
+> convolution, generated from seeds), the scorer in [metrics/](metrics/doc.go)
+> (errors of `T60`, EDT, `DRR`, `C50` and `C80`, distances of the decay curve,
+> the waveform and the spectrum of the impulse response, SI-SDR of the direct
+> sound, re-synthesis error; one table per estimator and scenario as text and
+> JSON, filled by `bench.Run`) and the downloader for real recordings in
+> `cmd/corpus`. The literature review, the theory and the recommended approach
+> are in [docs/research.md](docs/research.md); the roadmap is in
+> [PLAN.md](PLAN.md).
 
 ## The problem in one paragraph
 
