@@ -1,0 +1,365 @@
+package metrics
+
+import (
+	"math"
+
+	"github.com/cwbudde/algo-dsp/dsp/conv"
+	"github.com/cwbudde/algo-dsp/dsp/filter/bank"
+	"github.com/cwbudde/algo-dsp/dsp/spectrum"
+	mir "github.com/cwbudde/algo-dsp/measure/ir"
+	algofft "github.com/cwbudde/algo-fft"
+)
+
+const (
+	// The frequency range of the log-spectral distance in Hz: the outer
+	// edges of the octave bands from 63 Hz to 8 kHz (IEC 61260, base 10),
+	// 1000·10^(0.3·k) for k = −4.5 and k = 3.5.
+	lsdLowHz  = 44.668359215096316
+	lsdHighHz = 11220.184543019634
+	// lsdBinsPerLowHz sets the FFT length of the log-spectral distance: the
+	// bin spacing is at most lsdLowHz / lsdBinsPerLowHz.
+	lsdBinsPerLowHz = 4
+	// lsdRangeDB is the dynamic range of a spectrum in the log-spectral
+	// distance: bins further below the largest one are raised to that level.
+	lsdRangeDB = 120.0
+)
+
+// analysis holds what Score needs to compare the impulse responses of one
+// case.
+type analysis struct {
+	cfg     config
+	fs      float64
+	an      *mir.Analyzer
+	octaves *bank.Bank
+}
+
+// side holds the quantities of one impulse response, taken from its direct
+// path on.
+type side struct {
+	bands         []mir.BandMetrics // nil if the response has no energy
+	drr, c50, c80 float64
+	edc           []float64 // nil if the response has no energy
+}
+
+// compare fills the part of a ChannelReport that compares two impulse
+// responses. Both start at their direct path (definition A of
+// docs/research.md §3): h and est are the responses from sample PreDelay on.
+func (a *analysis) compare(h, est []float64) ChannelReport {
+	truth, estimate := a.measure(h), a.measure(est)
+
+	ch := ChannelReport{
+		DRR:         difference(truth.drr, estimate.drr),
+		C50:         difference(truth.c50, estimate.c50),
+		C80:         difference(truth.c80, estimate.c80),
+		EDCDistance: edcDistance(truth.edc, estimate.edc, a.cfg.edcFloorDB),
+	}
+
+	for i, band := range a.octaves.Bands() {
+		t60, from, edt := decayTimes(truth.bands, i)
+		t60Hat, fromHat, edtHat := decayTimes(estimate.bands, i)
+
+		ch.Bands = append(ch.Bands, BandReport{
+			CenterFreq:      band.CenterFreq,
+			T60:             relative(t60, t60Hat),
+			T60TrueFrom:     from,
+			T60EstimateFrom: fromHat,
+			EDT:             relative(edt, edtHat),
+		})
+	}
+
+	split := max(1, int(math.Round(a.cfg.splitMs*1e-3*a.fs)))
+	ch.LSDEarly = logSpectralDistance(h[:min(split, len(h))], est[:min(split, len(est))], a.fs)
+	ch.LSDLate = logSpectralDistance(h[min(split, len(h)):], est[min(split, len(est)):], a.fs)
+
+	return ch
+}
+
+// measure computes the room-acoustic quantities of one impulse response that
+// starts at its direct path. Every quantity that measure/ir cannot give is
+// NaN.
+func (a *analysis) measure(h []float64) side {
+	nan := math.NaN()
+	s := side{drr: nan, c50: nan, c80: nan}
+
+	// measure/ir reads an impulse response without energy as one with
+	// infinite clarity; here it has no clarity at all.
+	if sumSquares(h) == 0 {
+		return s
+	}
+
+	if v, err := a.an.DRR(h, a.cfg.drrWindowMs); err == nil {
+		s.drr = v
+	}
+
+	if v, err := a.an.Clarity(h, 50); err == nil {
+		s.c50 = v
+	}
+
+	if v, err := a.an.Clarity(h, 80); err == nil {
+		s.c80 = v
+	}
+
+	if curve, err := a.an.SchroederIntegral(h); err == nil {
+		s.edc = curve
+	}
+
+	if a.octaves.NumBands() > 0 {
+		if bands, err := a.an.AnalyzeBands(h, a.octaves); err == nil {
+			s.bands = bands
+		}
+	}
+
+	return s
+}
+
+// decayTimes returns the reverberation time of band i, the range it was
+// taken from, and the early decay time. measure/ir reports a decay time it
+// cannot measure as 0; here it is NaN.
+func decayTimes(bands []mir.BandMetrics, i int) (t60 float64, from DecaySource, edt float64) {
+	t60, edt = math.NaN(), math.NaN()
+
+	if i >= len(bands) || bands[i].DecayErr != nil {
+		return t60, DecayNone, edt
+	}
+
+	d := bands[i].Decay
+
+	switch {
+	case d.T30 > 0:
+		t60, from = d.T30, DecayT30
+	case d.T20 > 0:
+		t60, from = d.T20, DecayT20
+	}
+
+	if d.EDT > 0 {
+		edt = d.EDT
+	}
+
+	return t60, from, edt
+}
+
+// difference returns a Pair whose error is the estimate minus the truth.
+func difference(truth, estimate float64) Pair {
+	return Pair{True: truth, Estimate: estimate, Error: estimate - truth}
+}
+
+// relative returns a Pair whose error is in % of the true value.
+func relative(truth, estimate float64) Pair {
+	return Pair{True: truth, Estimate: estimate, Error: 100 * (estimate/truth - 1)}
+}
+
+// edcDistance returns the mean absolute difference of two energy decay
+// curves in dB, as defined at ChannelReport.EDCDistance. A nil curve is that
+// of an impulse response without energy.
+func edcDistance(a, b []float64, floor float64) float64 {
+	if a == nil || b == nil {
+		return math.NaN()
+	}
+
+	// The curves do not rise, so each is above the floor on a prefix.
+	above := func(curve []float64) int {
+		n := 0
+		for n < len(curve) && curve[n] > floor {
+			n++
+		}
+
+		return n
+	}
+
+	at := func(curve []float64, i int) float64 {
+		if i >= len(curve) {
+			return floor
+		}
+
+		return math.Max(curve[i], floor)
+	}
+
+	n := max(above(a), above(b))
+	if n == 0 {
+		return math.NaN()
+	}
+
+	sum := 0.0
+	for i := range n {
+		sum += math.Abs(at(a, i) - at(b, i))
+	}
+
+	return sum / float64(n)
+}
+
+// logSpectralDistance returns the log-spectral distance in dB of two parts
+// of impulse responses, as defined at ChannelReport.LSDEarly.
+func logSpectralDistance(a, b []float64, fs float64) float64 {
+	if sumSquares(a) == 0 || sumSquares(b) == 0 {
+		return math.NaN()
+	}
+
+	n := 2
+	for n < max(len(a), len(b)) || float64(n) < lsdBinsPerLowHz*fs/lsdLowHz {
+		n *= 2
+	}
+
+	lo := max(1, int(math.Ceil(lsdLowHz*float64(n)/fs)))
+	hi := min(n/2, int(math.Floor(lsdHighHz*float64(n)/fs)))
+
+	if hi < lo {
+		return math.NaN()
+	}
+
+	plan, err := algofft.NewPlanReal64(n)
+	if err != nil {
+		return math.NaN()
+	}
+
+	levelsA, okA := spectrumLevels(plan, a, lo, hi)
+	levelsB, okB := spectrumLevels(plan, b, lo, hi)
+
+	if !okA || !okB {
+		return math.NaN()
+	}
+
+	sum := 0.0
+
+	for k := range levelsA {
+		d := levelsA[k] - levelsB[k]
+		sum += d * d
+	}
+
+	return math.Sqrt(sum / float64(len(levelsA)))
+}
+
+// spectrumLevels returns the level in dB of the bins lo to hi of the
+// spectrum of x, padded with zeros to the length of the plan and limited
+// from below to lsdRangeDB under the largest of these bins. It reports false
+// if x has no energy in these bins.
+func spectrumLevels(plan *algofft.PlanReal[float64, complex128], x []float64, lo, hi int) ([]float64, bool) {
+	padded := make([]float64, plan.Len())
+	copy(padded, x)
+
+	bins := make([]complex128, plan.SpectrumLen())
+
+	err := plan.Forward(bins, padded)
+	if err != nil {
+		return nil, false
+	}
+
+	power := spectrum.Power(bins[lo : hi+1])
+	largest := 0.0
+
+	for _, p := range power {
+		largest = math.Max(largest, p)
+	}
+
+	if !(largest > 0) || math.IsInf(largest, 1) {
+		return nil, false
+	}
+
+	floor := largest * math.Pow(10, -lsdRangeDB/10)
+	for k, p := range power {
+		power[k] = 10 * math.Log10(math.Max(p, floor))
+	}
+
+	return power, true
+}
+
+// npm returns the normalised projection misalignment in dB of the estimate
+// est against the impulse response h, as defined at ChannelReport.NPM. The
+// two are aligned at their direct paths (definition A of docs/research.md
+// §3): sample pre of h corresponds to sample preHat of est.
+func npm(h []float64, pre int, est []float64, preHat int) float64 {
+	hh, he, ee := products(h, pre, est, preHat)
+
+	switch {
+	case hh == 0:
+		return math.NaN()
+	case ee == 0:
+		return 0
+	}
+
+	return 10 * math.Log10(residual(h, pre, est, preHat, he/ee)/hh)
+}
+
+// siSDR returns the scale-invariant signal-to-distortion ratio in dB of the
+// estimate est of the dry signal s, as defined at Report.SISDR. est is
+// delayed by delay samples first: sample i of s corresponds to sample
+// i − delay of est.
+func siSDR(s, est []float64, delay int) float64 {
+	ss, se, ee := products(s, 0, est, -delay)
+	if ss == 0 || ee == 0 {
+		return math.NaN()
+	}
+
+	alpha := se / ss
+
+	return 10 * math.Log10(alpha*alpha*ss/residual(est, -delay, s, 0, alpha))
+}
+
+// products returns the inner products aᵀa, aᵀb and bᵀb of two signals that
+// are aligned at one sample each: sample ia of a corresponds to sample ib of
+// b. Both are continued by zeros.
+func products(a []float64, ia int, b []float64, ib int) (aa, ab, bb float64) {
+	for j := -max(ia, ib); j < max(len(a)-ia, len(b)-ib); j++ {
+		x, y := at(a, ia+j), at(b, ib+j)
+		aa += x * x
+		ab += x * y
+		bb += y * y
+	}
+
+	return aa, ab, bb
+}
+
+// residual returns ‖a − gain·b‖² for two signals aligned as in products.
+func residual(a []float64, ia int, b []float64, ib int, gain float64) float64 {
+	sum := 0.0
+
+	for j := -max(ia, ib); j < max(len(a)-ia, len(b)-ib); j++ {
+		d := at(a, ia+j) - gain*at(b, ib+j)
+		sum += d * d
+	}
+
+	return sum
+}
+
+// resynthesisError returns the re-synthesis error in dB, as defined at
+// ChannelReport.Resynthesis. s and h are an estimate by definition A of
+// docs/research.md §3; the pre-delay of h does not matter here.
+func resynthesisError(y, s, h []float64) (float64, error) {
+	synthesis, err := conv.Convolve(s, h)
+	if err != nil {
+		return 0, err
+	}
+
+	yy, rr := 0.0, 0.0
+
+	for i := range max(len(y), len(synthesis)) {
+		v := at(y, i)
+		d := v - at(synthesis, i)
+		yy += v * v
+		rr += d * d
+	}
+
+	if yy == 0 {
+		return math.NaN(), nil
+	}
+
+	return 10 * math.Log10(rr/yy), nil
+}
+
+// at returns x[i], or 0 outside x.
+func at(x []float64, i int) float64 {
+	if i < 0 || i >= len(x) {
+		return 0
+	}
+
+	return x[i]
+}
+
+// sumSquares returns the energy of x.
+func sumSquares(x []float64) float64 {
+	e := 0.0
+	for _, v := range x {
+		e += v * v
+	}
+
+	return e
+}
