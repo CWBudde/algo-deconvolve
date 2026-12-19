@@ -27,10 +27,10 @@ Every item carries up to three lines:
 - **Scope of v0.1**: mono and stereo recordings of one source in one room (§4,
   cases a–c). Full mixes only after source separation; `algo-separate` is still
   a skeleton, so this is not near.
-- **Home of the linear algebra** (item 0.5). No sibling exports Cholesky, least
-  squares, an eigen-solver, L-BFGS or Levenberg–Marquardt, but `algo-mixedphase`
-  and `algo-tom` each hold unexported copies. The proposal is one new shared
-  module seeded from those copies. The alternatives are a package in
+- **Home of the linear algebra** (item 0.5): decided (2026-12-19). It is the
+  new public module `github.com/cwbudde/algo-linalg`, seeded from the
+  unexported copies in `algo-mixedphase` and `algo-tom`. Those two keep their
+  copies for now; switching them is their own work. Not chosen: a package in
   `algo-vecmath`, or `internal/linalg` here, which would be a third copy.
 - **Web stack** (Phase 3): the proposal follows `algo-dsp` (Go compiled to
   WebAssembly, plain HTML/CSS/JS, hand-drawn canvas plots, GitHub Pages) with
@@ -61,7 +61,9 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       with its decay times are merged (algo-dsp#80) and released in `algo-dsp`
       v0.17.0. The Lundeby constants come from a secondary description
       (pyrato), not from the 1995 paper. What remains is the decay-plus-noise
-      model fit, which waits for the Levenberg–Marquardt solver of 0.5.
+      model fit, which waits for the Levenberg–Marquardt solver of 0.5: it is
+      written (algo-linalg#1) and the fit can start once that module has a
+      tag. `algo-dsp` is at v0.18.0 by now.
 - [x] 0.2 `algo-dsp` — Noise PSD tracking by minimum statistics, next to the
       mean-profile `restoration.NewNoiseProfile`. Needed by 2.1, 2.5.
       **Refs:** Martin 2001.
@@ -90,6 +92,29 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       **Reuse:** unexported `normal.go`, `lbfgs.go`, `complexls.go` in
       `algo-mixedphase/mixedphase`; unexported `linalg.go` in
       `algo-tom/physical/match`.
+      (2026-12-19) — partial: written as the new public module
+      `github.com/cwbudde/algo-linalg` and open as algo-linalg#1; not merged,
+      not tagged. Package `linalg`: `Cholesky` and `CholeskyComplex` with
+      solves for several right-hand sides, `LeastSquares` and
+      `LeastSquaresComplex` (Householder QR with column pivoting, not the
+      normal equations), and `EigenHermitian` (cyclic Jacobi), which this item
+      did not name but `algo-tom` holds. Package `optimize`: `LBFGS` and
+      `LevenbergMarquardt` with a general residual function. Standard library
+      only. Measured there: Cholesky residual 5.6e-16 (real) and 7.0e-16
+      (complex); a 60×10 Vandermonde fit to 2.6e-11 where the normal equations
+      give 7.2e-5; the certified values of the NIST problems Misra1a, Lanczos3
+      and BoxBOD, and 51 of 52 runs of 26 NIST problems from both starts with
+      default options and no Jacobian. A review before the pull request found
+      that the eigen-solver returned wrong results without an error for
+      repeated eigenvalues in a complex basis; that and the smaller findings
+      are fixed in the same pull request. Limits that matter here: Cholesky
+      does not detect every singular matrix, so 4.2 must load the diagonal;
+      least squares takes one right-hand side per solve; the difference
+      Jacobian of `LevenbergMarquardt` needs `TypicalSize` for a parameter
+      that starts near zero, so the fit of 0.1 should pass its Jacobian; the
+      eigen-solver needs two to three times the sweeps when eigenvalues are
+      heavily repeated. What remains: merge and tag. Switching
+      `algo-mixedphase` and `algo-tom` to the module is their own work.
 - [x] 0.6 `algo-dsp/dsp/separate` — NMF with β-divergence multiplicative updates
       (KL and Itakura–Saito), with fixed or free dictionaries, next to HPSS.
       Needed by 4.3, 5.1.
@@ -109,6 +134,19 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       golden tests fail because the FFT kernels since `algo-fft` v0.7.5 round
       differently. The goldens and the comparison CSVs have to be re-established
       before it can merge.
+      (2026-12-19) — a closer look at the `algo-mixedphase` half: new goldens
+      are not enough. With `algo-fft` v0.8.0 the iterative design depends on
+      the platform. `TestIterativeCrossBuildDeterminism` reads an RMS of
+      4.6092321467 natively on arm64 and 4.6092320407 in WebAssembly, against a
+      tolerance of 2e-9; `TestIterativeConditioning/pass_6` reads 41.14 dB
+      natively and 4.67 dB in WebAssembly; and
+      `TestIterativeImprovesUncorrectedFactorisation` fails on arm64, where the
+      corrected design reads 4.9138 dB against 4.7406 dB before the correction.
+      The goldens were made on linux/amd64. The iteration amplifies the last
+      bits of the FFT, so the open question is the conditioning of the
+      iteration, not the kernels. `algo-fft` has the build tag `purego` to
+      force its generic kernels, which would make the platforms agree but not
+      make the design stable. Not started; 5.2 needs it, nothing earlier does.
 - [ ] 0.8 `algo-vecmath` — Complex dot product and multiply-accumulate on
       `complex128` blocks. Only when a profile of 4.2 asks for it.
 - [ ] 0.9 `algo-dsp/dsp/effects/restoration` — Noise PSD tracking by improved
@@ -131,6 +169,31 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       sound (1 % of the total in one probe) and drops the per-band decay; and
       `Renderer` left a step of about +5 dB at the crossover in a probe with
       scattering walls. Needed by 1.1 only for rooms with `T60` above 1 s.
+      (2026-12-19) — partial: the decay is fixed and merged (algo-acoustics#23)
+      but not released; the latest tag is still v0.2.0. The cause was
+      `raytrace.AlphaAirISO9613_1`, which the tracer applies along every ray: it
+      took the relative humidity as a fraction where ISO 9613-1 takes a
+      percentage, and it multiplied each relaxation term by its relaxation
+      frequency. At 20 °C and 50 % the air absorbed 103 dB/km at 63 Hz (now
+      0.12), 196 at 1 kHz (now 4.67) and 207 at 8 kHz (now 105). The function
+      now meets 64 values of the tables in ISO 9613-1 and 9613-2. The shoebox
+      of this item reads a `T60` within 1.0 % of Eyring with the air term at an
+      absorption of 0.05, within 3.4 % at 0.1 and within 6.6 % at 0.3, with
+      scattering walls. With mirror walls it reads 19–29 % above Eyring, as a
+      specular shoebox does, and within 2.8 % of the image-source prediction.
+      What remains: the release, then 1.5. The two smaller findings are
+      reproduced and not fixed, because each fix moves the goldens of
+      `algo-acoustics` again: `EnergyHistogram.ToLateMono`
+      (`raytrace/accumulate.go`) sums the bands of a bin and fills the whole
+      10 ms bin with white noise, which is the energy ahead of the direct sound
+      (2.2 % of the total with the receiver at 3.3 m) and the lost per-band
+      decay; `hybrid.AlignLateTail` (`hybrid/align.go`) compares an energy per
+      event with an energy per sample, so the late field is too loud by about
+      `10·lg(480 / N)` for `N` events in the 10 ms window (+5.5 dB in a room of
+      202 m³, +6.8 dB in 432 m³, −0.4 dB in 76 m³), which is the step at the
+      crossover. Also open there: `MaxBounces: 40` in the validation tests and
+      the mean free path assumed in `internal/pipeline` now cut real decays in
+      the larger rooms.
 
 ## Phase 1: Bench
 
@@ -219,6 +282,21 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       24 s, 9 s before 1.2; (e) Morgan 1998 and Le Roux 2019 are missing in
       research §10.
       **Reuse:** `algo-dsp/dsp/spectrum.SmoothFractionalOctave`.
+- [ ] 1.5 `bench` — Rooms with `T60` above 1 s, once `algo-acoustics` has a
+      release with the corrected air absorption (0.10). Bump `bench/go.mod`
+      (the release will also move `algo-dsp` from v0.17.0, v0.18.0 exists),
+      remove the caveat on the decay in the comment of `RoomIR`, revisit the
+      rendered length (`maxRoomDuration` is 3 s, bounded by Eyring without
+      air), add room conditions up to the 3 s of the scenario axes, and
+      measure `Grid` again: the bump
+      changes every ray-traced IR, so the numbers of 1.1 for the rooms
+      (`T30` 0.32–0.49 s, `DRR` −10.8…+8.0 dB) no longer hold. Check whether
+      the two workarounds for the late field (0.10) are still needed.
+      **Reuse:** `algo-acoustics` (`raytrace.RayTracer`,
+      `hybrid.HistogramToPoissonBuffer`).
+      **Done when:** the per-band `T30` of the ray-traced rooms is within 10 %
+      of Eyring with the air term for scattering walls, and the checks of 1.1
+      (direct path 1.0, `y − v = s * h`, SNR) still hold on the larger grid.
 
 ## Phase 2: Parametric layer (§5.1)
 
