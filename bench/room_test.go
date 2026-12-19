@@ -214,6 +214,122 @@ func TestRoomIRStereoPair(t *testing.T) {
 	}
 }
 
+// TestRoomIRDirectPathNearTwoWalls puts the source and the microphone 5 cm
+// from two walls. The first reflections off both walls have equal paths, so
+// they arrive together, one sample after the direct path, and their sum
+// exceeds it: the direct path is not the largest sample near its arrival.
+func TestRoomIRDirectPathNearTwoWalls(t *testing.T) {
+	t.Parallel()
+
+	for _, dist := range []float64{1, 0.7} {
+		cfg := testRoom(2, 0.1)
+		cfg.Source = [3]float64{0.05, 0.05, 1}
+		cfg.Receivers = [][3]float64{{0.05, 0.05, 1 + dist}}
+
+		h, err := RoomIR(cfg)
+		if err != nil {
+			t.Errorf("%g m: %v", dist, err)
+
+			continue
+		}
+
+		x, pre, echoes := h.Channels[0], h.PreDelay[0], h.Echoes[0]
+
+		// The renderer puts an image source on the sample nearest to its
+		// arrival time.
+		if want := int(math.Round(dist / speedOfSound * testRate)); pre != want {
+			t.Errorf("%g m: PreDelay = %d, want %d (%g m at %g m/s)", dist, pre, want, dist, speedOfSound)
+		}
+
+		if x[pre] != 1 {
+			t.Errorf("%g m: direct path = %g, want exactly 1", dist, x[pre])
+		}
+
+		for i, v := range x[:pre] {
+			if v != 0 {
+				t.Fatalf("%g m: sample %d before the direct path is %g, want 0", dist, i, v)
+			}
+		}
+
+		if e := echoes[0]; int(math.Round(e.Delay*testRate)) != pre || math.Abs(e.Gain-1) > 1e-9 {
+			t.Errorf("%g m: first echo = %+v, want the direct path with gain 1 at sample %d", dist, e, pre)
+		}
+
+		// The test is only worth something if a reflection is louder than the
+		// direct path within a millisecond of it.
+		peak := peakIndex(x, pre-testRate/1000, pre+testRate/1000+1)
+		if peak == pre {
+			t.Errorf("%g m: the direct path is the largest sample around it; the geometry does not test anything", dist)
+		}
+
+		// Each of the next samples is the sum of the image sources that are
+		// rendered to it.
+		for at := pre + 1; at <= pre+2; at++ {
+			want := 0.0
+
+			for _, e := range echoes {
+				if int(math.Round(e.Delay*testRate)) == at {
+					want += e.Gain
+				}
+			}
+
+			if math.Abs(x[at]-want) > 1e-6 {
+				t.Errorf("%g m: sample %d is %.6f, want the image sources' %.6f", dist, at, x[at], want)
+			}
+		}
+
+		t.Logf("%g m: direct path at %d, largest sample %.3f at %d", dist, pre, x[peak], peak)
+	}
+}
+
+// TestRoomIRReflectionOnTheDirectSample puts the two 2 m apart and 5 cm from
+// two walls. The first reflections are 2.5 mm longer than the direct path, a
+// third of a sample, so they are rendered to the sample of the direct path.
+// That sample is still PreDelay and still 1.
+func TestRoomIRReflectionOnTheDirectSample(t *testing.T) {
+	t.Parallel()
+
+	cfg := testRoom(2, 0.1)
+	cfg.Source = [3]float64{0.05, 0.05, 0.5}
+	cfg.Receivers = [][3]float64{{0.05, 0.05, 2.5}}
+
+	h, err := RoomIR(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	x, pre, echoes := h.Channels[0], h.PreDelay[0], h.Echoes[0]
+
+	if want := int(math.Round(2 / speedOfSound * testRate)); pre != want {
+		t.Errorf("PreDelay = %d, want %d (2 m at %g m/s)", pre, want, speedOfSound)
+	}
+
+	if x[pre] != 1 {
+		t.Errorf("direct path = %g, want exactly 1", x[pre])
+	}
+
+	count, sum := 0, 0.0
+
+	for _, e := range echoes {
+		if int(math.Round(e.Delay*testRate)) == pre {
+			count++
+			sum += e.Gain
+		}
+	}
+
+	// The direct path and the first reflection off each of the two walls.
+	if count != 3 || math.Abs(sum-1) > 1e-6 {
+		t.Errorf("%d image sources with a sum of %.6f on the direct sample, want 3 with a sum of 1", count, sum)
+	}
+
+	// The sample is 1, so the direct image source alone is not.
+	if g := echoes[0].Gain; !(g > 0) || math.Abs(g-1) < 0.1 {
+		t.Errorf("gain of the direct image source = %g, want a share of its sample that is clearly not 1", g)
+	}
+
+	t.Logf("direct image source %.3f of the direct sample", echoes[0].Gain)
+}
+
 func TestRoomIRIsDeterministic(t *testing.T) {
 	t.Parallel()
 

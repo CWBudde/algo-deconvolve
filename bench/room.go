@@ -95,8 +95,12 @@ type RoomConfig struct {
 // channel 0 is 1.0 at PreDelay[0] and the samples before it are zero. A
 // second channel is divided by the same factor, so it keeps its level and
 // delay relative to channel 0. PreDelay comes from the geometry, not from the
-// largest sample: far from the source in a live room a reflection can exceed
-// the direct path.
+// largest sample: it is the sample nearest to the arrival time of the direct
+// image source, which is where algo-acoustics renders it. Far from the source
+// in a live room, or close to two walls, a reflection can exceed the direct
+// path. A reflection whose path is so little longer that it falls on the same
+// sample is part of that sample: the sample is still 1.0, and the gain of the
+// direct path in IR.Echoes is then not 1.
 //
 // IR.Echoes lists the image sources that arrive before the mixing time.
 //
@@ -280,7 +284,7 @@ func (cfg RoomConfig) resolve() (*resolvedRoom, error) {
 }
 
 // render returns the unscaled IR of one microphone, its image sources before
-// the mixing time, and the sample index of the direct path.
+// the mixing time, and the sample index of the direct path (see directSample).
 func (r *resolvedRoom) render(receiver [3]float64, seed int64) ([]float64, []Echo, int, error) {
 	spec := acoustics.Octave8
 	fs := r.cfg.SampleRate
@@ -376,8 +380,10 @@ func (r *resolvedRoom) render(receiver [3]float64, seed int64) ([]float64, []Ech
 		return nil, nil, 0, errors.New("the early and the late part could not be combined")
 	}
 
-	centre := int(math.Round(arrival * float64(fs)))
-	direct := peakIndex(combined.Samples, centre-fs/1000, centre+fs/1000+1)
+	direct, err := directSample(events, fs)
+	if err != nil {
+		return nil, nil, 0, err
+	}
 
 	var echoes []Echo
 
@@ -390,6 +396,23 @@ func (r *resolvedRoom) render(receiver [3]float64, seed int64) ([]float64, []Ech
 	sort.SliceStable(echoes, func(i, j int) bool { return echoes[i].Delay < echoes[j].Delay })
 
 	return combined.Samples, echoes, direct, nil
+}
+
+// directSample returns the sample that ir.RenderMono writes the direct image
+// source to. The renderer has no fractional delay: it puts every image source
+// on the sample nearest to its arrival time, and the direct one, whose band
+// gains are all equal, stays a single sample through the band filters. The
+// largest sample near the arrival time is not used: close to two walls the
+// first reflections arrive together within a millisecond and exceed the direct
+// path.
+func directSample(events []air.Event, fs int) (int, error) {
+	for _, e := range events {
+		if e.Kind == air.EventDirect {
+			return int(math.Round(e.TimeSeconds * float64(fs))), nil
+		}
+	}
+
+	return 0, errors.New("the image sources hold no direct path")
 }
 
 // trimIR cuts all channels where the remaining energy of every channel is
