@@ -17,11 +17,19 @@ const (
 	// DefaultEDCFloorDB is the default level in dB, relative to the start of
 	// the energy decay curve, down to which the curves are compared.
 	DefaultEDCFloorDB = -60.0
+	// DefaultLSDSmoothing is the default N of the 1/N-octave smoothing of
+	// ChannelReport.LSDEarlySmoothed and LSDLateSmoothed.
+	DefaultLSDSmoothing = 1
 
 	// The octave bands of the band-wise analysis, by nominal centre
 	// frequency in Hz.
 	bandLowHz  = 63.0
 	bandHighHz = 8000.0
+
+	// filterProbeSeconds is the length of the unit impulse whose band-wise
+	// decay times are the limits of BandReport.FilterT60. The decay times
+	// of a unit impulse are the same from 0.1 s of zeros on.
+	filterProbeSeconds = 1.0
 
 	// minEDCFloorDB is the lowest floor Options accepts: measure/ir floors
 	// its decay curves at −200 dB.
@@ -79,6 +87,29 @@ type Options struct {
 	// which ChannelReport.EDCDistance compares the decay curves. Zero selects
 	// DefaultEDCFloorDB.
 	EDCFloorDB float64
+	// LSDSmoothing is N of the 1/N-octave smoothing of the power spectra for
+	// ChannelReport.LSDEarlySmoothed and LSDLateSmoothed: 1 for octaves, 3
+	// for third octaves. It must not be negative. Zero selects
+	// DefaultLSDSmoothing.
+	LSDSmoothing int
+}
+
+// FilterLimitFactor sets which decay times BandReport marks as limited by
+// the octave filter: those shorter than FilterLimitFactor times the
+// reverberation time of a unit impulse in the same band (BandReport.FilterT60).
+//
+// The factor is measured: a tone at the centre of a band under an envelope of
+// k times the band's limit reads its T60 within 0.4 % from k = 3 on, and
+// −3 % at k = 1.5; the EDT reads −4.3 % to −7.1 % at k = 3 and within 4.6 %
+// from k = 4 on, where it is at least 3.3 limits long. Below 3 limits a decay
+// time can be off by more than the just-noticeable 5 % of docs/research.md
+// §7 because of the filter alone.
+const FilterLimitFactor = 3.0
+
+// Marks says of the two sides of a Pair whether each is marked.
+type Marks struct {
+	True     bool `json:"true"`
+	Estimate bool `json:"estimate"`
 }
 
 // DecaySource names the range of the decay curve a reverberation time was
@@ -123,6 +154,21 @@ type BandReport struct {
 	// EDT is the early decay time in seconds (the slope between 0 dB and
 	// −10 dB), with the error in % of the true value.
 	EDT Pair `json:"edt"`
+	// FilterT60 is the reverberation time in seconds that the analysis
+	// reads for a unit impulse followed by 1 s of zeros at the sample rate
+	// of the case: the decay of the octave filter itself (about 0.066 s at
+	// 63 Hz and 0.0006 s at 8 kHz, inversely proportional to the centre
+	// frequency). A decay time near it is that of the filter, not of the
+	// impulse response. It is NaN if the band of a unit impulse has no
+	// decay that can be measured.
+	FilterT60 float64
+	// T60FilterLimited and EDTFilterLimited mark, for the truth and for the
+	// estimate, a decay time that is finite and shorter than
+	// FilterLimitFactor times FilterT60. The mark is information only: the
+	// value and the error stay what they are. A unit impulse followed by
+	// zeros is marked in every band.
+	T60FilterLimited Marks
+	EDTFilterLimited Marks
 }
 
 // ChannelReport holds the scores of one channel: of the impulse response
@@ -198,6 +244,25 @@ type ChannelReport struct {
 	// level error of ĥ as a whole enters both distances in full.
 	LSDEarly float64
 	LSDLate  float64
+	// LSDEarlySmoothed and LSDLateSmoothed are the same distances with both
+	// power spectra smoothed in 1/N octave (N = Options.LSDSmoothing) before
+	// the logarithm, by spectrum.SmoothFractionalOctave: each bin becomes
+	// the mean power of the bins within ±1/(2N) octave of it. The bins
+	// outside the range compared enter the means of the bins near its
+	// edges, so every bin of the range is averaged over its full band,
+	// unless the band reaches half the sample rate, where the mean is over
+	// the bins that exist. The floor of 120 dB under the largest bin, the
+	// parts, the FFT length and the range are those of LSDEarly and
+	// LSDLate, and so are the cases in which the distance is NaN.
+	//
+	// On raw bins a noise-like tail has the level of a Rayleigh magnitude in
+	// every bin, and two realisations of one tail differ by about 7.9 dB
+	// although their statistics are the same. The smoothing averages that
+	// spread out, so these distances separate an estimate of the same
+	// statistics from one of another decay or level. A level error that is
+	// the same in all bins enters in full, as in LSDEarly and LSDLate.
+	LSDEarlySmoothed float64
+	LSDLateSmoothed  float64
 	// Resynthesis is the re-synthesis error in dB:
 	//
 	//	20·log10( ‖y − ŝ * ĥ‖ / ‖y‖ )
@@ -246,8 +311,8 @@ type Report struct {
 // the reverberation time of a unit impulse of one sample, the late spectrum
 // of an impulse response that ends before the split. A unit impulse that is
 // followed by zeros is not such a case: its decay times are those of the
-// octave filters (about 0.07 s at 63 Hz), and they grow with the number of
-// zeros that the fit can see. Score returns an error only for input
+// octave filters (about 0.07 s at 63 Hz once 0.1 s of zeros follow), and
+// BandReport marks them (T60FilterLimited, EDTFilterLimited). Score returns an error only for input
 // that is not a case at all: a nil argument, a sample rate that is not
 // positive, an empty signal, channel counts that do not agree, a pre-delay
 // outside its impulse response, a sample that is not finite, or an option
@@ -270,6 +335,8 @@ func Score(truth *Truth, estimate *Estimate, opts Options) (*Report, error) {
 		an:      mir.NewAnalyzer(fs),
 		octaves: bank.Octave(1, fs, bank.WithFrequencyRange(bandLowHz, bandHighHz)),
 	}
+
+	a.filterT60 = a.filterDecay(truth.SampleRate)
 
 	report := &Report{
 		SampleRate: truth.SampleRate,
@@ -301,11 +368,17 @@ type config struct {
 	splitMs     float64
 	drrWindowMs float64
 	edcFloorDB  float64
+	lsdFraction int
 }
 
 // resolve validates the options and fills in the defaults.
 func (o Options) resolve() (config, error) {
-	cfg := config{splitMs: DefaultSplitMs, drrWindowMs: mir.DefaultDRRWindowMs, edcFloorDB: DefaultEDCFloorDB}
+	cfg := config{
+		splitMs:     DefaultSplitMs,
+		drrWindowMs: mir.DefaultDRRWindowMs,
+		edcFloorDB:  DefaultEDCFloorDB,
+		lsdFraction: DefaultLSDSmoothing,
+	}
 
 	switch {
 	case o.SplitMs != 0 && !positiveFinite(o.SplitMs):
@@ -314,6 +387,8 @@ func (o Options) resolve() (config, error) {
 		return cfg, fmt.Errorf("metrics: DRR window of %g ms must be positive and finite", o.DRRWindowMs)
 	case o.EDCFloorDB != 0 && !(o.EDCFloorDB < 0 && o.EDCFloorDB >= minEDCFloorDB):
 		return cfg, fmt.Errorf("metrics: EDC floor of %g dB must be negative and not below %g dB", o.EDCFloorDB, minEDCFloorDB)
+	case o.LSDSmoothing < 0:
+		return cfg, fmt.Errorf("metrics: LSD smoothing of 1/%d octave must not be negative", o.LSDSmoothing)
 	}
 
 	if o.SplitMs != 0 {
@@ -326,6 +401,10 @@ func (o Options) resolve() (config, error) {
 
 	if o.EDCFloorDB != 0 {
 		cfg.edcFloorDB = o.EDCFloorDB
+	}
+
+	if o.LSDSmoothing != 0 {
+		cfg.lsdFraction = o.LSDSmoothing
 	}
 
 	return cfg, nil

@@ -96,6 +96,54 @@ func (p *Pair) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+type bandJSON struct {
+	CenterFreq       float64     `json:"center_hz"`
+	T60              Pair        `json:"t60"`
+	T60TrueFrom      DecaySource `json:"t60_true_from"`
+	T60EstimateFrom  DecaySource `json:"t60_estimate_from"`
+	EDT              Pair        `json:"edt"`
+	FilterT60        jsonFloat   `json:"filter_t60_s"`
+	T60FilterLimited Marks       `json:"t60_filter_limited"`
+	EDTFilterLimited Marks       `json:"edt_filter_limited"`
+}
+
+// MarshalJSON writes the band with null for every value that is not finite.
+func (b BandReport) MarshalJSON() ([]byte, error) {
+	return json.Marshal(bandJSON{
+		CenterFreq:       b.CenterFreq,
+		T60:              b.T60,
+		T60TrueFrom:      b.T60TrueFrom,
+		T60EstimateFrom:  b.T60EstimateFrom,
+		EDT:              b.EDT,
+		FilterT60:        jsonFloat(b.FilterT60),
+		T60FilterLimited: b.T60FilterLimited,
+		EDTFilterLimited: b.EDTFilterLimited,
+	})
+}
+
+// UnmarshalJSON reads a band written by MarshalJSON, null as NaN.
+func (b *BandReport) UnmarshalJSON(data []byte) error {
+	var v bandJSON
+
+	err := json.Unmarshal(data, &v)
+	if err != nil {
+		return err
+	}
+
+	*b = BandReport{
+		CenterFreq:       v.CenterFreq,
+		T60:              v.T60,
+		T60TrueFrom:      v.T60TrueFrom,
+		T60EstimateFrom:  v.T60EstimateFrom,
+		EDT:              v.EDT,
+		FilterT60:        float64(v.FilterT60),
+		T60FilterLimited: v.T60FilterLimited,
+		EDTFilterLimited: v.EDTFilterLimited,
+	}
+
+	return nil
+}
+
 type channelJSON struct {
 	PreDelayError   int          `json:"pre_delay_error_samples"`
 	PreDelayErrorMs jsonFloat    `json:"pre_delay_error_ms"`
@@ -107,6 +155,8 @@ type channelJSON struct {
 	NPM             jsonFloat    `json:"npm_db"`
 	LSDEarly        jsonFloat    `json:"lsd_early_db"`
 	LSDLate         jsonFloat    `json:"lsd_late_db"`
+	LSDEarlySmooth  jsonFloat    `json:"lsd_early_smoothed_db"`
+	LSDLateSmooth   jsonFloat    `json:"lsd_late_smoothed_db"`
 	Resynthesis     jsonFloat    `json:"resynthesis_db"`
 }
 
@@ -124,6 +174,8 @@ func (c ChannelReport) MarshalJSON() ([]byte, error) {
 		NPM:             jsonFloat(c.NPM),
 		LSDEarly:        jsonFloat(c.LSDEarly),
 		LSDLate:         jsonFloat(c.LSDLate),
+		LSDEarlySmooth:  jsonFloat(c.LSDEarlySmoothed),
+		LSDLateSmooth:   jsonFloat(c.LSDLateSmoothed),
 		Resynthesis:     jsonFloat(c.Resynthesis),
 	})
 }
@@ -138,17 +190,19 @@ func (c *ChannelReport) UnmarshalJSON(data []byte) error {
 	}
 
 	*c = ChannelReport{
-		PreDelayError:   v.PreDelayError,
-		PreDelayErrorMs: float64(v.PreDelayErrorMs),
-		Bands:           v.Bands,
-		DRR:             v.DRR,
-		C50:             v.C50,
-		C80:             v.C80,
-		EDCDistance:     float64(v.EDCDistance),
-		NPM:             float64(v.NPM),
-		LSDEarly:        float64(v.LSDEarly),
-		LSDLate:         float64(v.LSDLate),
-		Resynthesis:     float64(v.Resynthesis),
+		PreDelayError:    v.PreDelayError,
+		PreDelayErrorMs:  float64(v.PreDelayErrorMs),
+		Bands:            v.Bands,
+		DRR:              v.DRR,
+		C50:              v.C50,
+		C80:              v.C80,
+		EDCDistance:      float64(v.EDCDistance),
+		NPM:              float64(v.NPM),
+		LSDEarly:         float64(v.LSDEarly),
+		LSDLate:          float64(v.LSDLate),
+		LSDEarlySmoothed: float64(v.LSDEarlySmooth),
+		LSDLateSmoothed:  float64(v.LSDLateSmooth),
+		Resynthesis:      float64(v.Resynthesis),
 	}
 
 	return nil
