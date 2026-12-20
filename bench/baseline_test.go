@@ -207,7 +207,7 @@ func TestBaselineTableOnGrid(t *testing.T) {
 		}
 	}
 
-	t.Logf("both baselines on %d scenarios: %.1f s wall time to estimate and score", len(cases), b.Wall.Seconds())
+	t.Logf("%d baselines on %d scenarios: %.1f s wall time to estimate and score", len(baselines()), len(cases), b.Wall.Seconds())
 
 	var text bytes.Buffer
 
