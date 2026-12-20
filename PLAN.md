@@ -631,6 +631,8 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       mark like the one for the filter limit; both move pinned numbers.
       Needed by 2.1 and 2.4 to hold a per-band target where the decay
       differs between neighbouring bands.
+      (2026-12-21) — decided: this is the next item, ahead of the rest of
+      Phase 2; 2.4 waits for it.
 
 ## Phase 2: Parametric layer (§5.1)
 
@@ -711,6 +713,15 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       second, hence that density); dark velvet noise and non-exponential
       decays. The session measured 43 ms for one mono synthesis of 3 s at
       48 kHz. The tests pin what is measured, the missed target included.
+      (2026-12-21) — decided: the scorer first. 1.7 comes next; then the
+      `T60` of the oracle is measured again and the target of this item is
+      revised for the scatter that remains in the low bands. Not chosen:
+      revising the target before 1.7, or the synthesis that corrects itself.
+      Also decided: the fill up to half the sample rate stays, since a
+      response for a convolution reverb should have no hole at the top; the
+      offset against the truth of the bench is looked at again with real
+      recordings (8.2). Not chosen: an end at the top band, or an option for
+      the upper limit that the oracle would set.
 - [ ] 2.5 `dereverb` — Late-reverb PSD from `T60(f)` and `DRR`, and
       spectral-gain dereverberation for `ŝ` with a gain floor and an "amount"
       parameter. First end-to-end `Split`.
