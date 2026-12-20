@@ -157,16 +157,19 @@ type BandReport struct {
 	// FilterT60 is the reverberation time in seconds that the analysis
 	// reads for a unit impulse followed by 1 s of zeros at the sample rate
 	// of the case: the decay of the octave filter itself (about 0.066 s at
-	// 63 Hz and 0.0006 s at 8 kHz, inversely proportional to the centre
-	// frequency). A decay time near it is that of the filter, not of the
-	// impulse response. It is NaN if the band of a unit impulse has no
-	// decay that can be measured.
+	// 63 Hz and 0.0005 s at 8 kHz, roughly inversely proportional to the
+	// centre frequency; in the top band below half the sample rate it is
+	// longer, 0.0013 s at 4 kHz at 16 kHz against 0.0011 s at 48 kHz). A
+	// decay time near it is that of the filter, not of the impulse
+	// response. It is NaN if the band of a unit impulse has no decay that
+	// can be measured.
 	FilterT60 float64
 	// T60FilterLimited and EDTFilterLimited mark, for the truth and for the
 	// estimate, a decay time that is finite and shorter than
 	// FilterLimitFactor times FilterT60. The mark is information only: the
 	// value and the error stay what they are. A unit impulse followed by
-	// zeros is marked in every band.
+	// 0.1 s of zeros or more is marked in every band; with fewer zeros the
+	// analysis has no decay time in some bands, and a NaN is not marked.
 	T60FilterLimited Marks
 	EDTFilterLimited Marks
 }
@@ -257,7 +260,8 @@ type ChannelReport struct {
 	//
 	// On raw bins a noise-like tail has the level of a Rayleigh magnitude in
 	// every bin, and two realisations of one tail differ by about 7.9 dB
-	// although their statistics are the same. The smoothing averages that
+	// (7.7 to 8.3 dB late on the Polack tails of the tests) although their
+	// statistics are the same. The smoothing averages that
 	// spread out, so these distances separate an estimate of the same
 	// statistics from one of another decay or level. A level error that is
 	// the same in all bins enters in full, as in LSDEarly and LSDLate.

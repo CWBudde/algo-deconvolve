@@ -3,6 +3,9 @@ package metrics
 import (
 	"math"
 	"testing"
+
+	"github.com/cwbudde/algo-dsp/dsp/spectrum"
+	algofft "github.com/cwbudde/algo-fft"
 )
 
 // lsdCase is one estimate of the smoothed log-spectral distance tests.
@@ -182,5 +185,84 @@ func TestScoreSmoothedLogSpectralDistanceEdges(t *testing.T) {
 	if third.LSDLate != octave.LSDLate || third.LSDEarly != octave.LSDEarly || third.LSDLateSmoothed == octave.LSDLateSmoothed {
 		t.Errorf("1/3 against 1/1 octave: raw %g, %g against %g, %g dB; smoothed late %g against %g dB",
 			third.LSDEarly, third.LSDLate, octave.LSDEarly, octave.LSDLate, third.LSDLateSmoothed, octave.LSDLateSmoothed)
+	}
+}
+
+// TestScoreSmoothedLogSpectralDistanceByHand computes the smoothed late
+// distance of one estimate from the definition: the power of every bin from
+// 1 to half the FFT length smoothed by spectrum.SmoothFractionalOctave, the
+// bins of 44.7 Hz to 11.2 kHz taken from that, each limited to 120 dB under
+// its largest, and the RMS of the level difference. Smoothing only the bins
+// of the range would give the bins near its edges half a band, and another
+// value.
+func TestScoreSmoothedLogSpectralDistanceByHand(t *testing.T) {
+	t.Parallel()
+
+	tc := newTestCase(t)
+	est := buildIR(tc.pre, decaying(gaussian(83, tailSamples(0.4)), 0.4), 3)
+
+	for _, fraction := range []int{1, 3} {
+		r, err := Score(tc.truth, &Estimate{S: tc.s, H: [][]float64{est}, PreDelay: []int{tc.pre}}, Options{LSDSmoothing: fraction})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		split := testRate / 20
+		a, b := tc.h[tc.pre+split:], est[tc.pre+split:]
+
+		n := 2
+		for n < max(len(a), len(b)) || float64(n) < 4*testRate/lsdLowHz {
+			n *= 2
+		}
+
+		lo := int(math.Ceil(lsdLowHz * float64(n) / testRate))
+		hi := int(math.Floor(lsdHighHz * float64(n) / testRate))
+
+		plan, err := algofft.NewPlanReal64(n)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		smoothed := func(x []float64) []float64 {
+			padded := make([]float64, n)
+			copy(padded, x)
+
+			bins := make([]complex128, plan.SpectrumLen())
+			if err := plan.Forward(bins, padded); err != nil {
+				t.Fatal(err)
+			}
+
+			freqs := make([]float64, n/2)
+			for k := range freqs {
+				freqs[k] = float64(k+1) * testRate / float64(n)
+			}
+
+			out, err := spectrum.SmoothFractionalOctave(freqs, spectrum.Power(bins[1:n/2+1]), fraction)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			return out[lo-1 : hi]
+		}
+
+		la, okA := levels(smoothed(a))
+		lb, okB := levels(smoothed(b))
+
+		if !okA || !okB {
+			t.Fatal("no spectrum")
+		}
+
+		sum := 0.0
+		for k := range la {
+			sum += (la[k] - lb[k]) * (la[k] - lb[k])
+		}
+
+		want := math.Sqrt(sum / float64(len(la)))
+		got := r.Channels[0].LSDLateSmoothed
+		t.Logf("1/%d octave: smoothed late distance %.12f dB, by hand %.12f dB", fraction, got, want)
+
+		if !near(got, want, 1e-9) {
+			t.Errorf("1/%d octave: smoothed late distance %.12f dB, by hand %.12f dB", fraction, got, want)
+		}
 	}
 }
