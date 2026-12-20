@@ -166,7 +166,7 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       too slowly, or its low reading on stationary noise moves the `T60` or
       `DRR` estimate.
       **Refs:** Cohen 2003.
-- [ ] 0.10 `algo-acoustics` — The ray tracer decays faster than Sabine or
+- [x] 0.10 `algo-acoustics` — The ray tracer decays faster than Sabine or
       Eyring predict. Found while building 1.1, in a shoebox of 6 × 4.5 × 2.8 m
       with uniform walls: at an absorption of 0.05 the energy histogram of
       `raytrace.RayTracer` gives `T60` 0.6–0.9 s where Eyring gives 2.1 s; at
@@ -195,6 +195,9 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       reproduced and not fixed; they are item 0.11.
       (2026-12-20) — the release is prepared as v0.3.0 with `algo-dsp` v0.18.0
       (algo-acoustics#24); it is not merged, so there is no tag yet.
+      (2026-12-20) — done: algo-acoustics#24 is merged and v0.3.0 is tagged.
+      It holds the corrected air absorption and pins `algo-dsp` v0.18.0, so
+      1.5 can start.
 - [ ] 0.11 `algo-acoustics` — The late field of the hybrid renderer; split off
       from 0.10 (2026-12-20). `bench` works around both findings.
       `EnergyHistogram.ToLateMono` (`raytrace/accumulate.go`) sums the bands of
@@ -227,6 +230,13 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       at 48 kHz against 0.2 s with almost no smoothing. A running sum over the
       bins gives the same means up to rounding. Needed by 1.4 (a) for speed
       only: `bench.Run` pays it per channel, case and estimator.
+- [ ] 0.14 `algo-dsp/dsp/conv` — The default Wiener constant of `Deconvolve`.
+      With `NoiseVariance` 0 it adds 0.01 (times `SignalVariance`, default 1)
+      to `|S|²` of an unnormalised FFT, whatever the level of the signals, so
+      for signals of some length it is close to plain division. Found in
+      1.3 (c), which passes its own constant. Either document the unit of the
+      two options or derive the default from the signal. Nothing here needs
+      it.
 
 ## Phase 1: Bench
 
@@ -302,6 +312,43 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       `T60(f)`/`DRR` → 2.4 synthesis; (c) oracle source: `ĥ` by non-blind
       deconvolution of `y` by the true `s`.
       **Reuse:** `algo-dsp/dsp/conv.Deconvolve` (`DeconvWiener`).
+      (2026-12-20) — partial: (a) and (c) are done (algo-deconvolve#6); (b)
+      comes with 2.4, whose criterion names it. `bench.TrivialSplit` reads `y`
+      alone: `ŝ` is channel 0 of `y`, and `ĥ` is a unit impulse followed by one
+      second of zeros in every channel. `bench.OracleSource` returns `ŝ = s`
+      and `ĥ` from `conv.Deconvolve` with `DeconvWiener`, channel by channel.
+      It reads the noise power from the case and never `h`; its Wiener
+      constant is `‖s‖²·‖v‖²/(‖y‖² − ‖v‖²)` in every scenario, and `ĥ` is not
+      rescaled. Both are scored once on the 120 scenarios of `Grid`, on the
+      shared rendering of 1.4 (d), and tests pin the scores by class. The
+      floor: NPM −1.19 / −3.01 / −6.19 / −10.41 dB at a `DRR` of −5 / 0 / +5 /
+      +10 dB on tails and −8.60…−0.36 dB in the rooms; per-band `T60` error
+      −99.98…−80.10 %, every decay time of `ĥ` marked as that of the octave
+      filter and none of the truth; `DRR` error +Inf; re-synthesis error
+      below −308 dB in channel 0 and +1.13…+3.73 dB in the second channel of
+      a stereo case, where `y` of channel 0 stands against `y` of channel 1.
+      The ceiling holds in every score only for the impulse train: NPM
+      −45.3…−38.1 dB on tails and −44.7…−41.7 dB in rooms at 40 dB SNR
+      (−17.8 / −25.4 / −33.6 / −61.3 dB at 10 / 20 / 30 / 60 dB), mean `T60`
+      error 0.2–0.8 %, `DRR` error 0.00 dB, smoothed log-spectral distance at
+      most 0.10 dB. The other five dry kinds of `Grid` are band-limited
+      (chirps to 3–8 kHz, notes of 110–880 Hz with their harmonics), and
+      deconvolution recovers `h` only where `s` has energy. There the oracle
+      still reads the decay: mean `T60` error 0.5–6.7 % on tails and up to
+      10 % in rooms at 40 dB (sustained chords up to 21.9 %). But its NPM
+      stays at −4.4…−0.5 dB at any SNR, its `DRR` reads 3.8–7.9 dB low, and
+      its smoothed early distance is 4.7–9.5 dB at 40 dB SNR; at a `DRR` of
+      +5 dB and above the floor has the better NPM. Its largest sample is 0.2–0.4
+      there, so the direct path is not 1.0. At 10 dB SNR no band has a `T60`
+      except with the chirps. On the dry control the single tap that
+      `conv.Deconvolve` returns is 0.21–0.31 for these signals
+      (re-synthesis error −3.3…−2.0 dB). The margins that the tests hold: the
+      oracle's NPM is at least 14.81 dB below the floor's on the impulse
+      train, and its mean `T60` error at least 74 points below wherever it
+      has one. Estimating and scoring both takes 11.3 s; the `bench` tests
+      take 31 s in all, and the session measured a peak of about 6 GB of
+      memory. What remains: (b), and a ceiling for band-limited sources
+      (1.6).
 - [ ] 1.4 `bench`, `metrics` — Open points from 1.1 and 1.2: (a) a log-spectral
       distance smoothed in fractional octaves: on raw bins two realisations of
       one statistical tail read 7.7 dB (late) and 6.8 dB (early), so a perfect
@@ -377,6 +424,15 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       **Done when:** the per-band `T30` of the ray-traced rooms is within 10 %
       of Eyring with the air term for scattering walls, and the checks of 1.1
       (direct path 1.0, `y − v = s * h`, SNR) still hold on the larger grid.
+- [ ] 1.6 `bench`, `metrics` — A ceiling for band-limited sources. Found in
+      1.3 (c): for five of the six dry kinds of `Grid` the oracle source is no
+      ceiling of NPM, `DRR` or the log-spectral distances, because these
+      compare the whole band and `s` excites only part of it; the floor can
+      score better. Two routes, not decided: scores restricted to the band
+      that `s` excites (a change of `metrics`), or a broadband variant of each
+      dry kind in `Grid`. Until then the scale of these scores is the impulse
+      train, and the decay times are the only scores with a ceiling for every
+      dry kind.
 
 ## Phase 2: Parametric layer (§5.1)
 

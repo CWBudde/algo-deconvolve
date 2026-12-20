@@ -16,8 +16,10 @@ other dry signal into the same space.
 > waveform and the spectrum of the impulse response, the latter also smoothed
 > in octaves, SI-SDR of the direct
 > sound, re-synthesis error; one table with a row per estimator and scenario, as text
-> and JSON, filled by `bench.Run`) and the downloader for real recordings in
-> `cmd/corpus`. The literature review, the theory and the recommended approach
+> and JSON, filled by `bench.Run`), the floor and the ceiling of every score
+> (`bench.TrivialSplit`, ĥ = δ and ŝ = y, and `bench.OracleSource`, ĥ by
+> deconvolution of y by the true source) and the downloader for real
+> recordings in `cmd/corpus`. The literature review, the theory and the recommended approach
 > are in [docs/research.md](docs/research.md); the roadmap is in
 > [PLAN.md](PLAN.md).
 

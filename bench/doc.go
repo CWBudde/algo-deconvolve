@@ -35,6 +35,19 @@
 // be written as text or JSON (PLAN item 1.2). Case.Truth hands the ground
 // truth to the scorer for a single case.
 //
+// Two estimators give every score a scale (PLAN item 1.3). TrivialSplit is
+// the floor: ĥ = δ and ŝ = y, what a method scores that does nothing.
+// OracleSource is the ceiling of a method that is told the dry signal:
+// ŝ = s, and ĥ by Wiener deconvolution of y by s. It is no perfect score:
+// where s has no energy, deconvolution cannot recover h, and the noise in y
+// stays in ĥ. On Grid it comes close to the truth in every score only for
+// the impulse train. For the band-limited dry signals it gets the decay
+// times right, but not the NPM, the DRR or the spectra, and the floor can
+// score a better NPM and early spectrum than it. The third estimator of item
+// 1.3, oracle parameters (the true T60(f) and DRR turned into an impulse
+// response), is still missing: it needs the impulse response synthesis of
+// item 2.4, which does not exist yet, and comes with that item.
+//
 // # Module
 //
 // The package is a module of its own, so that algo-acoustics does not become a
