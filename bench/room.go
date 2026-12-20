@@ -655,7 +655,7 @@ func distance(a, b [3]float64) float64 {
 
 // EyringT60 returns the reverberation time in seconds of each band of
 // TailBands (acoustics.Octave8, 63 Hz to 8 kHz) by Eyring's formula with the
-// air term (H. Kuttruff, Room Acoustics, chapter 5):
+// air term (H. Kuttruff, Room Acoustics, 6th ed., 2016, chapter 5):
 //
 //	T60 = 24·ln(10)/c · V / (−S·ln(1 − α) + 4·m·V)
 //

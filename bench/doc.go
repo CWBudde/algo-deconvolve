@@ -29,7 +29,7 @@
 //
 // With scattering walls the decay of a room follows Eyring's formula
 // (C. F. Eyring, 1930) with the absorption of the air (H. Kuttruff, Room
-// Acoustics, chapter 5), which RoomConfig.EyringT60 computes: in the three
+// Acoustics, 6th ed., 2016, chapter 5), which RoomConfig.EyringT60 computes: in the three
 // halls of Grid, of 1.2 s, 2 s and 3 s, the T30 of every octave band from
 // 63 Hz to 4 kHz is within 3.7 % of it. The six rooms of PLAN item 1.1 have
 // walls that scatter little and decay more slowly than the formula. The
