@@ -92,6 +92,14 @@ type Options struct {
 	// for third octaves. It must not be negative. Zero selects
 	// DefaultLSDSmoothing.
 	LSDSmoothing int
+	// BandSmoothing is N of the 1/N-octave smoothing of the power spectrum
+	// of s that defines the excited band (Band). It must not be negative.
+	// Zero selects DefaultBandSmoothing.
+	BandSmoothing int
+	// BandRangeDB is the range R in dB below the largest smoothed power of
+	// s within which a frequency belongs to the excited band (Band). It
+	// must be positive and finite. Zero selects DefaultBandRangeDB.
+	BandRangeDB float64
 }
 
 // FilterLimitFactor sets which decay times BandReport marks as limited by
@@ -267,6 +275,65 @@ type ChannelReport struct {
 	// the same in all bins enters in full, as in LSDEarly and LSDLate.
 	LSDEarlySmoothed float64
 	LSDLateSmoothed  float64
+	// NPMBand, DRRBand, LSDEarlyBand, LSDLateBand, LSDEarlySmoothedBand
+	// and LSDLateSmoothedBand are the scores of h and ĥ after both are
+	// limited in the same way to the band that s excites (Report.Band): no
+	// blind method recovers h where s has no energy (docs/research.md §1.2),
+	// and an estimate that is right there and wrong elsewhere is as good as
+	// the data allow. The whole-band scores above keep their meaning. With
+	// every frequency excited, as for a unit impulse as s, each equals its
+	// whole-band twin: the log-spectral distances and the DRR exactly, the
+	// NPM up to rounding (1e-13 dB in the tests).
+	//
+	// NPMBand is the NPM in dB over the excited frequencies. The two
+	// responses are aligned at their direct paths and continued by zeros as
+	// for NPM, and transformed on one FFT grid that holds the aligned span of
+	// both, the smallest power of two. Over the excited bins B, a bin with a
+	// mirror counted twice and the bins at 0 Hz and half the sample rate
+	// once,
+	//
+	//	hh = Σ_B |H|²,  he = Re Σ_B H·conj(Ĥ),  ee = Σ_B |Ĥ|²,  g = he/ee
+	//	NPMBand = 10·log10( Σ_B |H − g·Ĥ|² / hh )
+	//
+	// with the residual summed bin by bin, so that a perfect estimate reads
+	// −Inf. It does not depend on the scale of ĥ. It is NaN if the band
+	// holds no bin of the grid or h has no energy in it, and 0 if ĥ has
+	// none there.
+	NPMBand float64
+	// DRRBand is the DRR in dB of both responses after each is limited to
+	// the band, with the error in dB: each whole response, what precedes
+	// its direct path included, is transformed on one FFT grid for both,
+	// the smallest power of two that holds twice the longer response, the
+	// bins outside the band are set to zero, and the DRR is measured on the
+	// result as DRR is, from the direct path on, up to halfway into the
+	// padding of the longer response. The truth is thus smeared exactly as an
+	// ideal estimate that only knows the band is: DRRBand.True is the DRR of
+	// the band-limited h, not that of h. Limited to a band of width W the
+	// direct path is a pulse that rings on both sides for about 1/W, so the
+	// window of 2.5 ms cuts it where the band is narrow. If every bin of the
+	// grid is excited the response is measured as it is, and DRRBand equals
+	// DRR. Each side is NaN if the band holds no bin of its grid or the
+	// response has no energy from its direct path on, and ±Inf as for DRR.
+	DRRBand Pair
+	// LSDEarlyBand and LSDLateBand are LSDEarly and LSDLate with the mean
+	// over the excited bins of the range only. The parts, the FFT length,
+	// the range and the floor of 120 dB are those of LSDEarly and LSDLate,
+	// the floor taken under the largest excited bin of the range.
+	//
+	// LSDEarlySmoothedBand and LSDLateSmoothedBand are the smoothed
+	// distances over the excited bins of the range, each smoothed over the
+	// excited bins only: it becomes the mean power of the excited bins
+	// within ±1/(2N) octave of it (N = Options.LSDSmoothing). A mean that
+	// included the bins where s has no energy would read an estimate that is
+	// right in the band low by the share of such bins.
+	//
+	// The four are NaN where their whole-band twin is NaN, if no bin of the
+	// range is excited, and if either part has no energy in the excited
+	// bins of the range.
+	LSDEarlyBand         float64
+	LSDLateBand          float64
+	LSDEarlySmoothedBand float64
+	LSDLateSmoothedBand  float64
 	// Resynthesis is the re-synthesis error in dB:
 	//
 	//	20·log10( ‖y − ŝ * ĥ‖ / ‖y‖ )
@@ -294,6 +361,9 @@ type Report struct {
 	// depend on the scale of ŝ. It is +Inf for a perfect estimate and NaN
 	// if s or ŝ has no energy.
 	SISDR float64
+	// Band is the band that s excites, the same for every channel; the
+	// band-restricted scores of ChannelReport compare h and ĥ there only.
+	Band Band
 	// Channels holds one report per channel of the observation.
 	Channels []ChannelReport
 }
@@ -342,8 +412,14 @@ func Score(truth *Truth, estimate *Estimate, opts Options) (*Report, error) {
 
 	a.filterT60 = a.filterDecay(truth.SampleRate)
 
+	a.band, err = excitedBand(truth.S, fs, cfg.bandFraction, cfg.bandRangeDB)
+	if err != nil {
+		return nil, err
+	}
+
 	report := &Report{
 		SampleRate: truth.SampleRate,
+		Band:       a.band,
 		SISDR:      siSDR(truth.S, estimate.S, estimate.PreDelay[0]-truth.PreDelay[0]),
 		Channels:   make([]ChannelReport, len(truth.H)),
 	}
@@ -355,6 +431,9 @@ func Score(truth *Truth, estimate *Estimate, opts Options) (*Report, error) {
 		ch.PreDelayError = preHat - pre
 		ch.PreDelayErrorMs = 1000 * float64(preHat-pre) / fs
 		ch.NPM = npm(truth.H[c], pre, estimate.H[c], preHat)
+		ch.NPMBand = npmBand(truth.H[c], pre, estimate.H[c], preHat, a.band, fs)
+		n, end := drrGrid(len(truth.H[c]), len(estimate.H[c]))
+		ch.DRRBand = difference(a.drrBand(truth.H[c], pre, n, end), a.drrBand(estimate.H[c], preHat, n, end))
 
 		ch.Resynthesis, err = resynthesisError(truth.Y[c], estimate.S, estimate.H[c])
 		if err != nil {
@@ -373,6 +452,9 @@ type config struct {
 	drrWindowMs float64
 	edcFloorDB  float64
 	lsdFraction int
+	// bandFraction and bandRangeDB are N and R of Band.
+	bandFraction int
+	bandRangeDB  float64
 }
 
 // resolve validates the options and fills in the defaults.
@@ -382,6 +464,9 @@ func (o Options) resolve() (config, error) {
 		drrWindowMs: mir.DefaultDRRWindowMs,
 		edcFloorDB:  DefaultEDCFloorDB,
 		lsdFraction: DefaultLSDSmoothing,
+
+		bandFraction: DefaultBandSmoothing,
+		bandRangeDB:  DefaultBandRangeDB,
 	}
 
 	switch {
@@ -393,6 +478,10 @@ func (o Options) resolve() (config, error) {
 		return cfg, fmt.Errorf("metrics: EDC floor of %g dB must be negative and not below %g dB", o.EDCFloorDB, minEDCFloorDB)
 	case o.LSDSmoothing < 0:
 		return cfg, fmt.Errorf("metrics: LSD smoothing of 1/%d octave must not be negative", o.LSDSmoothing)
+	case o.BandSmoothing < 0:
+		return cfg, fmt.Errorf("metrics: band smoothing of 1/%d octave must not be negative", o.BandSmoothing)
+	case o.BandRangeDB != 0 && !positiveFinite(o.BandRangeDB):
+		return cfg, fmt.Errorf("metrics: band range of %g dB must be positive and finite", o.BandRangeDB)
 	}
 
 	if o.SplitMs != 0 {
@@ -409,6 +498,14 @@ func (o Options) resolve() (config, error) {
 
 	if o.LSDSmoothing != 0 {
 		cfg.lsdFraction = o.LSDSmoothing
+	}
+
+	if o.BandSmoothing != 0 {
+		cfg.bandFraction = o.BandSmoothing
+	}
+
+	if o.BandRangeDB != 0 {
+		cfg.bandRangeDB = o.BandRangeDB
 	}
 
 	return cfg, nil

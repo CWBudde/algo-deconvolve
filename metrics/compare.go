@@ -34,6 +34,8 @@ type analysis struct {
 	// filterT60 holds the reverberation time of a unit impulse per band
 	// of octaves, NaN where it has none.
 	filterT60 []float64
+	// band is the band that s excites.
+	band Band
 }
 
 // side holds the quantities of one impulse response, taken from its direct
@@ -81,8 +83,10 @@ func (a *analysis) compare(h, est []float64) ChannelReport {
 	// Limited as a float first: a very long split need not fit an int.
 	longest := float64(max(len(h), len(est)))
 	split := max(1, int(math.Min(math.Round(a.cfg.splitMs*1e-3*a.fs), longest)))
-	ch.LSDEarly, ch.LSDEarlySmoothed = logSpectralDistances(h[:min(split, len(h))], est[:min(split, len(est))], a.fs, a.cfg.lsdFraction)
-	ch.LSDLate, ch.LSDLateSmoothed = logSpectralDistances(h[min(split, len(h)):], est[min(split, len(est)):], a.fs, a.cfg.lsdFraction)
+	early := logSpectralDistances(h[:min(split, len(h))], est[:min(split, len(est))], a.fs, a.cfg.lsdFraction, a.band)
+	late := logSpectralDistances(h[min(split, len(h)):], est[min(split, len(est)):], a.fs, a.cfg.lsdFraction, a.band)
+	ch.LSDEarly, ch.LSDEarlySmoothed, ch.LSDEarlyBand, ch.LSDEarlySmoothedBand = early.raw, early.smoothed, early.rawBand, early.smoothedBand
+	ch.LSDLate, ch.LSDLateSmoothed, ch.LSDLateBand, ch.LSDLateSmoothedBand = late.raw, late.smoothed, late.rawBand, late.smoothedBand
 
 	return ch
 }
@@ -100,14 +104,7 @@ func (a *analysis) measure(h []float64) side {
 		return s
 	}
 
-	// measure/ir.Analyzer.DRR centres its window on the largest sample. Here
-	// the direct path is sample 0 whatever its level, and the part of that
-	// window from the direct path on is the samples 0 to w. Their energy over
-	// the energy after them is the clarity with the boundary at w + 1 samples.
-	w := math.Round(a.cfg.drrWindowMs * 1e-3 * a.fs)
-	if v, err := a.an.Clarity(h, 1000*(w+1)/a.fs); err == nil {
-		s.drr = v
-	}
+	s.drr = a.drr(h)
 
 	if v, err := a.an.Clarity(h, 50); err == nil {
 		s.c50 = v
@@ -240,14 +237,24 @@ func edcDistance(a, b []float64, floor float64) float64 {
 	return sum / float64(n)
 }
 
-// logSpectralDistances returns the log-spectral distance in dB of two parts
+// distances holds the log-spectral distances of two parts of impulse
+// responses: on raw bins and smoothed, over the whole range and over the
+// excited bins of it.
+type distances struct {
+	raw, smoothed, rawBand, smoothedBand float64
+}
+
+// logSpectralDistances returns the log-spectral distances in dB of two parts
 // of impulse responses on raw bins and after smoothing in 1/fraction octave,
-// as defined at ChannelReport.LSDEarly and LSDEarlySmoothed.
-func logSpectralDistances(a, b []float64, fs float64, fraction int) (raw, smoothed float64) {
+// as defined at ChannelReport.LSDEarly and LSDEarlySmoothed, and the same
+// restricted to the band, as defined at ChannelReport.LSDEarlyBand and
+// LSDEarlySmoothedBand.
+func logSpectralDistances(a, b []float64, fs float64, fraction int, band Band) distances {
 	nan := math.NaN()
+	d := distances{raw: nan, smoothed: nan, rawBand: nan, smoothedBand: nan}
 
 	if sumSquares(a) == 0 || sumSquares(b) == 0 {
-		return nan, nan
+		return d
 	}
 
 	n := 2
@@ -259,12 +266,12 @@ func logSpectralDistances(a, b []float64, fs float64, fraction int) (raw, smooth
 	hi := min(n/2, int(math.Floor(lsdHighHz*float64(n)/fs)))
 
 	if hi < lo {
-		return nan, nan
+		return d
 	}
 
 	plan, err := algofft.NewPlanReal64(n)
 	if err != nil {
-		return nan, nan
+		return d
 	}
 
 	// The bins whose frequency lies within half a smoothing band of the
@@ -280,10 +287,10 @@ func logSpectralDistances(a, b []float64, fs float64, fraction int) (raw, smooth
 	powerB, okB := spectrumPower(plan, b, from, to)
 
 	if !okA || !okB {
-		return nan, nan
+		return d
 	}
 
-	raw = rmsLevelDifference(powerA[lo-from:hi-from+1], powerB[lo-from:hi-from+1])
+	d.raw = rmsLevelDifference(powerA[lo-from:hi-from+1], powerB[lo-from:hi-from+1])
 
 	freqs := make([]float64, to-from+1)
 	for k := range freqs {
@@ -293,11 +300,74 @@ func logSpectralDistances(a, b []float64, fs float64, fraction int) (raw, smooth
 	smoothA, errA := spectrum.SmoothFractionalOctave(freqs, powerA, fraction)
 	smoothB, errB := spectrum.SmoothFractionalOctave(freqs, powerB, fraction)
 
+	if errA == nil && errB == nil {
+		d.smoothed = rmsLevelDifference(smoothA[lo-from:hi-from+1], smoothB[lo-from:hi-from+1])
+	}
+
+	mask, count := band.mask(n, from, to, fs)
+	if count == len(mask) {
+		// Every bin is excited: the restriction changes nothing.
+		d.rawBand, d.smoothedBand = d.raw, d.smoothed
+
+		return d
+	}
+
+	d.rawBand, d.smoothedBand = bandDistances(freqs, powerA, powerB, mask, lo-from, hi-from, fraction)
+
+	return d
+}
+
+// bandDistances returns the raw and the smoothed log-spectral distance over
+// the excited bins of the range: freqs, a, b and mask hold the bins from the
+// lower to the upper smoothing edge, and first and last are the indices of
+// the range in them. Each excited bin of the range is smoothed over the
+// excited bins within half a smoothing band of it: SmoothFractionalOctave
+// on the excited bins alone, whose frequencies stay strictly increasing,
+// averages exactly those.
+func bandDistances(freqs, a, b []float64, mask []bool, first, last, fraction int) (raw, smoothed float64) {
+	nan := math.NaN()
+
+	var fx, ax, bx []float64
+
+	inRange := []int{}
+
+	for k, in := range mask {
+		if !in {
+			continue
+		}
+
+		if k >= first && k <= last {
+			inRange = append(inRange, len(fx))
+		}
+
+		fx = append(fx, freqs[k])
+		ax = append(ax, a[k])
+		bx = append(bx, b[k])
+	}
+
+	if len(inRange) == 0 {
+		return nan, nan
+	}
+
+	pick := func(x []float64) []float64 {
+		out := make([]float64, len(inRange))
+		for i, j := range inRange {
+			out[i] = x[j]
+		}
+
+		return out
+	}
+
+	raw = rmsLevelDifference(pick(ax), pick(bx))
+
+	smoothA, errA := spectrum.SmoothFractionalOctave(fx, ax, fraction)
+	smoothB, errB := spectrum.SmoothFractionalOctave(fx, bx, fraction)
+
 	if errA != nil || errB != nil {
 		return raw, nan
 	}
 
-	return raw, rmsLevelDifference(smoothA[lo-from:hi-from+1], smoothB[lo-from:hi-from+1])
+	return raw, rmsLevelDifference(pick(smoothA), pick(smoothB))
 }
 
 // spectrumPower returns the power of the bins from to to of the spectrum of

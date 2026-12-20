@@ -276,6 +276,7 @@ func copyTable(t *Table) *Table {
 
 		report := *row.Report
 		report.Channels = append([]ChannelReport(nil), report.Channels...)
+		report.Band.Intervals = append([]Interval(nil), report.Band.Intervals...)
 
 		for j := range report.Channels {
 			report.Channels[j].Bands = append([]BandReport(nil), report.Channels[j].Bands...)
