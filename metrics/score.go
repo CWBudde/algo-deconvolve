@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/cwbudde/algo-dsp/dsp/filter/bank"
 	mir "github.com/cwbudde/algo-dsp/measure/ir"
 )
 
@@ -403,14 +402,7 @@ func Score(truth *Truth, estimate *Estimate, opts Options) (*Report, error) {
 	}
 
 	fs := float64(truth.SampleRate)
-	a := analysis{
-		cfg:     cfg,
-		fs:      fs,
-		an:      mir.NewAnalyzer(fs),
-		octaves: bank.Octave(1, fs, bank.WithFrequencyRange(bandLowHz, bandHighHz)),
-	}
-
-	a.filterT60 = a.filterDecay(truth.SampleRate)
+	a := newAnalysis(cfg, truth.SampleRate)
 
 	a.band, err = excitedBand(truth.S, fs, cfg.bandFraction, cfg.bandRangeDB)
 	if err != nil {
