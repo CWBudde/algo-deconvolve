@@ -188,9 +188,12 @@ const (
 	gridT60 = 0.6
 	gridDRR = 0.0
 	gridSNR = 40.0
+	// hallScattering is the scattering coefficient of the walls of the
+	// halls of Grid.
+	hallScattering = 0.5
 )
 
-// Grid returns the committed scenarios of the bench: 120 cases at 48 kHz, each
+// Grid returns the committed scenarios of the bench: 138 cases at 48 kHz, each
 // with a dry signal of 10 s. Nothing is rendered until Scenario.Generate is
 // called.
 //
@@ -203,8 +206,18 @@ const (
 //   - the dry control without a room, at 40 dB SNR;
 //   - a shoebox room of 6 × 4.5 × 2.8 m with damped and with live walls, the
 //     microphone 0.5 m and 2.7 m from the source, and a spaced pair of two
-//     microphones 0.3 m apart at 2.7 m. The reverberation time and the DRR of
-//     these follow from the geometry and are measured from Case.H.
+//     microphones 0.3 m apart at 2.7 m. Their walls scatter little (0.1),
+//     and their decay is slower than Eyring's formula predicts;
+//   - three halls with scattering walls (0.5) and a T60 of 1.2, 2 and 3 s by
+//     Eyring's formula with the air term, as the mean of the 500 Hz and the
+//     1 kHz band: 10 × 7 × 5 m, 20 × 14 × 9 m and 32 × 20 × 14 m, with one
+//     microphone 4.5 m, 7.8 m and 9.9 m from the source.
+//
+// The reverberation time and the DRR of the rooms follow from the geometry
+// and are measured from Case.H. Above 1 kHz the air shortens the decay of
+// every room (see RoomConfig.EyringT60), so a hall of 3 s has about 2 s at
+// 4 kHz and 1 s at 8 kHz. The scenarios of the halls come last; the others
+// keep their order and their seeds.
 func Grid() []Scenario {
 	type condition struct {
 		name string
@@ -279,6 +292,41 @@ func Grid() []Scenario {
 				snr: gridSNR,
 			})
 		}
+	}
+
+	// Halls with scattering walls, one microphone beyond the critical
+	// distance. The absorption is the same in all bands and puts the mean
+	// of RoomConfig.EyringT60 at 500 Hz and 1 kHz on the T60 of the name.
+	// The mixing time leaves at least 40 image sources in the window in
+	// which the late field is scaled (see RoomIR).
+	halls := []struct {
+		t60        string
+		size       [3]float64
+		absorption float64
+		source     [3]float64
+		receiver   [3]float64
+		mixing     float64
+	}{
+		{"1.2s", [3]float64{10, 7, 5}, 0.137, [3]float64{2.5, 2.8, 1.5}, [3]float64{6.6, 4.6, 1.6}, 0},
+		{"2s", [3]float64{20, 14, 9}, 0.153, [3]float64{4, 6, 1.5}, [3]float64{11.2, 8.9, 1.6}, 0.1},
+		{"3s", [3]float64{32, 20, 14}, 0.152, [3]float64{6, 8.5, 1.5}, [3]float64{15.2, 12.1, 1.6}, 0.2},
+	}
+
+	for _, hall := range halls {
+		conditions = append(conditions, condition{
+			name: fmt.Sprintf("room-t60-%s_far-mono_snr%gdB", hall.t60, gridSNR),
+			room: &RoomConfig{
+				SampleRate: GridSampleRate,
+				Size:       hall.size,
+				Absorption: []float64{hall.absorption},
+				Scattering: hallScattering,
+				Source:     hall.source,
+				Receivers:  [][3]float64{hall.receiver},
+				MixingTime: hall.mixing,
+				Seed:       int64(len(conditions)) + 1,
+			},
+			snr: gridSNR,
+		})
 	}
 
 	grid := make([]Scenario, 0, len(conditions)*len(DryKinds()))

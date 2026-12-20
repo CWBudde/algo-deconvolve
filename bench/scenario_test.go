@@ -2,6 +2,7 @@ package bench
 
 import (
 	"math"
+	"sync"
 	"testing"
 )
 
@@ -220,6 +221,7 @@ func TestGridCoversTheAxes(t *testing.T) {
 		tilted         bool
 		mono, stereo   int
 		control        int
+		roomT60        float64
 	)
 
 	for _, sc := range grid {
@@ -246,10 +248,28 @@ func TestGridCoversTheAxes(t *testing.T) {
 		default:
 			control++
 		}
+
+		if sc.Room != nil {
+			t60, err := sc.Room.EyringT60()
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			roomT60 = math.Max(roomT60, (t60[3]+t60[4])/2)
+		}
 	}
 
-	t.Logf("%d scenarios: T60 %g–%g s, DRR %g–%g dB, SNR %g–%g dB, %d mono rooms, %d stereo rooms, %d dry controls",
-		len(grid), minT60, maxT60, minDRR, maxDRR, minSNR, maxSNR, mono, stereo, control)
+	t.Logf("%d scenarios: T60 %g–%g s, DRR %g–%g dB, SNR %g–%g dB, %d mono rooms, %d stereo rooms, %d dry controls; the longest room has %.2f s at 500 Hz and 1 kHz by Eyring's formula",
+		len(grid), minT60, maxT60, minDRR, maxDRR, minSNR, maxSNR, mono, stereo, control, roomT60)
+
+	if len(grid) != 138 {
+		t.Errorf("%d scenarios, want 138", len(grid))
+	}
+
+	// The rooms cover the T60 axis too (PLAN item 1.5).
+	if roomT60 < 2.9 {
+		t.Errorf("the longest room has %.2f s, want 3 s", roomT60)
+	}
 
 	if minT60 > 0.3 || maxT60 < 3 {
 		t.Errorf("T60 spans %g to %g s, want 0.3 to 3 s", minT60, maxT60)
@@ -288,6 +308,17 @@ func TestGridGenerates(t *testing.T) {
 		t.Fatalf("%d rendered cases, the grid has %d scenarios", len(cases), len(Grid()))
 	}
 
+	// The worst case over the grid of y − v against s * h, relative to the
+	// largest sample of y − v, and of the SNR against the one asked for.
+	var (
+		mu                  sync.Mutex
+		worstConv, worstSNR float64
+	)
+
+	t.Cleanup(func() {
+		t.Logf("%d cases: y − v equals s * h to %.1e of its largest sample; the SNR is met to %.5f dB", len(cases), worstConv, worstSNR)
+	})
+
 	for i := range cases {
 		g := &cases[i]
 
@@ -324,8 +355,89 @@ func TestGridGenerates(t *testing.T) {
 					}
 				}
 			}
+
+			conv, snr := checkMix(t, c)
+
+			mu.Lock()
+			worstConv, worstSNR = math.Max(worstConv, conv), math.Max(worstSNR, snr)
+			mu.Unlock()
 		})
 	}
+}
+
+// mixProbes is the number of samples of each channel at which checkMix
+// compares y − v with a direct sum of s * h.
+const mixProbes = 32
+
+// checkMix checks the observation of a case: y − v equals s * h, by a direct
+// sum at mixProbes samples spread over each channel and at its largest
+// sample, and the SNR is the one
+// of the scenario, with the same noise power in every channel. It returns
+// the largest deviation of y − v, relative to the largest sample of y − v,
+// and the largest SNR error in dB.
+func checkMix(t *testing.T, c *Case) (float64, float64) {
+	t.Helper()
+
+	worst, snrErr := 0.0, 0.0
+	noise0 := energy(c.Noise[0])
+
+	for ch, h := range c.H.Channels {
+		y, v := c.Y[ch], c.Noise[ch]
+		peak, top := 0.0, 0
+
+		for i := range y {
+			if d := math.Abs(y[i] - v[i]); d > peak {
+				peak, top = d, i
+			}
+		}
+
+		// The probes, and the largest sample of y − v, where an error of
+		// the convolution is not hidden by a small reference.
+		probes := make([]int, 0, mixProbes+1)
+		for p := range mixProbes {
+			probes = append(probes, (2*p+1)*len(y)/(2*mixProbes))
+		}
+
+		for _, n := range append(probes, top) {
+			want := 0.0
+
+			for k := max(0, n-len(c.S)+1); k <= min(n, len(h)-1); k++ {
+				want += c.S[n-k] * h[k]
+			}
+
+			worst = math.Max(worst, math.Abs(y[n]-v[n]-want)/peak)
+		}
+
+		if math.IsInf(c.Scenario.SNR, 1) {
+			continue
+		}
+
+		// Every channel has the noise power of channel 0.
+		if d := math.Abs(energy(v)/noise0 - 1); d > 1e-9 {
+			t.Errorf("channel %d: noise energy differs from channel 0 by %.2e", ch, d)
+		}
+
+		if ch == 0 {
+			signal := 0.0
+			for i := range y {
+				signal += (y[i] - v[i]) * (y[i] - v[i])
+			}
+
+			snrErr = math.Abs(10*math.Log10(signal/noise0) - c.Scenario.SNR)
+		}
+	}
+
+	// Measured on Grid: 3.3e-14 and 0.00000 dB (see the log of
+	// TestGridGenerates).
+	if worst > 1e-12 {
+		t.Errorf("y − v deviates from s * h by %.2e of its largest sample, want at most 1e-12", worst)
+	}
+
+	if snrErr > 1e-3 {
+		t.Errorf("SNR is %.5f dB off %g dB, want within 0.001 dB", snrErr, c.Scenario.SNR)
+	}
+
+	return worst, snrErr
 }
 
 func TestMixNoiseIsIndependentAcrossSeedsAndChannels(t *testing.T) {

@@ -10,7 +10,9 @@ other dry signal into the same space.
 > **Status: research.** No estimator is implemented yet. What exists is the
 > bench that every estimator will be scored by: the synthetic ground truth in
 > [bench/](bench/doc.go) (dry signals, impulse responses and their noisy
-> convolution, generated from seeds), the scorer in [metrics/](metrics/doc.go)
+> convolution, generated from seeds; Polack tails of 0.3 s to 3 s and
+> ray-traced rooms with a `T30` of 0.37 s to 3.02 s at 1 kHz and a `DRR` of
+> −11.5 dB to +7.9 dB), the scorer in [metrics/](metrics/doc.go)
 > (errors of `T60`, EDT, `DRR`, `C50` and `C80` with a mark for decay times
 > that are those of the octave filter, distances of the decay curve, the
 > waveform and the spectrum of the impulse response, the latter also smoothed

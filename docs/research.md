@@ -731,9 +731,10 @@ decay, and export both.
 
 Surveyed on 2026-12-18 from the local checkouts; the `algo-dsp` rows were
 updated on 2026-12-19 for v0.17.0. Versions: `algo-fft` v0.8.0, `algo-dsp`
-v0.17.0 (v0.15.0 changed the filter-design signatures against v0.13),
-`algo-vecmath` v0.1.3, `algo-approx` v0.2.0, `algo-tensor` v0.5.0, `algo-pde`
-v0.3.0, `algo-acoustics` v0.2.0 (its first tag; it pins `algo-dsp` v0.17.0).
+v0.17.0 in the library module and v0.18.0 in `bench` (v0.15.0 changed the
+filter-design signatures against v0.13), `algo-vecmath` v0.1.3, `algo-approx`
+v0.2.0, `algo-tensor` v0.5.0, `algo-pde` v0.3.0, `algo-acoustics` v0.3.0 (it
+corrects the air absorption of the ray tracer and pins `algo-dsp` v0.18.0).
 `algo-mixedphase` has no tag and still pins `algo-dsp` v0.5.1.
 
 | Need                                                                   | Package                                             | Identifiers                                                                                        |
@@ -814,6 +815,8 @@ Theory and models
 - J. A. Moorer, "About this reverberation business," _Computer Music Journal_ 3(2), 1979.
 - J.-D. Polack, "La transmission de l'énergie sonore dans les salles," thesis, Le Mans, 1988.
 - R. Talmon, I. Cohen, S. Gannot, "Relative transfer function identification using convolutive transfer function approximation," _IEEE TASLP_ 17(4), 2009.
+- C. F. Eyring, "Reverberation time in 'dead' rooms," _JASA_ 1(2), 1930.
+- H. Kuttruff, _Room Acoustics_, 6th ed., CRC Press, 2016 (chapter 5: the reverberation time with the absorption of the air).
 - M. R. Schroeder, "New method of measuring reverberation time," _JASA_ 37, 1965.
 - A. Lundeby et al., "Uncertainties of measurements in room acoustics," _Acustica_ 81, 1995.
 - R. Martin, "Noise power spectral density estimation based on optimal smoothing and minimum statistics," _IEEE TSAP_ 9(5), 2001.

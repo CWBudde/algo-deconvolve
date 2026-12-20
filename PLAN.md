@@ -40,10 +40,11 @@ Every item carries up to three lines:
   scenario generator is the nested module `bench/`, so `algo-acoustics` stays
   out of the library's `go.mod`. The consequence: packages of the root module
   cannot import the bench in their tests, so scoring runs live in `bench/`.
-- **Scale of an IR whose direct sample holds reflections** (item 1.4 c): open.
-  Today the sample at `PreDelay` is 1.0 whatever arrives on it (`RoomIR`).
-  The alternative divides by the gain of the direct image source: the direct
-  path alone is then 1.0 and the sample reads more (1.618 in
+- **Scale of an IR whose direct sample holds reflections** (item 1.4 c):
+  decided (2026-12-20). The sample at `PreDelay` is 1.0 whatever arrives on
+  it (`RoomIR`), which is the rule of AGENTS.md as it stands. Not chosen:
+  dividing by the gain of the direct image source, so that the direct path
+  alone is 1.0 and the sample reads more (1.618 in
   `TestRoomIRReflectionOnTheDirectSample`). It matters only where a
   reflection is less than a sample behind the direct path.
 - **Learned prior** (Phase 9): in scope only if the classical layers plateau.
@@ -71,6 +72,26 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       written (algo-linalg#1) and the fit can start once that module has a
       tag. `algo-dsp` is at v0.18.0 by now.
       (2026-12-20) — `algo-linalg` v0.1.0 exists (0.5), so the fit can start.
+      (2026-12-20) — the fit is written, not merged: algo-dsp#86, stacked on
+      algo-dsp#85. `Analyzer.FitDecay` (an impulse response) and
+      `FitDecayFunction` (a backward integral of the caller) fit the model
+      with one or two terms to the Schroeder integral in dB (Xiang & Goggans
+      2001), by `optimize.LevenbergMarquardt` of `algo-linalg` v0.1.0 with an
+      analytic Jacobian and starting values from `Lundeby`. Its own tests
+      hold `T60` within 3 % when the response ends inside the noise and
+      within 5 % when it ends at the crossover, down to 30 dB peak-to-noise,
+      where `CompensatedDecayTimes` reports nothing. Checked here with
+      another generator: `T60` within 3.4 % and the noise level within
+      0.12 dB over 144 responses (0.25–2.7 s, 35–75 dB), two slopes within
+      5.1 % and 0.5 %, and an exact curve to nine digits. Limits found: the
+      noise level cannot be recovered when the decay is cut before the
+      crossover; the fast term of two slopes needs a fit start at the peak
+      (the default is 5 dB down); the choice between one and two slopes is
+      not made (a term carries `Resolved`, which flags 74 % of the fits of
+      two slopes to a single-slope decay). The session also fixed a stack
+      overflow of `Lundeby` on a tail of subnormal energies, which is on
+      `main` of `algo-dsp` as well. Not compared with DecayFitNet. What
+      remains: the merges, a release of `algo-dsp`, and the bump here.
 - [x] 0.2 `algo-dsp` — Noise PSD tracking by minimum statistics, next to the
       mean-profile `restoration.NewNoiseProfile`. Needed by 2.1, 2.5.
       **Refs:** Martin 2001.
@@ -212,6 +233,12 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       in `internal/pipeline` cut real decays in the larger rooms. Each fix
       moves the goldens of `algo-acoustics`. Nothing here needs it while
       `RoomIR` keeps its two workarounds (see 1.5).
+      (2026-12-20) — both findings stand on v0.3.0 (1.5): `ToLateMono` puts
+      2.9–16.1 % of the energy ahead of the direct sound in the halls of
+      `Grid`, and `AlignLateTail` sets the late field +8.3…+13.3 dB too loud
+      there, where 16–79 image sources fall into the 10 ms window.
+      `TestLateFieldFindingsOfAlgoAcoustics` in `bench` fails once they are
+      fixed.
 - [ ] 0.12 `algo-acoustics` — Render the band gains of a reflection without
       energy ahead of it. `ir.RenderMono` (`renderMonoBanded`) weights the
       bands of each event by real, zero-phase band filters, so a reflection
@@ -230,6 +257,18 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       at 48 kHz against 0.2 s with almost no smoothing. A running sum over the
       bins gives the same means up to rounding. Needed by 1.4 (a) for speed
       only: `bench.Run` pays it per channel, case and estimator.
+      (2026-12-20) — written, not merged: algo-dsp#85. Both functions make
+      one pass with two forward-moving band edges; the bands are the same
+      bins as before. A plain running sum does not give "the same means up
+      to rounding": it cancels after loud bins (up to 6e21 ulp in the
+      measured cases), and compensated or double-double sums still fail on a
+      peak 200 dB above the rest. The band sum is therefore kept in an exact
+      fixed-point accumulator (Kulisch & Miranker 1981) and rounded once, so
+      each output is within one rounding of the exact band mean. Checked
+      here: 4000 random grids against exact `math/big` sums, bit for bit;
+      the run time grows linearly from 2^16 to 2^20 bins; 131 073 bins at
+      fraction 1 take 5 ms instead of 6.2 s. What remains: the merge, a
+      release of `algo-dsp`, and the bump here.
 - [ ] 0.14 `algo-dsp/dsp/conv` — The default Wiener constant of `Deconvolve`.
       With `NoiseVariance` 0 it adds 0.01 (times `SignalVariance`, default 1)
       to `|S|²` of an unnormalised FFT, whatever the level of the signals, so
@@ -237,6 +276,16 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       1.3 (c), which passes its own constant. Either document the unit of the
       two options or derive the default from the signal. Nothing here needs
       it.
+- [ ] 0.15 `algo-acoustics` — The top band of a rendered room. Found in 1.5:
+      `hybrid.HistogramToPoissonBuffer` sets the level of its band noise per
+      10 ms bin, and the steps spill the slower 4 kHz band into the 8 kHz
+      band, whose decay the air makes about twice as fast. The 8 kHz `T30`
+      of the halls of `Grid` reads up to 11.4 % above Eyring with the air
+      term, while the histogram is within 2.0 %. Proposed: a smooth envelope
+      between the bins. Also there: the image sources (`ism`, `ir`) apply no
+      air absorption, so before the mixing time the 8 kHz band is up to 7 dB
+      too loud in the hall of 3 s. Needed to hold the 8 kHz band of 1.5 to
+      Eyring's formula; nothing else here needs it.
 
 ## Phase 1: Bench
 
@@ -349,7 +398,7 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       take 31 s in all, and the session measured a peak of about 6 GB of
       memory. What remains: (b), and a ceiling for band-limited sources
       (1.6).
-- [ ] 1.4 `bench`, `metrics` — Open points from 1.1 and 1.2: (a) a log-spectral
+- [x] 1.4 `bench`, `metrics` — Open points from 1.1 and 1.2: (a) a log-spectral
       distance smoothed in fractional octaves: on raw bins two realisations of
       one statistical tail read 7.7 dB (late) and 6.8 dB (early), so a perfect
       parametric IR of 2.4 cannot read near 0; (b) a mark for decay times
@@ -406,7 +455,12 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       of it and the IR is 4.18 dB lower than with the direct path alone at
       1.0. What remains: the rendering upstream (0.12), then these
       geometries; and the open decision on the scale.
-- [ ] 1.5 `bench` — Rooms with `T60` above 1 s, once `algo-acoustics` has a
+      (2026-12-20) — done, by decision: (a), (b), (d) and (e) are finished
+      as noted above. (c) cannot be fixed in `bench`; the rendering is item
+      0.12, and the geometries close to two walls come back with it. The
+      scale is decided: the sample at `PreDelay` is 1.0 (see "Open
+      decisions").
+- [x] 1.5 `bench` — Rooms with `T60` above 1 s, once `algo-acoustics` has a
       release with the corrected air absorption (0.10). Bump `bench/go.mod`
       (the release will also move `algo-dsp` from v0.17.0, v0.18.0 exists),
       remove the caveat on the decay in the comment of `RoomIR`, revisit the
@@ -424,15 +478,46 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       **Done when:** the per-band `T30` of the ray-traced rooms is within 10 %
       of Eyring with the air term for scattering walls, and the checks of 1.1
       (direct path 1.0, `y − v = s * h`, SNR) still hold on the larger grid.
+      (2026-12-20) — done: `bench` is on `algo-acoustics` v0.3.0 and
+      `algo-dsp` v0.18.0 (the root module stays on v0.17.0), `RoomIR` renders
+      the mixing time plus 1.5 × the longest Eyring `T60` (a decay that needs
+      more than 8 s is rejected, where it was cut at 3 s), and `Grid` has
+      three halls with scattering walls (0.5) of 1.2 s, 2 s and 3 s, each
+      crossed with the six dry kinds: 138 scenarios. The 120 earlier ones
+      keep their names and order, and the signals of the 84 without a room
+      are bit-identical. The halls read a `T30` within 3.7 % of Eyring with
+      the air term from 63 Hz to 4 kHz (band filters of order 16), and the
+      checks of 1.1 hold on all 138 cases (`y − v = s * h` to 5.4e-14, SNR
+      to 0.00000 dB). New ranges over all rooms: `T30` 0.37–3.02 s at 1 kHz,
+      `DRR` −11.5…+7.9 dB; the six rooms of 1.1 alone now read 0.37–0.87 s.
+      Both workarounds of 0.11 are still needed and a test pins them.
+      Two points are closed by decision (2026-12-20). (a) The criterion
+      counts as met from 63 Hz to 4 kHz: the 8 kHz band is logged and not
+      held; it reads +2.5 %, +11.4 % and +10.1 % in the halls, while the
+      histogram of the ray tracer is within 2.0 % there, and waits for 0.15.
+      (b) The six rooms of 1.1 keep their scattering of 0.1 as the
+      non-diffuse case: they read 4–46 % above Eyring from 125 Hz to 2 kHz,
+      as a specular shoebox does, and are logged without a criterion. Not
+      chosen: raising their scattering to 0.5, which would change their IRs
+      and the pinned scores once more. Also found: the order-4 octave filters of
+      `metrics` read a band long when the band below decays more slowly
+      (+13.1 % at 4 kHz in the 3 s hall), which does not affect the scores,
+      because truth and estimate go through the same analysis. The tests of
+      `bench` take 496 s of CPU instead of 261 s (67 s of wall time under
+      load); with the smoothing of 0.13 they take 243 s and 40 s.
 - [ ] 1.6 `bench`, `metrics` — A ceiling for band-limited sources. Found in
       1.3 (c): for five of the six dry kinds of `Grid` the oracle source is no
       ceiling of NPM, `DRR` or the log-spectral distances, because these
       compare the whole band and `s` excites only part of it; the floor can
-      score better. Two routes, not decided: scores restricted to the band
-      that `s` excites (a change of `metrics`), or a broadband variant of each
-      dry kind in `Grid`. Until then the scale of these scores is the impulse
+      score better. Until this exists the scale of these scores is the impulse
       train, and the decay times are the only scores with a ceiling for every
       dry kind.
+      (2026-12-20) — decided: scores restricted to the band that `s` excites,
+      added in `metrics` next to the whole-band scores, which keep their
+      meaning. It follows the identifiability limit of research §1.2: no
+      blind method recovers `h` where `s` has no energy. Not chosen: a
+      broadband variant of each dry kind in `Grid`, which grows the grid and
+      leaves the band-limited cases without a ceiling.
 
 ## Phase 2: Parametric layer (§5.1)
 
