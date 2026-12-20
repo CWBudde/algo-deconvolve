@@ -40,10 +40,11 @@ Every item carries up to three lines:
   scenario generator is the nested module `bench/`, so `algo-acoustics` stays
   out of the library's `go.mod`. The consequence: packages of the root module
   cannot import the bench in their tests, so scoring runs live in `bench/`.
-- **Scale of an IR whose direct sample holds reflections** (item 1.4 c): open.
-  Today the sample at `PreDelay` is 1.0 whatever arrives on it (`RoomIR`).
-  The alternative divides by the gain of the direct image source: the direct
-  path alone is then 1.0 and the sample reads more (1.618 in
+- **Scale of an IR whose direct sample holds reflections** (item 1.4 c):
+  decided (2026-12-20). The sample at `PreDelay` is 1.0 whatever arrives on
+  it (`RoomIR`), which is the rule of AGENTS.md as it stands. Not chosen:
+  dividing by the gain of the direct image source, so that the direct path
+  alone is 1.0 and the sample reads more (1.618 in
   `TestRoomIRReflectionOnTheDirectSample`). It matters only where a
   reflection is less than a sample behind the direct path.
 - **Learned prior** (Phase 9): in scope only if the classical layers plateau.
@@ -349,7 +350,7 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       take 31 s in all, and the session measured a peak of about 6 GB of
       memory. What remains: (b), and a ceiling for band-limited sources
       (1.6).
-- [ ] 1.4 `bench`, `metrics` — Open points from 1.1 and 1.2: (a) a log-spectral
+- [x] 1.4 `bench`, `metrics` — Open points from 1.1 and 1.2: (a) a log-spectral
       distance smoothed in fractional octaves: on raw bins two realisations of
       one statistical tail read 7.7 dB (late) and 6.8 dB (early), so a perfect
       parametric IR of 2.4 cannot read near 0; (b) a mark for decay times
@@ -406,6 +407,11 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       of it and the IR is 4.18 dB lower than with the direct path alone at
       1.0. What remains: the rendering upstream (0.12), then these
       geometries; and the open decision on the scale.
+      (2026-12-20) — done, by decision: (a), (b), (d) and (e) are finished
+      as noted above. (c) cannot be fixed in `bench`; the rendering is item
+      0.12, and the geometries close to two walls come back with it. The
+      scale is decided: the sample at `PreDelay` is 1.0 (see "Open
+      decisions").
 - [ ] 1.5 `bench` — Rooms with `T60` above 1 s, once `algo-acoustics` has a
       release with the corrected air absorption (0.10). Bump `bench/go.mod`
       (the release will also move `algo-dsp` from v0.17.0, v0.18.0 exists),
@@ -428,11 +434,15 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       1.3 (c): for five of the six dry kinds of `Grid` the oracle source is no
       ceiling of NPM, `DRR` or the log-spectral distances, because these
       compare the whole band and `s` excites only part of it; the floor can
-      score better. Two routes, not decided: scores restricted to the band
-      that `s` excites (a change of `metrics`), or a broadband variant of each
-      dry kind in `Grid`. Until then the scale of these scores is the impulse
+      score better. Until this exists the scale of these scores is the impulse
       train, and the decay times are the only scores with a ceiling for every
       dry kind.
+      (2026-12-20) — decided: scores restricted to the band that `s` excites,
+      added in `metrics` next to the whole-band scores, which keep their
+      meaning. It follows the identifiability limit of research §1.2: no
+      blind method recovers `h` where `s` has no energy. Not chosen: a
+      broadband variant of each dry kind in `Grid`, which grows the grid and
+      leaves the band-limited cases without a ceiling.
 
 ## Phase 2: Parametric layer (§5.1)
 
