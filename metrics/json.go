@@ -158,6 +158,12 @@ type channelJSON struct {
 	LSDEarlySmooth  jsonFloat    `json:"lsd_early_smoothed_db"`
 	LSDLateSmooth   jsonFloat    `json:"lsd_late_smoothed_db"`
 	Resynthesis     jsonFloat    `json:"resynthesis_db"`
+	NPMBand         jsonFloat    `json:"npm_band_db"`
+	DRRBand         Pair         `json:"drr_band_db"`
+	LSDEarlyBand    jsonFloat    `json:"lsd_early_band_db"`
+	LSDLateBand     jsonFloat    `json:"lsd_late_band_db"`
+	LSDEarlySmBand  jsonFloat    `json:"lsd_early_smoothed_band_db"`
+	LSDLateSmBand   jsonFloat    `json:"lsd_late_smoothed_band_db"`
 }
 
 // MarshalJSON writes the report with null for every value that is not
@@ -177,6 +183,12 @@ func (c ChannelReport) MarshalJSON() ([]byte, error) {
 		LSDEarlySmooth:  jsonFloat(c.LSDEarlySmoothed),
 		LSDLateSmooth:   jsonFloat(c.LSDLateSmoothed),
 		Resynthesis:     jsonFloat(c.Resynthesis),
+		NPMBand:         jsonFloat(c.NPMBand),
+		DRRBand:         c.DRRBand,
+		LSDEarlyBand:    jsonFloat(c.LSDEarlyBand),
+		LSDLateBand:     jsonFloat(c.LSDLateBand),
+		LSDEarlySmBand:  jsonFloat(c.LSDEarlySmoothedBand),
+		LSDLateSmBand:   jsonFloat(c.LSDLateSmoothedBand),
 	})
 }
 
@@ -203,6 +215,13 @@ func (c *ChannelReport) UnmarshalJSON(data []byte) error {
 		LSDEarlySmoothed: float64(v.LSDEarlySmooth),
 		LSDLateSmoothed:  float64(v.LSDLateSmooth),
 		Resynthesis:      float64(v.Resynthesis),
+
+		NPMBand:              float64(v.NPMBand),
+		DRRBand:              v.DRRBand,
+		LSDEarlyBand:         float64(v.LSDEarlyBand),
+		LSDLateBand:          float64(v.LSDLateBand),
+		LSDEarlySmoothedBand: float64(v.LSDEarlySmBand),
+		LSDLateSmoothedBand:  float64(v.LSDLateSmBand),
 	}
 
 	return nil
@@ -211,13 +230,14 @@ func (c *ChannelReport) UnmarshalJSON(data []byte) error {
 type reportJSON struct {
 	SampleRate int             `json:"sample_rate"`
 	SISDR      jsonFloat       `json:"si_sdr_db"`
+	Band       Band            `json:"band"`
 	Channels   []ChannelReport `json:"channels"`
 }
 
 // MarshalJSON writes the report with null for every value that is not
 // finite.
 func (r Report) MarshalJSON() ([]byte, error) {
-	return json.Marshal(reportJSON{SampleRate: r.SampleRate, SISDR: jsonFloat(r.SISDR), Channels: r.Channels})
+	return json.Marshal(reportJSON{SampleRate: r.SampleRate, SISDR: jsonFloat(r.SISDR), Band: r.Band, Channels: r.Channels})
 }
 
 // UnmarshalJSON reads a report written by MarshalJSON, null as NaN.
@@ -229,7 +249,7 @@ func (r *Report) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	*r = Report{SampleRate: v.SampleRate, SISDR: float64(v.SISDR), Channels: v.Channels}
+	*r = Report{SampleRate: v.SampleRate, SISDR: float64(v.SISDR), Band: v.Band, Channels: v.Channels}
 
 	return nil
 }

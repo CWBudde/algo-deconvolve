@@ -55,7 +55,7 @@ Every item carries up to three lines:
 Work in sibling repositories. One checkbox is one pull request **there**. Each
 item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
 
-- [ ] 0.1 `algo-dsp/measure/ir` — Band-wise analysis (compose with
+- [x] 0.1 `algo-dsp/measure/ir` — Band-wise analysis (compose with
       `dsp/filter/bank`), `DRR`, the Lundeby truncation point, a
       noise-compensated Schroeder integral, and a decay-plus-noise model fit
       `Σ A_i e^(−t/τ_i) + N` with one or two slopes. Needed by 1.2, 2.1, 4.4.
@@ -92,6 +92,16 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       overflow of `Lundeby` on a tail of subnormal energies, which is on
       `main` of `algo-dsp` as well. Not compared with DecayFitNet. What
       remains: the merges, a release of `algo-dsp`, and the bump here.
+      (2026-12-20) — done: the fit is merged (algo-dsp#86) and released in
+      `algo-dsp` v0.19.0, which both modules here now require. At the tag the
+      tests of `FitDecay` and `FitDecayFunction` pass. Called from this
+      module on synthetic decays at 48 kHz, `FitDecay` reads 1.201 s for a
+      `T60` of 1.2 s with noise 50 dB below the peak (the noise level to
+      three digits, residual 0.03 dB), and 0.387 s and 1.998 s for two
+      slopes of 0.4 s and 2.0 s; against v0.17.0 the same program does not
+      compile. Left open, and not counted as part of this item: the
+      comparison with DecayFitNet, and the switch of
+      `algo-acoustics/metrics` to `measure/ir`.
 - [x] 0.2 `algo-dsp` — Noise PSD tracking by minimum statistics, next to the
       mean-profile `restoration.NewNoiseProfile`. Needed by 2.1, 2.5.
       **Refs:** Martin 2001.
@@ -250,7 +260,7 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       ringing stays ahead of the reflection. Needed by 1.4 (c) only; in the
       rooms of `Grid` the ringing before the direct path is 82–103 dB down.
       **Reuse:** `algo-dsp/dsp/cepstrum` (0.4) for the minimum phase.
-- [ ] 0.13 `algo-dsp/dsp/spectrum` — `SmoothFractionalOctave` and
+- [x] 0.13 `algo-dsp/dsp/spectrum` — `SmoothFractionalOctave` and
       `SmoothFractionalOctaveInto` in O(bins). Both sum every window anew,
       O(bins × window), which makes the smoothed log-spectral distance of
       1.4 (a) the slowest part of `metrics.Score`: 3.5 s for a mono IR of 3 s
@@ -269,6 +279,18 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       the run time grows linearly from 2^16 to 2^20 bins; 131 073 bins at
       fraction 1 take 5 ms instead of 6.2 s. What remains: the merge, a
       release of `algo-dsp`, and the bump here.
+      (2026-12-20) — done: merged (algo-dsp#85) and released in `algo-dsp`
+      v0.19.0, which both modules here now require (the library was at
+      v0.17.0, `bench` at v0.18.0). One program, run against both versions:
+      131 073 bins at fraction 1 take 6.7 ms instead of 4.1 s, and one
+      `Score` of a mono IR of 3 s at 48 kHz takes 0.23–0.27 s instead of
+      3.7–3.9 s, the band scores of 1.6 included. The tests of `bench` take
+      258 s of CPU and 52 s of wall time, against 495 s and 80 s on `main`
+      before the bump (240 s and 49 s for the code of `main` with v0.19.0, so
+      1.6 costs about 8 %; one run each). Every pinned score holds. The peak
+      memory of the `bench` tests rose from 6.5 GB to 8.7–9.0 GB with
+      v0.19.0, with and without 1.6. One `Score` peaks at 81 MB (87 MB before), so no call
+      needs more; the cause in the parallel run is not found.
 - [ ] 0.14 `algo-dsp/dsp/conv` — The default Wiener constant of `Deconvolve`.
       With `NoiseVariance` 0 it adds 0.01 (times `SignalVariance`, default 1)
       to `|S|²` of an unnormalised FFT, whatever the level of the signals, so
@@ -505,7 +527,7 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       because truth and estimate go through the same analysis. The tests of
       `bench` take 496 s of CPU instead of 261 s (67 s of wall time under
       load); with the smoothing of 0.13 they take 243 s and 40 s.
-- [ ] 1.6 `bench`, `metrics` — A ceiling for band-limited sources. Found in
+- [x] 1.6 `bench`, `metrics` — A ceiling for band-limited sources. Found in
       1.3 (c): for five of the six dry kinds of `Grid` the oracle source is no
       ceiling of NPM, `DRR` or the log-spectral distances, because these
       compare the whole band and `s` excites only part of it; the floor can
@@ -518,6 +540,48 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       blind method recovers `h` where `s` has no energy. Not chosen: a
       broadband variant of each dry kind in `Grid`, which grows the grid and
       leaves the band-limited cases without a ceiling.
+      (2026-12-20) — done: `metrics.Score` reports the band that `s` excites
+      (`Report.Band`: intervals, share of 44.7 Hz – 11.2 kHz, resolution)
+      and a twin of NPM, `DRR` and the four log-spectral distances
+      restricted to it (`NPMBand`, `DRRBand`, `LSD…Band`). The whole-band
+      fields kept their values bit for bit (both baselines on `Grid`, 276
+      rows, checked against `main` before the bump of 0.13). The band comes
+      from the true `s` alone: its averaged periodogram (Welch 1967,
+      segments of 1.46 Hz at 48 kHz), smoothed in 1/N octave, within R dB of
+      its largest value; N = 3 and R = 30 dB by default
+      (`Options.BandSmoothing`, `BandRangeDB`). The periodogram went upstream
+      for this, as rule 2 of AGENTS.md asks: `stft.Transform.Welch`
+      (algo-dsp#89, in v0.19.0). The band `DRR` limits both responses to the
+      band by a brick wall on one grid and then measures as `DRR` does. Not
+      chosen, after a measurement by the session: the band energy of the
+      time-windowed parts (reads the oracle 1.7–5.1 dB low) and the mean of
+      the per-octave `DRR` (does not equal `DRR` for a broadband `s`).
+      On `Grid` the band covers the whole range for the impulse train, 63 %
+      for the chirps, 44 % and 39 % for the hard and soft notes, 30 % for
+      the plucked tones and 48 % for the sustained chords. The item has no
+      "Done when"; it was held to this: on the impulse train every band
+      score equals its whole-band twin (to 1e-11 dB), and for the five
+      band-limited kinds the oracle source reads a lower band NPM than the
+      trivial split in every channel from 20 dB SNR on. Both hold. The
+      smallest margins, all at 20 dB SNR and pinned, are 16.71 dB (chirps),
+      4.57 and 3.51 dB (hard and soft notes), 8.21 dB (plucked) and 1.11 dB
+      (sustained). At 10 dB SNR the sustained chords invert (−0.19 dB,
+      logged without a criterion). The oracle's band `DRR` is within 1.89 dB
+      at 40 dB SNR, against 3.9–8.1 dB over the whole band.
+      Limits: the band distances of the oracle are a scale, not a ceiling at
+      0 (smoothed up to 5.9 dB at 40 dB SNR), because the band reaches down
+      to −30 dB, where the Wiener filter of the oracle attenuates `ĥ`. The
+      band of the notes and the chirps has islands below 25 Hz, where a
+      1/3-octave window holds 1–3 bins; only NPM and `DRR` see them. A sweep
+      by the session over N ∈ {1, 3, 6, 12, 24} and R ∈ {20, 30, 40} dB
+      (band NPM at 40 dB SNR): R = 40 dB inverts some margins, R = 20 dB
+      gives the largest margins with the smallest shares, and N = 12 or 24
+      at 30 dB widens the sustained margin from 1.95 dB to 6.05 or 8.97 dB
+      and splits the notes into 14–35 intervals. The defaults stay as
+      decided. No twin for `C50`, `C80`, the EDC distance, the decay times,
+      SI-SDR or the re-synthesis error; the session measured the oracle's
+      `C50` 1.4–8.8 dB and its `C80` 1.1–10.4 dB low on the band-limited
+      kinds, which is left for a later decision.
 
 ## Phase 2: Parametric layer (§5.1)
 

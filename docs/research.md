@@ -586,6 +586,32 @@ with a known IR. Then compare.
   the exact-waveform case (5.3);
 - log-spectral distance of early and late parts separately.
 
+**Scores restricted to the band that `s` excites.** NPM, `DRR` and the
+log-spectral distances compare the whole band, but no method, blind or told
+`s`, recovers `h` where `s` has no energy (§1.2). On a band-limited source the
+oracle that deconvolves `y` by the true `s` is then no ceiling of these
+scores: on the `bench` grid its NPM stays at −5.2…−0.5 dB at any SNR, and the
+trivial split `ĥ = δ` reads a lower one from a `DRR` of +5 dB on. The scorer
+therefore reports each of these scores twice: over the whole band, and with
+`h` and `ĥ` limited in the same way to the band that `s` excites. That band is
+the set of frequencies at which the power spectrum of `s` (an averaged
+periodogram after Welch 1967, segments of 1.46 Hz at 48 kHz), smoothed in
+1/3 octave, is within 30 dB of its largest value. On the grid it covers all
+of 44.7 Hz – 11.2 kHz for the impulse train, 63 % for the chirps, 44 % and
+39 % for the hard and soft notes, 30 % for the plucked tones and 48 % for the
+sustained chords. Restricted to it, the oracle reads a lower NPM than the
+trivial split for every dry kind in every channel at 20 dB SNR and above, by
+at least 16.7 dB (chirps), 4.6 and 3.5 dB (hard and soft notes), 8.2 dB
+(plucked) and 1.1 dB (sustained chords), all at 20 dB SNR; at 10 dB the
+sustained chords invert (−0.2 dB). The band `DRR` limits both responses to
+the band before the window, so the truth is smeared as an ideal estimate is;
+the oracle then reads it within 1.9 dB (sustained chords) and within 0.8 dB
+for the other kinds at 40 dB SNR, where the whole-band `DRR` reads it
+3.9…8.1 dB low. The band log-spectral distances of the oracle, smoothed, are
+0.0…5.9 dB at 40 dB SNR where the whole-band ones are 1.5…9.6 dB: the band
+reaches down to 30 dB below the largest power of `s`, where the Wiener
+deconvolution of the oracle attenuates `ĥ`.
+
 **Direct-sound metrics**: SI-SDR (scale-invariant signal-to-distortion ratio; Le
 Roux, Wisdom, Erdogan & Hershey 2019), PESQ/STOI (speech only), SRMR
 (speech-to-reverberation modulation ratio, non-intrusive), and for music the
@@ -730,55 +756,61 @@ decay, and export both.
 ### 9.1 Sibling libraries: what exists and what is missing
 
 Surveyed on 2026-12-18 from the local checkouts; the `algo-dsp` rows were
-updated on 2026-12-19 for v0.17.0. Versions: `algo-fft` v0.8.0, `algo-dsp`
-v0.17.0 in the library module and v0.18.0 in `bench` (v0.15.0 changed the
-filter-design signatures against v0.13), `algo-vecmath` v0.1.3, `algo-approx`
-v0.2.0, `algo-tensor` v0.5.0, `algo-pde` v0.3.0, `algo-acoustics` v0.3.0 (it
-corrects the air absorption of the ray tracer and pins `algo-dsp` v0.18.0).
+updated on 2026-12-20 for v0.19.0. Versions: `algo-fft` v0.8.0, `algo-dsp`
+v0.19.0 in the library module and in `bench` (v0.15.0 changed the
+filter-design signatures against v0.13), `algo-linalg` v0.1.0, `algo-vecmath`
+v0.1.3, `algo-approx` v0.2.0, `algo-tensor` v0.5.0, `algo-pde` v0.3.0,
+`algo-acoustics` v0.3.0 (it corrects the air absorption of the ray tracer and
+pins `algo-dsp` v0.18.0).
 `algo-mixedphase` has no tag and still pins `algo-dsp` v0.5.1.
 
-| Need                                                                   | Package                                             | Identifiers                                                                                        |
-| ---------------------------------------------------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Real / complex FFT                                                     | `algo-fft`                                          | `NewPlanReal64`, `NewPlan64`, `Forward`, `Inverse`                                                 |
-| Fast convolution                                                       | `algo-fft`, `algo-dsp/dsp/conv`                     | `ConvolveReal64`, `NewRealConvolver`; `conv.Convolve`, `OverlapAddConvolve`                        |
-| Correlation, lag search                                                | `algo-dsp/dsp/conv`                                 | `Correlate`, `CorrelateNormalized`, `AutoCorrelate`, `FindPeak`                                    |
-| Non-blind deconvolution                                                | `algo-dsp/dsp/conv`                                 | `Deconvolve` (`DeconvWiener`, `DeconvRegularized`), `InverseFilter`                                |
-| STFT / ISTFT, windows                                                  | `algo-dsp/dsp/stft`, `dsp/window`                   | `stft.New`, `Forward`, `Inverse`; `window.Generate`                                                |
-| Octave and third-octave bands                                          | `algo-dsp/dsp/filter/bank`                          | `Octave(fraction, fs)`, `Bank.ProcessBlock`                                                        |
-| Fractional-octave smoothing                                            | `algo-dsp/dsp/spectrum`                             | `SmoothFractionalOctave`, `Power`, `PowerAverager`                                                 |
-| Resampling                                                             | `algo-dsp/dsp/resample`                             | `Resample`, `ResampleAligned`                                                                      |
-| Broadband IR metrics, Schroeder EDC                                    | `algo-dsp/measure/ir`                               | `Analyzer.Analyze`, `SchroederIntegral`, `Clarity`, `FindImpulseStart`                             |
-| Band-wise IR metrics, `DRR`, Lundeby truncation, noise-compensated EDC | `algo-dsp/measure/ir`                               | `Analyzer.AnalyzeBands`, `DRR`, `Lundeby`, `CompensatedSchroederIntegral`, `CompensatedDecayTimes` |
-| Sweep measurement (for the virtual sweep)                              | `algo-dsp/measure/sweep`                            | `LogSweep.Generate`, `InverseFilter`, `Deconvolve`                                                 |
-| HPSS, soft masks                                                       | `algo-dsp/dsp/separate`                             | `NewHPSS`, `SeparateSignal`, `SoftMasks`, `ApplyMask`                                              |
-| NMF with β-divergence, learned or fixed dictionary                     | `algo-dsp/dsp/separate`                             | `NewNMF`, `NMF.Fit`, `FitActivations`, `FitInto`                                                   |
-| Onsets, frame features, silence                                        | `algo-dsp/measure/music/onset`, `.../features`      | `onset.Detect`, `features.Extract`, `features.Silence`                                             |
-| Spectral gain (Wiener, subtraction)                                    | `algo-dsp/dsp/effects/restoration`                  | `NewNoiseProfile`, `NewNoiseReducer`                                                               |
-| Noise PSD tracking by minimum statistics                               | `algo-dsp/dsp/effects/restoration`                  | `NewMinimumStatistics`, `MinimumStatistics.Update`, `NoiseInto`                                    |
-| Noise, sweeps, impulses                                                | `algo-dsp/dsp/signal`                               | `Generator.WhiteNoise`, `PinkNoise`, `LogSweep`, `Impulse`, `EnvelopeFollower`                     |
-| Velvet and dark velvet noise                                           | `algo-dsp/dsp/signal`                               | `Generator.VelvetNoise`, `VelvetNoisePulses`, `DarkVelvetNoise`, `DarkVelvetNoisePulses`           |
-| Real and complex cepstrum                                              | `algo-dsp/dsp/cepstrum`                             | `cepstrum.New`, `Transform.Real`, `Complex`, `InverseComplex`, `MinimumPhase`                      |
-| LPC, Levinson–Durbin                                                   | `algo-dsp/dsp/lpc`                                  | `lpc.Analyze`, `LevinsonDurbin`, `Residual`, `Synthesize`                                          |
-| Convolution reverb (audition)                                          | `algo-dsp/dsp/effects/reverb`                       | `NewConvolutionReverb`                                                                             |
-| Shoebox and mesh IRs, stereo and binaural                              | `algo-acoustics` (`scene`, `ism`, `raytrace`, `ir`) | `ism.ISMSolver.Solve`, `ir.RenderMono`, `Renderer.RenderStereo`                                    |
-| Stochastic late tail from energy histograms                            | `algo-acoustics/ir`, `hybrid`                       | `RenderMonoPoisson`, `HistogramToPoissonBuffer`                                                    |
-| Minimum phase                                                          | `algo-mixedphase/mixedphase`                        | `MinimumPhase`, `MinimumPhaseWith` (`MethodCepstrum`, `MethodHilbert`)                             |
-| SIMD block arithmetic                                                  | `algo-vecmath`                                      | `DotProduct`, `AddScaledBlockInPlace`, `MulBlock`, `Power`, `Magnitude`                            |
-| Fast `exp` / `log` in hot loops                                        | `algo-approx`                                       | `FastExp`, `FastLog`, `FastExpBatch64`                                                             |
-| WAV I/O                                                                | `github.com/cwbudde/wav`                            | `NewDecoder(...).FullPCMBuffer`, `NewEncoder(...).Write`                                           |
+| Need                                                                                | Package                                             | Identifiers                                                                                                  |
+| ----------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Real / complex FFT                                                                  | `algo-fft`                                          | `NewPlanReal64`, `NewPlan64`, `Forward`, `Inverse`                                                           |
+| Fast convolution                                                                    | `algo-fft`, `algo-dsp/dsp/conv`                     | `ConvolveReal64`, `NewRealConvolver`; `conv.Convolve`, `OverlapAddConvolve`                                  |
+| Correlation, lag search                                                             | `algo-dsp/dsp/conv`                                 | `Correlate`, `CorrelateNormalized`, `AutoCorrelate`, `FindPeak`                                              |
+| Non-blind deconvolution                                                             | `algo-dsp/dsp/conv`                                 | `Deconvolve` (`DeconvWiener`, `DeconvRegularized`), `InverseFilter`                                          |
+| STFT / ISTFT, windows                                                               | `algo-dsp/dsp/stft`, `dsp/window`                   | `stft.New`, `Forward`, `Inverse`; `window.Generate`                                                          |
+| Octave and third-octave bands                                                       | `algo-dsp/dsp/filter/bank`                          | `Octave(fraction, fs)`, `Bank.ProcessBlock`                                                                  |
+| Fractional-octave smoothing                                                         | `algo-dsp/dsp/spectrum`                             | `SmoothFractionalOctave`, `Power`, `PowerAverager`                                                           |
+| Resampling                                                                          | `algo-dsp/dsp/resample`                             | `Resample`, `ResampleAligned`                                                                                |
+| Broadband IR metrics, Schroeder EDC                                                 | `algo-dsp/measure/ir`                               | `Analyzer.Analyze`, `SchroederIntegral`, `Clarity`, `FindImpulseStart`                                       |
+| Band-wise IR metrics, `DRR`, Lundeby truncation, noise-compensated EDC              | `algo-dsp/measure/ir`                               | `Analyzer.AnalyzeBands`, `DRR`, `Lundeby`, `CompensatedSchroederIntegral`, `CompensatedDecayTimes`           |
+| Decay-plus-noise model fit, one or two slopes                                       | `algo-dsp/measure/ir`                               | `Analyzer.FitDecay`, `FitDecayFunction`                                                                      |
+| Averaged periodogram (Welch)                                                        | `algo-dsp/dsp/stft`                                 | `Transform.Welch`, `WelchInto`                                                                               |
+| Cholesky, least squares, Hermitian eigen-decomposition, L-BFGS, Levenberg–Marquardt | `algo-linalg` (`linalg`, `optimize`)                | `Cholesky`, `CholeskyComplex`, `SolveLeastSquares`, `EigenHermitian`; `optimize.LBFGS`, `LevenbergMarquardt` |
+| Sweep measurement (for the virtual sweep)                                           | `algo-dsp/measure/sweep`                            | `LogSweep.Generate`, `InverseFilter`, `Deconvolve`                                                           |
+| HPSS, soft masks                                                                    | `algo-dsp/dsp/separate`                             | `NewHPSS`, `SeparateSignal`, `SoftMasks`, `ApplyMask`                                                        |
+| NMF with β-divergence, learned or fixed dictionary                                  | `algo-dsp/dsp/separate`                             | `NewNMF`, `NMF.Fit`, `FitActivations`, `FitInto`                                                             |
+| Onsets, frame features, silence                                                     | `algo-dsp/measure/music/onset`, `.../features`      | `onset.Detect`, `features.Extract`, `features.Silence`                                                       |
+| Spectral gain (Wiener, subtraction)                                                 | `algo-dsp/dsp/effects/restoration`                  | `NewNoiseProfile`, `NewNoiseReducer`                                                                         |
+| Noise PSD tracking by minimum statistics                                            | `algo-dsp/dsp/effects/restoration`                  | `NewMinimumStatistics`, `MinimumStatistics.Update`, `NoiseInto`                                              |
+| Noise, sweeps, impulses                                                             | `algo-dsp/dsp/signal`                               | `Generator.WhiteNoise`, `PinkNoise`, `LogSweep`, `Impulse`, `EnvelopeFollower`                               |
+| Velvet and dark velvet noise                                                        | `algo-dsp/dsp/signal`                               | `Generator.VelvetNoise`, `VelvetNoisePulses`, `DarkVelvetNoise`, `DarkVelvetNoisePulses`                     |
+| Real and complex cepstrum                                                           | `algo-dsp/dsp/cepstrum`                             | `cepstrum.New`, `Transform.Real`, `Complex`, `InverseComplex`, `MinimumPhase`                                |
+| LPC, Levinson–Durbin                                                                | `algo-dsp/dsp/lpc`                                  | `lpc.Analyze`, `LevinsonDurbin`, `Residual`, `Synthesize`                                                    |
+| Convolution reverb (audition)                                                       | `algo-dsp/dsp/effects/reverb`                       | `NewConvolutionReverb`                                                                                       |
+| Shoebox and mesh IRs, stereo and binaural                                           | `algo-acoustics` (`scene`, `ism`, `raytrace`, `ir`) | `ism.ISMSolver.Solve`, `ir.RenderMono`, `Renderer.RenderStereo`                                              |
+| Stochastic late tail from energy histograms                                         | `algo-acoustics/ir`, `hybrid`                       | `RenderMonoPoisson`, `HistogramToPoissonBuffer`                                                              |
+| Minimum phase                                                                       | `algo-mixedphase/mixedphase`                        | `MinimumPhase`, `MinimumPhaseWith` (`MethodCepstrum`, `MethodHilbert`)                                       |
+| SIMD block arithmetic                                                               | `algo-vecmath`                                      | `DotProduct`, `AddScaledBlockInPlace`, `MulBlock`, `Power`, `Magnitude`                                      |
+| Fast `exp` / `log` in hot loops                                                     | `algo-approx`                                       | `FastExp`, `FastLog`, `FastExpBatch64`                                                                       |
+| WAV I/O                                                                             | `github.com/cwbudde/wav`                            | `NewDecoder(...).FullPCMBuffer`, `NewEncoder(...).Write`                                                     |
 
 Missing in every sibling, and therefore upstream work before the layer that
 needs it (PLAN Phase 0):
 
-- **IR analysis**: a decay-plus-noise model fit. `DRR`, Lundeby truncation,
+- **IR analysis**: nothing is missing any more. `DRR`, Lundeby truncation,
   the noise-compensated EDC and band-wise metrics arrived with `algo-dsp`
-  v0.17.0. `algo-acoustics/metrics` still re-implements `algo-dsp/measure/ir`
-  and lacks them.
-- **Linear algebra and optimisation**: no public Cholesky, QR, SVD,
-  eigen-decomposition, complex matrix type, L-BFGS or Levenberg–Marquardt.
-  Unexported copies exist in `algo-mixedphase` (`normal.go`, `lbfgs.go`,
-  `complexls.go`) and `algo-tom/physical/match` (`linalg.go`, `decay.go`). WPE
-  needs a complex Hermitian solve per band; the joint stage needs L-BFGS.
+  v0.17.0, the decay-plus-noise model fit with v0.19.0.
+  `algo-acoustics/metrics` still re-implements `algo-dsp/measure/ir` and
+  lacks them.
+- **Linear algebra and optimisation**: a singular value decomposition. The
+  rest arrived with `algo-linalg` v0.1.0 (see the table); WPE needs its
+  complex Hermitian solve per band, the joint stage its L-BFGS.
+  `algo-mixedphase` (`normal.go`, `lbfgs.go`, `complexls.go`) and
+  `algo-tom/physical/match` (`linalg.go`, `decay.go`) still hold their
+  unexported copies.
 - **MCRA noise tracking**, **NMFD**, **offset / free-decay detection**, and a
   **parametric Polack tail** (`algo-piano/irsynth.GenerateRoom` is an ad-hoc
   one). NMF, minimum-statistics noise tracking, velvet noise, the cepstrum and
@@ -926,6 +958,7 @@ Evaluation metrics
 
 - D. R. Morgan, J. Benesty, M. M. Sondhi, "On the evaluation of estimated impulse responses," _IEEE SPL_ 5(7), 174–176, 1998, doi 10.1109/97.700920 (normalised projection misalignment). [v] https://doi.org/10.1109/97.700920
 - J. Le Roux, S. Wisdom, H. Erdogan, J. R. Hershey, "SDR – half-baked or well done?," ICASSP 2019, 626–630, doi 10.1109/ICASSP.2019.8683855 (scale-invariant SDR). [v] https://arxiv.org/abs/1811.02508
+- P. D. Welch, "The use of fast Fourier transform for the estimation of power spectra: A method based on time averaging over short, modified periodograms," _IEEE Transactions on Audio and Electroacoustics_ 15(2), 70–73, 1967, doi 10.1109/TAU.1967.1161901 (averaged periodogram; the spectrum of `s` that defines the band of the band-restricted scores).
 
 Data
 

@@ -83,7 +83,7 @@ func equalReports(a, b *Report) bool {
 		return a == nil && b == nil
 	}
 
-	if a.SampleRate != b.SampleRate || !equalValues(a.SISDR, b.SISDR) || len(a.Channels) != len(b.Channels) {
+	if a.SampleRate != b.SampleRate || !equalValues(a.SISDR, b.SISDR) || !equalBands(a.Band, b.Band) || len(a.Channels) != len(b.Channels) {
 		return false
 	}
 
@@ -103,7 +103,10 @@ func equalChannels(a, b *ChannelReport) bool {
 		!equalValues(a.EDCDistance, b.EDCDistance) || !equalValues(a.NPM, b.NPM) ||
 		!equalValues(a.LSDEarly, b.LSDEarly) || !equalValues(a.LSDLate, b.LSDLate) ||
 		!equalValues(a.LSDEarlySmoothed, b.LSDEarlySmoothed) || !equalValues(a.LSDLateSmoothed, b.LSDLateSmoothed) ||
-		!equalValues(a.Resynthesis, b.Resynthesis) {
+		!equalValues(a.Resynthesis, b.Resynthesis) ||
+		!equalValues(a.NPMBand, b.NPMBand) || !equalPairs(a.DRRBand, b.DRRBand) ||
+		!equalValues(a.LSDEarlyBand, b.LSDEarlyBand) || !equalValues(a.LSDLateBand, b.LSDLateBand) ||
+		!equalValues(a.LSDEarlySmoothedBand, b.LSDEarlySmoothedBand) || !equalValues(a.LSDLateSmoothedBand, b.LSDLateSmoothedBand) {
 		return false
 	}
 
@@ -113,6 +116,20 @@ func equalChannels(a, b *ChannelReport) bool {
 			x.T60TrueFrom != y.T60TrueFrom || x.T60EstimateFrom != y.T60EstimateFrom ||
 			!equalValues(x.FilterT60, y.FilterT60) || x.T60FilterLimited != y.T60FilterLimited ||
 			x.EDTFilterLimited != y.EDTFilterLimited {
+			return false
+		}
+	}
+
+	return true
+}
+
+func equalBands(a, b Band) bool {
+	if len(a.Intervals) != len(b.Intervals) || !equalValues(a.Share, b.Share) || !equalValues(a.ResolutionHz, b.ResolutionHz) {
+		return false
+	}
+
+	for i, x := range a.Intervals {
+		if !equalValues(x.LowHz, b.Intervals[i].LowHz) || !equalValues(x.HighHz, b.Intervals[i].HighHz) {
 			return false
 		}
 	}
@@ -158,6 +175,13 @@ var textColumns = []struct{ name, unit string }{
 	{"lsd_late_sm", "dB"},
 	{"si_sdr", "dB"},
 	{"resyn", "dB"},
+	{"band_share", "%"},
+	{"npm_band", "dB"},
+	{"drr_band_err", "dB"},
+	{"lsd_early_band", "dB"},
+	{"lsd_late_band", "dB"},
+	{"lsd_early_sm_band", "dB"},
+	{"lsd_late_sm_band", "dB"},
 }
 
 // textLeftColumns is the number of columns aligned to the left.
@@ -183,7 +207,13 @@ const textLeftColumns = 2
 //   - edc: the EDC distance, npm: the NPM, lsd_early and lsd_late: the
 //     log-spectral distances on raw bins, lsd_early_sm and lsd_late_sm: the
 //     same after fractional-octave smoothing, si_sdr: the SI-SDR of ŝ (the same on every
-//     channel of a row), resyn: the re-synthesis error; all in dB.
+//     channel of a row), resyn: the re-synthesis error; all in dB;
+//   - band_share: the share in % of the range of the log-spectral distances
+//     that the band excited by s covers (Band.Share, the same on every
+//     channel of a row);
+//   - npm_band, drr_band_err, lsd_early_band, lsd_late_band,
+//     lsd_early_sm_band, lsd_late_sm_band: the scores restricted to that
+//     band (ChannelReport.NPMBand and the others), in dB.
 //
 // A value that does not exist reads n/a, an infinite one +Inf or -Inf.
 // Everything else the reports hold is in the JSON only.
@@ -305,6 +335,13 @@ func textCells(row Row, c int) []string {
 		formatValue(ch.LSDLateSmoothed, 2),
 		formatValue(row.Report.SISDR, 2),
 		formatValue(ch.Resynthesis, 2),
+		formatValue(100*row.Report.Band.Share, 1),
+		formatValue(ch.NPMBand, 2),
+		formatValue(ch.DRRBand.Error, 2),
+		formatValue(ch.LSDEarlyBand, 2),
+		formatValue(ch.LSDLateBand, 2),
+		formatValue(ch.LSDEarlySmoothedBand, 2),
+		formatValue(ch.LSDLateSmoothedBand, 2),
 	}
 }
 
