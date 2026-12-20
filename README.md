@@ -11,8 +11,10 @@ other dry signal into the same space.
 > bench that every estimator will be scored by: the synthetic ground truth in
 > [bench/](bench/doc.go) (dry signals, impulse responses and their noisy
 > convolution, generated from seeds), the scorer in [metrics/](metrics/doc.go)
-> (errors of `T60`, EDT, `DRR`, `C50` and `C80`, distances of the decay curve,
-> the waveform and the spectrum of the impulse response, SI-SDR of the direct
+> (errors of `T60`, EDT, `DRR`, `C50` and `C80` with a mark for decay times
+> that are those of the octave filter, distances of the decay curve, the
+> waveform and the spectrum of the impulse response, the latter also smoothed
+> in octaves, SI-SDR of the direct
 > sound, re-synthesis error; one table with a row per estimator and scenario, as text
 > and JSON, filled by `bench.Run`) and the downloader for real recordings in
 > `cmd/corpus`. The literature review, the theory and the recommended approach

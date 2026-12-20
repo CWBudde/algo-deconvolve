@@ -80,15 +80,27 @@
 //     decay times of a band at the peak of the band signal.
 //   - The decay times of a band cannot be shorter than those of its octave
 //     filter. An impulse response that is a unit impulse followed by zeros
-//     reads about 0.07 s at 63 Hz and 0.001 s at 8 kHz, not "no value".
+//     reads about 0.066 s at 63 Hz and 0.0006 s at 8 kHz, not "no value".
+//     Score measures this limit at the sample rate of the case, from a unit
+//     impulse followed by 1 s of zeros (BandReport.FilterT60), and marks the
+//     decay times shorter than FilterLimitFactor = 3 times it, on either
+//     side, without changing any value (BandReport.T60FilterLimited,
+//     EDTFilterLimited). The factor is measured; see FilterLimitFactor.
 //   - NPM and SI-SDR are computed without a search for the best lag, in the
 //     alignment given above. Le Roux et al. define the SI-SDR for signals of
 //     one length; here the shorter one counts as continued by zeros.
 //   - The log-spectral distance is taken on two parts of the impulse
-//     response, split 50 ms after the direct path (Options.SplitMs), without
-//     smoothing over frequency. Two realisations of one noise-like tail are
-//     therefore 7.9 dB apart; the measure asks for the waveform's spectrum,
-//     not for its envelope.
+//     response, split 50 ms after the direct path (Options.SplitMs), twice:
+//     on raw bins (LSDEarly, LSDLate), where two realisations of one
+//     noise-like tail are 7.7 dB (late) and 6.8 dB (early) apart because
+//     the measure asks for the waveform's spectrum, and with both power
+//     spectra smoothed in fractional octaves before the logarithm
+//     (LSDEarlySmoothed, LSDLateSmoothed; 1/1 octave by default,
+//     Options.LSDSmoothing), where the same pair reads 0.7 dB and 0.3 dB.
+//     The smoothing is algo-dsp/dsp/spectrum.SmoothFractionalOctave, a
+//     rectangular mean of the power over ±1/(2N) octave around each bin;
+//     its cost grows with the square of the FFT length, about 2 s for one
+//     spectrum of 2^18 bins at 1/1 octave.
 //
 // The energy-decay-curve distance and the re-synthesis error have no single
 // source; ChannelReport defines them.

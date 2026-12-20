@@ -40,6 +40,12 @@ Every item carries up to three lines:
   scenario generator is the nested module `bench/`, so `algo-acoustics` stays
   out of the library's `go.mod`. The consequence: packages of the root module
   cannot import the bench in their tests, so scoring runs live in `bench/`.
+- **Scale of an IR whose direct sample holds reflections** (item 1.4 c): open.
+  Today the sample at `PreDelay` is 1.0 whatever arrives on it (`RoomIR`).
+  The alternative divides by the gain of the direct image source: the direct
+  path alone is then 1.0 and the sample reads more (1.618 in
+  `TestRoomIRReflectionOnTheDirectSample`). It matters only where a
+  reflection is less than a sample behind the direct path.
 - **Learned prior** (Phase 9): in scope only if the classical layers plateau.
   `algo-tensor` cannot run a U-Net or a diffusion model today (§9.1).
 
@@ -64,6 +70,7 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       model fit, which waits for the Levenberg–Marquardt solver of 0.5: it is
       written (algo-linalg#1) and the fit can start once that module has a
       tag. `algo-dsp` is at v0.18.0 by now.
+      (2026-12-20) — `algo-linalg` v0.1.0 exists (0.5), so the fit can start.
 - [x] 0.2 `algo-dsp` — Noise PSD tracking by minimum statistics, next to the
       mean-profile `restoration.NewNoiseProfile`. Needed by 2.1, 2.5.
       **Refs:** Martin 2001.
@@ -86,7 +93,7 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       Needed by 7.1, 7.2.
       (2026-12-19) — done in `algo-dsp` v0.17.0: the new packages
       `dsp/cepstrum` and `dsp/lpc` (algo-dsp#77).
-- [ ] 0.5 Linear algebra (see the open decision) — Cholesky for real symmetric
+- [x] 0.5 Linear algebra (see the open decision) — Cholesky for real symmetric
       and complex Hermitian systems, real and complex least squares, L-BFGS,
       Levenberg–Marquardt. Needed by 0.1, 4.2, 5.2, 6.1.
       **Reuse:** unexported `normal.go`, `lbfgs.go`, `complexls.go` in
@@ -115,6 +122,9 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       eigen-solver needs two to three times the sweeps when eigenvalues are
       heavily repeated. What remains: merge and tag. Switching
       `algo-mixedphase` and `algo-tom` to the module is their own work.
+      (2026-12-20) — done: merged (algo-linalg#1) and released as `algo-linalg`
+      v0.1.0, its first tag (algo-linalg#2). The repository is public and the
+      version resolves as a Go module.
 - [x] 0.6 `algo-dsp/dsp/separate` — NMF with β-divergence multiplicative updates
       (KL and Itakura–Saito), with fixed or free dictionaries, next to HPSS.
       Needed by 4.3, 5.1.
@@ -182,18 +192,41 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       scattering walls. With mirror walls it reads 19–29 % above Eyring, as a
       specular shoebox does, and within 2.8 % of the image-source prediction.
       What remains: the release, then 1.5. The two smaller findings are
-      reproduced and not fixed, because each fix moves the goldens of
-      `algo-acoustics` again: `EnergyHistogram.ToLateMono`
-      (`raytrace/accumulate.go`) sums the bands of a bin and fills the whole
-      10 ms bin with white noise, which is the energy ahead of the direct sound
-      (2.2 % of the total with the receiver at 3.3 m) and the lost per-band
-      decay; `hybrid.AlignLateTail` (`hybrid/align.go`) compares an energy per
-      event with an energy per sample, so the late field is too loud by about
-      `10·lg(480 / N)` for `N` events in the 10 ms window (+5.5 dB in a room of
-      202 m³, +6.8 dB in 432 m³, −0.4 dB in 76 m³), which is the step at the
-      crossover. Also open there: `MaxBounces: 40` in the validation tests and
-      the mean free path assumed in `internal/pipeline` now cut real decays in
-      the larger rooms.
+      reproduced and not fixed; they are item 0.11.
+      (2026-12-20) — the release is prepared as v0.3.0 with `algo-dsp` v0.18.0
+      (algo-acoustics#24); it is not merged, so there is no tag yet.
+- [ ] 0.11 `algo-acoustics` — The late field of the hybrid renderer; split off
+      from 0.10 (2026-12-20). `bench` works around both findings.
+      `EnergyHistogram.ToLateMono` (`raytrace/accumulate.go`) sums the bands of
+      a bin and fills the whole 10 ms bin with white noise, which is the energy
+      ahead of the direct sound (2.2 % of the total with the receiver at 3.3 m)
+      and the lost per-band decay. `hybrid.AlignLateTail` (`hybrid/align.go`)
+      compares an energy per event with an energy per sample, so the late
+      field is too loud by about `10·lg(480 / N)` for `N` events in the 10 ms
+      window (+5.5 dB in a room of 202 m³, +6.8 dB in 432 m³, −0.4 dB in
+      76 m³), which is the step at the crossover. Also open there:
+      `MaxBounces: 40` in the validation tests and the mean free path assumed
+      in `internal/pipeline` cut real decays in the larger rooms. Each fix
+      moves the goldens of `algo-acoustics`. Nothing here needs it while
+      `RoomIR` keeps its two workarounds (see 1.5).
+- [ ] 0.12 `algo-acoustics` — Render the band gains of a reflection without
+      energy ahead of it. `ir.RenderMono` (`renderMonoBanded`) weights the
+      bands of each event by real, zero-phase band filters, so a reflection
+      whose band gains differ is a pulse that is symmetric around its arrival.
+      Found in 1.4 (c): close to two walls half of that pulse lies before the
+      direct path, 14–30 dB below it, and `RoomIR` refuses the geometry.
+      Proposed: an option in `ir.RenderConfig` for causal, minimum-phase band
+      weights. A linear-phase filter with a delay does not help, because the
+      ringing stays ahead of the reflection. Needed by 1.4 (c) only; in the
+      rooms of `Grid` the ringing before the direct path is 82–103 dB down.
+      **Reuse:** `algo-dsp/dsp/cepstrum` (0.4) for the minimum phase.
+- [ ] 0.13 `algo-dsp/dsp/spectrum` — `SmoothFractionalOctave` and
+      `SmoothFractionalOctaveInto` in O(bins). Both sum every window anew,
+      O(bins × window), which makes the smoothed log-spectral distance of
+      1.4 (a) the slowest part of `metrics.Score`: 3.5 s for a mono IR of 3 s
+      at 48 kHz against 0.2 s with almost no smoothing. A running sum over the
+      bins gives the same means up to rounding. Needed by 1.4 (a) for speed
+      only: `bench.Run` pays it per channel, case and estimator.
 
 ## Phase 1: Bench
 
@@ -282,6 +315,50 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       24 s, 9 s before 1.2; (e) Morgan 1998 and Le Roux 2019 are missing in
       research §10.
       **Reuse:** `algo-dsp/dsp/spectrum.SmoothFractionalOctave`.
+      (2026-12-20) — partial: (a), (b), (d) and (e) are done
+      (algo-deconvolve#5); (c) is explained and not fixed. (a)
+      `LSDEarlySmoothed` and `LSDLateSmoothed` stand next to the raw
+      distances, which keep their values: both power spectra are smoothed
+      before the logarithm, in 1/1 octave by default (`Options.LSDSmoothing`).
+      Two realisations of one Polack tail (`T60` 0.4 s, 3 pairs of seeds) read
+      0.34–0.43 dB early and 0.54–0.84 dB late, where raw bins read 6.8 and
+      7.7–8.3 dB; 1/3 octave leaves 1.1–1.2 dB late and 1/6 octave
+      1.4–1.6 dB. The truth against itself reads exactly 0, the late part
+      doubled 6.0206 dB, and a late part raised by 1 dB 1.09–1.46 dB. A `T60`
+      20 % longer reads 1.18–1.55 dB late from other noise, 0.34–0.88 dB
+      above the other realisation alone. On tails of 1.2 s and 3 s the session
+      that wrote this found no such gap (its probe is not kept), so a decay
+      error is the business of the `T60`, EDT and EDC numbers. The smoothing
+      is slow: one `Score` of a mono IR of 3 s at 48 kHz takes 3.5 s at 1/1
+      octave, 1.0 s at 1/3 and 0.2 s at 1/48, because
+      `SmoothFractionalOctave` sums every window anew (0.13). (b) Each band
+      reports `FilterT60`, the `T60` that the same analysis reads for a unit
+      impulse, and marks a `T60` or an EDT below 3 times that value
+      (`T60FilterLimited`, `EDTFilterLimited`, in the text table and in JSON);
+      no value changes. The limit is 0.0660 s at 63 Hz and halves per octave
+      down to 0.0006 s at 8 kHz, not 0.001 s, and it is the same for any
+      number of zeros from 0.1 s on. A decay of 2 limits reads its `T60`
+      within 1.2 % but its EDT 14.4 % short at 8 kHz; at 4 limits both are
+      within 4.6 %. No decay time of `Grid` is marked; the closest is the EDT
+      at 63 Hz of the 0.3 s tail, at 4.15 limits. (d) `gridCases` renders
+      `Grid` once per test binary for `TestGridGenerates` and
+      `TestScoreTruthOnGrid`, and a fingerprint checks that no test writes to
+      a shared case. The `bench` tests take 18.9 s where `main` takes 24.6 s
+      (one run each on one machine); the session measured 0.9 GB more memory
+      at the peak. (e) Both papers are in research §10 and cited in §7.
+      (c) The pre-ringing comes from `algo-acoustics`: `ir.RenderMono` applies
+      the band gains of a reflection through zero-phase band filters. Close
+      to two walls the first reflections arrive 0.007–0.021 ms after the
+      direct path with band gains that differ and change sign, so half of
+      that pulse lies before the direct path, 13.7–29.8 dB below it. Cutting
+      it would cut a reflection, so `RoomIR` still fails, now with an error
+      that names the level and the reflection, and
+      `TestRoomIRNearTwoWallsWithBandAbsorption` pins it for three
+      geometries. The scale is the documented one: the sample at `PreDelay`
+      is 1.0, so with two reflections on it the direct image source is 0.618
+      of it and the IR is 4.18 dB lower than with the direct path alone at
+      1.0. What remains: the rendering upstream (0.12), then these
+      geometries; and the open decision on the scale.
 - [ ] 1.5 `bench` — Rooms with `T60` above 1 s, once `algo-acoustics` has a
       release with the corrected air absorption (0.10). Bump `bench/go.mod`
       (the release will also move `algo-dsp` from v0.17.0, v0.18.0 exists),

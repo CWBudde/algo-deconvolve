@@ -582,10 +582,12 @@ with a known IR. Then compare.
   difference ≈ 5 %);
 - `DRR` (dB, JND ≈ 1–3 dB), `C50`, `C80`, `D50`, centre time `Ts`;
 - energy decay curve (EDC, Schroeder integral) distance in dB;
-- normalised projection misalignment (NPM) for the exact-waveform case (5.3);
+- normalised projection misalignment (NPM; Morgan, Benesty & Sondhi 1998) for
+  the exact-waveform case (5.3);
 - log-spectral distance of early and late parts separately.
 
-**Direct-sound metrics**: SI-SDR, PESQ/STOI (speech only), SRMR
+**Direct-sound metrics**: SI-SDR (scale-invariant signal-to-distortion ratio; Le
+Roux, Wisdom, Erdogan & Hershey 2019), PESQ/STOI (speech only), SRMR
 (speech-to-reverberation modulation ratio, non-intrusive), and for music the
 frequency-weighted segmental SNR and listening tests (MUSHRA).
 
@@ -916,6 +918,11 @@ Generative / unsupervised
 - J.-M. Lemercier, E. Moliner, S. Welker, V. Välimäki, T. Gerkmann, "Unsupervised blind joint dereverberation and room acoustics estimation with diffusion models," 2024/2025. [v] https://arxiv.org/abs/2408.07472
 - K. Saito et al., "Unsupervised vocal dereverberation with diffusion-based generative models," ICASSP 2023. [v] https://arxiv.org/abs/2211.04124
 - N. Murata et al., "GibbsDDRM: A partially collapsed Gibbs sampler for solving blind inverse problems with denoising diffusion restoration," ICML 2023.
+
+Evaluation metrics
+
+- D. R. Morgan, J. Benesty, M. M. Sondhi, "On the evaluation of estimated impulse responses," _IEEE SPL_ 5(7), 174–176, 1998, doi 10.1109/97.700920 (normalised projection misalignment). [v] https://doi.org/10.1109/97.700920
+- J. Le Roux, S. Wisdom, H. Erdogan, J. R. Hershey, "SDR – half-baked or well done?," ICASSP 2019, 626–630, doi 10.1109/ICASSP.2019.8683855 (scale-invariant SDR). [v] https://arxiv.org/abs/1811.02508
 
 Data
 

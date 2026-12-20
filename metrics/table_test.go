@@ -118,7 +118,7 @@ func TestTableText(t *testing.T) {
 		}
 	}
 
-	for _, s := range []string{"n/a", "+Inf", "-Inf", "pre_err", "si_sdr"} {
+	for _, s := range []string{"n/a", "+Inf", "-Inf", "pre_err", "si_sdr", "t60_flt", "edt_flt", "lsd_early_sm", "lsd_late_sm"} {
 		if !strings.Contains(string(text), s) {
 			t.Errorf("the text does not contain %q:\n%s", s, text)
 		}
@@ -145,6 +145,12 @@ func TestTableJSONRoundTrip(t *testing.T) {
 		}
 	}
 
+	for _, key := range []string{`"lsd_early_smoothed_db"`, `"lsd_late_smoothed_db"`, `"filter_t60_s"`, `"t60_filter_limited"`, `"edt_filter_limited"`} {
+		if !bytes.Contains(js, []byte(key)) {
+			t.Errorf("the JSON has no key %s", key)
+		}
+	}
+
 	if !bytes.Contains(js, []byte("null")) {
 		t.Error("the JSON contains no null, but the table has undefined values")
 	}
@@ -166,7 +172,8 @@ func TestTableJSONRoundTrip(t *testing.T) {
 	}
 
 	if a, b := table.Rows[0].Report, back.Rows[0].Report; a.SISDR != b.SISDR || a.Channels[0].NPM != b.Channels[0].NPM ||
-		a.Channels[0].Bands[3].T60 != b.Channels[0].Bands[3].T60 || a.Channels[0].PreDelayError != 3 || b.Channels[0].PreDelayError != 3 {
+		a.Channels[0].Bands[3].T60 != b.Channels[0].Bands[3].T60 || a.Channels[0].PreDelayError != 3 || b.Channels[0].PreDelayError != 3 ||
+		a.Channels[0].LSDLateSmoothed != b.Channels[0].LSDLateSmoothed || a.Channels[0].Bands[3].FilterT60 != b.Channels[0].Bands[3].FilterT60 {
 		t.Error("finite values changed on the way through JSON")
 	}
 
@@ -235,6 +242,11 @@ func TestTableEqual(t *testing.T) {
 		"the sample rate":     func(x *Table) { x.Rows[0].Report.SampleRate = 44100 },
 		"a broadband value":   func(x *Table) { x.Rows[0].Report.Channels[0].C80.True = 0 },
 		"a spectral distance": func(x *Table) { x.Rows[0].Report.Channels[0].LSDLate = 0 },
+		"a smoothed distance": func(x *Table) { x.Rows[0].Report.Channels[0].LSDEarlySmoothed += 1e-9 },
+		"the late smoothing":  func(x *Table) { x.Rows[3].Report.Channels[1].LSDLateSmoothed = math.NaN() },
+		"the filter T60":      func(x *Table) { x.Rows[0].Report.Channels[0].Bands[2].FilterT60 = 1 },
+		"a T60 filter mark":   func(x *Table) { x.Rows[0].Report.Channels[0].Bands[0].T60FilterLimited.Estimate = true },
+		"an EDT filter mark":  func(x *Table) { x.Rows[0].Report.Channels[0].Bands[1].EDTFilterLimited.True = true },
 	}
 
 	for name, change := range changes {

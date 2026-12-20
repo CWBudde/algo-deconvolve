@@ -273,7 +273,8 @@ func TestGridCoversTheAxes(t *testing.T) {
 	}
 }
 
-// TestGridGenerates renders every scenario of the grid once. It takes about a
+// TestGridGenerates checks every scenario of the grid, in the rendering it
+// shares with TestScoreTruthOnGrid (gridCases). Rendering takes about a
 // minute of CPU time, so it is skipped with -short.
 func TestGridGenerates(t *testing.T) {
 	t.Parallel()
@@ -282,13 +283,21 @@ func TestGridGenerates(t *testing.T) {
 		t.Skip("renders the whole grid")
 	}
 
-	for _, sc := range Grid() {
-		t.Run(sc.Name, func(t *testing.T) {
-			t.Parallel()
+	cases := gridCases(t)
+	if len(cases) != len(Grid()) {
+		t.Fatalf("%d rendered cases, the grid has %d scenarios", len(cases), len(Grid()))
+	}
 
-			c, err := sc.Generate()
-			if err != nil {
-				t.Fatal(err)
+	for i := range cases {
+		g := &cases[i]
+
+		t.Run(g.Scenario.Name, func(t *testing.T) {
+			t.Parallel()
+			defer g.checkUnchanged(t)
+
+			c := g.Case
+			if c.Scenario.Name != g.Scenario.Name || c.Scenario.Name != Grid()[i].Name {
+				t.Fatalf("the case is of scenario %q, want %q", c.Scenario.Name, Grid()[i].Name)
 			}
 
 			if want := len(c.S) + c.H.Len() - 1; len(c.Y[0]) != want {

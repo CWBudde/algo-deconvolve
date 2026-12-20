@@ -31,6 +31,9 @@ type analysis struct {
 	fs      float64
 	an      *mir.Analyzer
 	octaves *bank.Bank
+	// filterT60 holds the reverberation time of a unit impulse per band
+	// of octaves, NaN where it has none.
+	filterT60 []float64
 }
 
 // side holds the quantities of one impulse response, taken from its direct
@@ -58,20 +61,28 @@ func (a *analysis) compare(h, est []float64) ChannelReport {
 		t60, from, edt := decayTimes(truth.bands, i)
 		t60Hat, fromHat, edtHat := decayTimes(estimate.bands, i)
 
+		limit := math.NaN()
+		if i < len(a.filterT60) {
+			limit = a.filterT60[i]
+		}
+
 		ch.Bands = append(ch.Bands, BandReport{
-			CenterFreq:      band.CenterFreq,
-			T60:             relative(t60, t60Hat),
-			T60TrueFrom:     from,
-			T60EstimateFrom: fromHat,
-			EDT:             relative(edt, edtHat),
+			CenterFreq:       band.CenterFreq,
+			T60:              relative(t60, t60Hat),
+			T60TrueFrom:      from,
+			T60EstimateFrom:  fromHat,
+			EDT:              relative(edt, edtHat),
+			FilterT60:        limit,
+			T60FilterLimited: Marks{True: filterLimited(t60, limit), Estimate: filterLimited(t60Hat, limit)},
+			EDTFilterLimited: Marks{True: filterLimited(edt, limit), Estimate: filterLimited(edtHat, limit)},
 		})
 	}
 
 	// Limited as a float first: a very long split need not fit an int.
 	longest := float64(max(len(h), len(est)))
 	split := max(1, int(math.Min(math.Round(a.cfg.splitMs*1e-3*a.fs), longest)))
-	ch.LSDEarly = logSpectralDistance(h[:min(split, len(h))], est[:min(split, len(est))], a.fs)
-	ch.LSDLate = logSpectralDistance(h[min(split, len(h)):], est[min(split, len(est)):], a.fs)
+	ch.LSDEarly, ch.LSDEarlySmoothed = logSpectralDistances(h[:min(split, len(h))], est[:min(split, len(est))], a.fs, a.cfg.lsdFraction)
+	ch.LSDLate, ch.LSDLateSmoothed = logSpectralDistances(h[min(split, len(h)):], est[min(split, len(est)):], a.fs, a.cfg.lsdFraction)
 
 	return ch
 }
@@ -117,6 +128,41 @@ func (a *analysis) measure(h []float64) side {
 	}
 
 	return s
+}
+
+// filterDecay returns, per band of the octave bank, the reverberation time
+// (T30, else T20, as in decayTimes) of a unit impulse followed by
+// filterProbeSeconds of zeros at the sample rate fs: the decay of the band
+// filter alone. A band without a measurable decay is NaN.
+func (a *analysis) filterDecay(fs int) []float64 {
+	limits := make([]float64, a.octaves.NumBands())
+	for i := range limits {
+		limits[i] = math.NaN()
+	}
+
+	if len(limits) == 0 {
+		return limits
+	}
+
+	impulse := make([]float64, max(2, int(filterProbeSeconds*float64(fs))))
+	impulse[0] = 1
+
+	bands, err := a.an.AnalyzeBands(impulse, a.octaves)
+	if err != nil {
+		return limits
+	}
+
+	for i := range limits {
+		limits[i], _, _ = decayTimes(bands, i)
+	}
+
+	return limits
+}
+
+// filterLimited reports whether the decay time v is finite and shorter than
+// FilterLimitFactor times the decay time limit of the band filter.
+func filterLimited(v, limit float64) bool {
+	return finite(v) && finite(limit) && v < FilterLimitFactor*limit
 }
 
 // decayTimes returns the reverberation time of band i, the range it was
@@ -194,11 +240,14 @@ func edcDistance(a, b []float64, floor float64) float64 {
 	return sum / float64(n)
 }
 
-// logSpectralDistance returns the log-spectral distance in dB of two parts
-// of impulse responses, as defined at ChannelReport.LSDEarly.
-func logSpectralDistance(a, b []float64, fs float64) float64 {
+// logSpectralDistances returns the log-spectral distance in dB of two parts
+// of impulse responses on raw bins and after smoothing in 1/fraction octave,
+// as defined at ChannelReport.LSDEarly and LSDEarlySmoothed.
+func logSpectralDistances(a, b []float64, fs float64, fraction int) (raw, smoothed float64) {
+	nan := math.NaN()
+
 	if sumSquares(a) == 0 || sumSquares(b) == 0 {
-		return math.NaN()
+		return nan, nan
 	}
 
 	n := 2
@@ -210,16 +259,71 @@ func logSpectralDistance(a, b []float64, fs float64) float64 {
 	hi := min(n/2, int(math.Floor(lsdHighHz*float64(n)/fs)))
 
 	if hi < lo {
-		return math.NaN()
+		return nan, nan
 	}
 
 	plan, err := algofft.NewPlanReal64(n)
 	if err != nil {
-		return math.NaN()
+		return nan, nan
 	}
 
-	levelsA, okA := spectrumLevels(plan, a, lo, hi)
-	levelsB, okB := spectrumLevels(plan, b, lo, hi)
+	// The bins whose frequency lies within half a smoothing band of the
+	// range lo to hi: with them, every bin of the range is smoothed over its
+	// full band, except where the band reaches half the sample rate. The
+	// frequency of a bin is proportional to its index, so the band edges in
+	// bins are those in Hz. Bin 0 has no octave and is never used.
+	halfBand := math.Pow(2, 1/(2*float64(fraction)))
+	from := max(1, int(math.Floor(float64(lo)/halfBand)))
+	to := min(n/2, int(math.Ceil(float64(hi)*halfBand)))
+
+	powerA, okA := spectrumPower(plan, a, from, to)
+	powerB, okB := spectrumPower(plan, b, from, to)
+
+	if !okA || !okB {
+		return nan, nan
+	}
+
+	raw = rmsLevelDifference(powerA[lo-from:hi-from+1], powerB[lo-from:hi-from+1])
+
+	freqs := make([]float64, to-from+1)
+	for k := range freqs {
+		freqs[k] = float64(from+k) * fs / float64(n)
+	}
+
+	smoothA, errA := spectrum.SmoothFractionalOctave(freqs, powerA, fraction)
+	smoothB, errB := spectrum.SmoothFractionalOctave(freqs, powerB, fraction)
+
+	if errA != nil || errB != nil {
+		return raw, nan
+	}
+
+	return raw, rmsLevelDifference(smoothA[lo-from:hi-from+1], smoothB[lo-from:hi-from+1])
+}
+
+// spectrumPower returns the power of the bins from to to of the spectrum of
+// x, padded with zeros to the length of the plan. It reports false if the
+// FFT fails.
+func spectrumPower(plan *algofft.PlanReal[float64, complex128], x []float64, from, to int) ([]float64, bool) {
+	padded := make([]float64, plan.Len())
+	copy(padded, x)
+
+	bins := make([]complex128, plan.SpectrumLen())
+
+	err := plan.Forward(bins, padded)
+	if err != nil {
+		return nil, false
+	}
+
+	return spectrum.Power(bins[from : to+1]), true
+}
+
+// rmsLevelDifference returns the root mean square of the difference in dB of
+// two power spectra of equal length, each limited from below to lsdRangeDB
+// under its own largest value. It is NaN if either has no finite, positive
+// largest value.
+func rmsLevelDifference(a, b []float64) float64 {
+	levelsA, okA := levels(a)
+	levelsB, okB := levels(b)
 
 	if !okA || !okB {
 		return math.NaN()
@@ -235,22 +339,10 @@ func logSpectralDistance(a, b []float64, fs float64) float64 {
 	return math.Sqrt(sum / float64(len(levelsA)))
 }
 
-// spectrumLevels returns the level in dB of the bins lo to hi of the
-// spectrum of x, padded with zeros to the length of the plan and limited
-// from below to lsdRangeDB under the largest of these bins. It reports false
-// if x has no energy in these bins.
-func spectrumLevels(plan *algofft.PlanReal[float64, complex128], x []float64, lo, hi int) ([]float64, bool) {
-	padded := make([]float64, plan.Len())
-	copy(padded, x)
-
-	bins := make([]complex128, plan.SpectrumLen())
-
-	err := plan.Forward(bins, padded)
-	if err != nil {
-		return nil, false
-	}
-
-	power := spectrum.Power(bins[lo : hi+1])
+// levels returns the powers in dB, limited from below to lsdRangeDB under
+// the largest one. It reports false if the largest power is not positive and
+// finite.
+func levels(power []float64) ([]float64, bool) {
 	largest := 0.0
 
 	for _, p := range power {
@@ -262,11 +354,13 @@ func spectrumLevels(plan *algofft.PlanReal[float64, complex128], x []float64, lo
 	}
 
 	floor := largest * math.Pow(10, -lsdRangeDB/10)
+	out := make([]float64, len(power))
+
 	for k, p := range power {
-		power[k] = 10 * math.Log10(math.Max(p, floor))
+		out[k] = 10 * math.Log10(math.Max(p, floor))
 	}
 
-	return power, true
+	return out, true
 }
 
 // npm returns the normalised projection misalignment in dB of the estimate

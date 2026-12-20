@@ -102,6 +102,7 @@ func equalChannels(a, b *ChannelReport) bool {
 		!equalPairs(a.DRR, b.DRR) || !equalPairs(a.C50, b.C50) || !equalPairs(a.C80, b.C80) ||
 		!equalValues(a.EDCDistance, b.EDCDistance) || !equalValues(a.NPM, b.NPM) ||
 		!equalValues(a.LSDEarly, b.LSDEarly) || !equalValues(a.LSDLate, b.LSDLate) ||
+		!equalValues(a.LSDEarlySmoothed, b.LSDEarlySmoothed) || !equalValues(a.LSDLateSmoothed, b.LSDLateSmoothed) ||
 		!equalValues(a.Resynthesis, b.Resynthesis) {
 		return false
 	}
@@ -109,7 +110,9 @@ func equalChannels(a, b *ChannelReport) bool {
 	for i, x := range a.Bands {
 		y := b.Bands[i]
 		if !equalValues(x.CenterFreq, y.CenterFreq) || !equalPairs(x.T60, y.T60) || !equalPairs(x.EDT, y.EDT) ||
-			x.T60TrueFrom != y.T60TrueFrom || x.T60EstimateFrom != y.T60EstimateFrom {
+			x.T60TrueFrom != y.T60TrueFrom || x.T60EstimateFrom != y.T60EstimateFrom ||
+			!equalValues(x.FilterT60, y.FilterT60) || x.T60FilterLimited != y.T60FilterLimited ||
+			x.EDTFilterLimited != y.EDTFilterLimited {
 			return false
 		}
 	}
@@ -141,7 +144,9 @@ var textColumns = []struct{ name, unit string }{
 	{"t60_mean", "%"},
 	{"t60_max", "%"},
 	{"t60_n", ""},
+	{"t60_flt", "t/e"},
 	{"edt_mean", "%"},
+	{"edt_flt", "t/e"},
 	{"drr_err", "dB"},
 	{"c50_err", "dB"},
 	{"c80_err", "dB"},
@@ -149,6 +154,8 @@ var textColumns = []struct{ name, unit string }{
 	{"npm", "dB"},
 	{"lsd_early", "dB"},
 	{"lsd_late", "dB"},
+	{"lsd_early_sm", "dB"},
+	{"lsd_late_sm", "dB"},
 	{"si_sdr", "dB"},
 	{"resyn", "dB"},
 }
@@ -166,10 +173,16 @@ const textLeftColumns = 2
 //   - t60_mean, t60_max: the mean and the largest magnitude of the T60 error
 //     in % over the octave bands in which the error exists, and t60_n: the
 //     number of those bands of the number of bands;
-//   - edt_mean: the mean magnitude of the EDT error in %, likewise;
+//   - t60_flt: of the bands that enter t60_mean, the number in which the
+//     true T60 is marked as limited by the octave filter and the number in
+//     which the estimated one is (BandReport.T60FilterLimited), as
+//     "true/estimate";
+//   - edt_mean: the mean magnitude of the EDT error in %, likewise, and
+//     edt_flt: the marks of the bands that enter it;
 //   - drr_err, c50_err, c80_err: the errors in dB, estimate minus truth;
 //   - edc: the EDC distance, npm: the NPM, lsd_early and lsd_late: the
-//     log-spectral distances, si_sdr: the SI-SDR of ŝ (the same on every
+//     log-spectral distances on raw bins, lsd_early_sm and lsd_late_sm: the
+//     same after fractional-octave smoothing, si_sdr: the SI-SDR of ŝ (the same on every
 //     channel of a row), resyn: the re-synthesis error; all in dB.
 //
 // A value that does not exist reads n/a, an infinite one +Inf or -Inf.
@@ -253,8 +266,18 @@ func textCells(row Row, c int) []string {
 	t60 := make([]float64, len(ch.Bands))
 	edt := make([]float64, len(ch.Bands))
 
+	var t60Marks, edtMarks [2]int
+
 	for i, b := range ch.Bands {
 		t60[i], edt[i] = b.T60.Error, b.EDT.Error
+
+		if finite(b.T60.Error) {
+			countMarks(&t60Marks, b.T60FilterLimited)
+		}
+
+		if finite(b.EDT.Error) {
+			countMarks(&edtMarks, b.EDTFilterLimited)
+		}
 	}
 
 	t60Mean, t60Max, t60N := magnitudes(t60)
@@ -268,7 +291,9 @@ func textCells(row Row, c int) []string {
 		formatValue(t60Mean, 1),
 		formatValue(t60Max, 1),
 		fmt.Sprintf("%d/%d", t60N, len(ch.Bands)),
+		fmt.Sprintf("%d/%d", t60Marks[0], t60Marks[1]),
 		formatValue(edtMean, 1),
+		fmt.Sprintf("%d/%d", edtMarks[0], edtMarks[1]),
 		formatValue(ch.DRR.Error, 2),
 		formatValue(ch.C50.Error, 2),
 		formatValue(ch.C80.Error, 2),
@@ -276,8 +301,22 @@ func textCells(row Row, c int) []string {
 		formatValue(ch.NPM, 2),
 		formatValue(ch.LSDEarly, 2),
 		formatValue(ch.LSDLate, 2),
+		formatValue(ch.LSDEarlySmoothed, 2),
+		formatValue(ch.LSDLateSmoothed, 2),
 		formatValue(row.Report.SISDR, 2),
 		formatValue(ch.Resynthesis, 2),
+	}
+}
+
+// countMarks adds the marks of one band to the counts of the true and the
+// estimated side.
+func countMarks(counts *[2]int, m Marks) {
+	if m.True {
+		counts[0]++
+	}
+
+	if m.Estimate {
+		counts[1]++
 	}
 }
 

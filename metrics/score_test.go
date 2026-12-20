@@ -718,6 +718,7 @@ func TestScoreRejectsBadInput(t *testing.T) {
 		"DRR window infinite":         func(_ *Truth, _ *Estimate, o *Options) { o.DRRWindowMs = math.Inf(1) },
 		"EDC floor positive":          func(_ *Truth, _ *Estimate, o *Options) { o.EDCFloorDB = 10 },
 		"EDC floor too low":           func(_ *Truth, _ *Estimate, o *Options) { o.EDCFloorDB = -250 },
+		"LSD smoothing negative":      func(_ *Truth, _ *Estimate, o *Options) { o.LSDSmoothing = -3 },
 	}
 
 	for name, spoil := range bad {
