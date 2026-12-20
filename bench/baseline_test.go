@@ -827,9 +827,12 @@ func TestOracleSourceOnGrid(t *testing.T) {
 			}
 
 			// Band limited: the NPM stays within −4.39 … −0.51 dB at
-			// every SNR, and the DRR reads −7.93 … −3.78 dB low, because
-			// the direct impulse of h has energy up to half the sample
-			// rate and the tails of Grid stop at 11 kHz.
+			// every SNR, and the DRR reads −7.93 … −3.78 dB low. The
+			// direct impulse of h spreads its energy evenly up to half
+			// the sample rate, the reverberation of Grid less so (the
+			// tails stop at 11.3 kHz, the walls of the rooms absorb more
+			// at high frequencies), so the band that s excites holds a
+			// smaller share of the direct sound than of the rest.
 			if !(cr.NPM > -5 && cr.NPM < 0) {
 				t.Errorf("%s, channel %d: NPM %.2f dB, want within −5 … 0 dB", sc.Name, ch, cr.NPM)
 			}
