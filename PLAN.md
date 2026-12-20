@@ -308,6 +308,19 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       air absorption, so before the mixing time the 8 kHz band is up to 7 dB
       too loud in the hall of 3 s. Needed to hold the 8 kHz band of 1.5 to
       Eyring's formula; nothing else here needs it.
+- [ ] 0.16 `algo-dsp/measure/ir` — Normalised echo density: the share of
+      samples outside one standard deviation in a sliding window, over the
+      Gaussian expectation erfc(1/√2). No sibling has it. Found in 2.4, which
+      names it as the check that a synthesised tail is dense enough and
+      ships without that check. It also gives a split between the early and
+      the late part of an estimated IR (§5.1). Decided (2026-12-20): it goes
+      upstream, not into this repository.
+      **Refs:** Abel & Huang 2006.
+- [ ] 0.17 `algo-dsp/dsp/signal` — Gaussian white noise.
+      `Generator.WhiteNoise` is uniform, so the noise tail of `synth` (2.4)
+      is not the Gaussian noise of Polack's model. After the octave filters
+      the session of 2.4 measured an excess kurtosis within 0.1 of zero for
+      the stationary carrier. Nothing here needs it.
 
 ## Phase 1: Bench
 
@@ -378,7 +391,7 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       `measure/ir.DRR` gives 5.77 dB. A value that does not exist is NaN
       (`null` in JSON): for the dry control these are `T60`, EDT, the late
       distance and the errors of `DRR`, `C50` and `C80`. Open points are in 1.4.
-- [ ] 1.3 `bench` — Floor and ceiling estimators, so that every later number has
+- [x] 1.3 `bench` — Floor and ceiling estimators, so that every later number has
       a scale: (a) the trivial split `ĥ = δ, ŝ = y`; (b) oracle parameters: true
       `T60(f)`/`DRR` → 2.4 synthesis; (c) oracle source: `ĥ` by non-blind
       deconvolution of `y` by the true `s`.
@@ -420,6 +433,27 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       take 31 s in all, and the session measured a peak of about 6 GB of
       memory. What remains: (b), and a ceiling for band-limited sources
       (1.6).
+      (2026-12-20) — done: (b) is `bench.OracleParams` (algo-deconvolve#9), the
+      third baseline in the shared table. Per channel it reads from the true
+      `h` what `Score` reports on the true side: the `T60` per octave band,
+      the `DRR`, the pre-delay and, for a second channel, the level of its
+      direct path. It gets them from `metrics.Measure`, which is new and
+      which `Score` now uses itself; the 276 rows of (a) and (c) on `Grid`
+      are bit for bit those of `main` (one hash of their JSON on both). `ĥ`
+      is `synth.Synthesize` (2.4) with its defaults and a seed from the name
+      of the scenario. `ŝ` is `y` of channel 0 as in (a), because nothing
+      dereverberates before 2.5: only the scores of `ĥ` are a ceiling, and
+      only of a parametric `ĥ`. Medians on `Grid` at 40 dB SNR over the six
+      dry kinds, tails / mono rooms: `DRR` error 0.00 / 0.00 dB (the oracle
+      source reads −4.9 dB); mean `T60` error 1.7 / 4.3 % (floor 97 / 99 %,
+      oracle source 1.34 / 1.25 %); EDT error 9.6 / 27.6 %, the early part
+      being generic; EDC distance 0.4 / 5.8 dB (oracle source 17.0 /
+      25.3 dB); `C50` error +0.5 / +1.4 dB; smoothed early distance 1.0 /
+      0.9 dB. Its NPM is no better than the floor's (−1.3 / −0.2 dB against
+      −3.0 / −0.7 dB): a synthesised tail shares no sample with the true
+      one. On the dry control `ĥ` is the unit impulse of (a). These numbers
+      follow `synth` and move with what is decided in 2.4, whose `T60`
+      target the oracle misses.
 - [x] 1.4 `bench`, `metrics` — Open points from 1.1 and 1.2: (a) a log-spectral
       distance smoothed in fractional octaves: on raw bins two realisations of
       one statistical tail read 7.7 dB (late) and 6.8 dB (early), so a perfect
@@ -582,6 +616,21 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       SI-SDR or the re-synthesis error; the session measured the oracle's
       `C50` 1.4–8.8 dB and its `C80` 1.1–10.4 dB low on the band-limited
       kinds, which is left for a later decision.
+- [ ] 1.7 `metrics` — The decay time of a band whose neighbour decays more
+      slowly. Found in 2.4: the octave filters of the band-wise analysis
+      (`bank.Octave`, order 4) pass enough of the neighbouring band that its
+      slower decay takes over the lower part of the decay curve. With bands
+      that are separated exactly (sums of sinusoids inside the band edges,
+      equal power per Hz, five seeds) `metrics.Measure` reads the 8 kHz band
+      on its own at 0.201 s for 0.2 s, but at 0.229 s under 0.29 s at 4 kHz
+      (+14 %), and at 0.467 / 0.493 / 0.562 s for 0.4 / 0.3 / 0.2 s under
+      0.6 s (+17 / +64 / +181 %). In the rooms of `Grid` the 8 kHz band
+      decays faster than the 4 kHz band (0.15), so their true `T60` at 8 kHz
+      is read long, and every estimator is scored against that reading.
+      Proposed: steeper filters for the decay times (`bank.WithOrder`), or a
+      mark like the one for the filter limit; both move pinned numbers.
+      Needed by 2.1 and 2.4 to hold a per-band target where the decay
+      differs between neighbouring bands.
 
 ## Phase 2: Parametric layer (§5.1)
 
@@ -620,6 +669,48 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       **Reuse:** `dsp/signal` (noise; velvet noise after 0.3), `dsp/filter/bank`.
       **Done when:** with oracle parameters (1.3 b) the per-band `T60` of the
       synthesised IR is within 5 % and `DRR` within 1 dB of the target.
+      (2026-12-20) — partial: the package exists and the `DRR` holds, but the
+      `T60` target is missed, so the box stays open until that is decided
+      (algo-deconvolve#9). `synth.Synthesize(Params, Options)`: per band a
+      carrier, the Butterworth octave filter of `dsp/filter/bank` and the
+      envelope `exp(−6·ln10·t/T60)`; the bands are summed and scaled to the
+      `DRR`. The carriers are independent per band; a lowpass below 63 Hz
+      and a highpass above the top band take the `T60` of their neighbour,
+      so at its start the tail is white from 0 Hz to half the sample rate.
+      Noise tail (the default; uniform noise, see 0.17) or velvet tail at
+      5000 pulses per second. Before the mixing time (50 ms) the grid is
+      thinned with the probability `(t/t_mix)²` and the kept pulses are
+      raised, which is the sparse early part and the crossfade at once. Gap
+      of 5 ms after the direct path, mono or two independent channels, and
+      an error, not a rescaling, if a later sample would reach 1. `DRR`:
+      exact by construction, within 3e-13 dB in the 144 channels of `Grid`
+      and within 2e-13 dB in a probe of mine by the sum of squares, by
+      `measure/ir` and by `metrics.Measure`. `T60` with oracle parameters on
+      `Grid`, largest error per band from 63 Hz to 8 kHz: tails at 40 dB SNR
+      13.1 / 12.0 / 9.3 / 6.7 / 3.7 / 2.5 / 1.9 / 3.9 %, mono rooms 23.0 /
+      12.2 / 7.5 / 5.5 / 7.1 / 13.4 / 21.6 / 21.4 %. The medians are within
+      0.6 % on those tails and within 1.6 % in the rooms up to 2 kHz; in the
+      rooms they are +4.1 % at 4 kHz and +15.6 % at 8 kHz. Two causes.
+      (1) Scatter: a decaying noise is one realisation, and a narrow band of
+      a short decay has few independent values. The session measured, over
+      40 seeds, the 63 Hz band of a tail of 0.3 s up to 46 % off with a
+      stationary carrier and up to 30 % with the default, whose short-time
+      energy is equalised over four periods of the band (`CarrierEqualised`;
+      30 seeds of mine read 35 % and 23 %). From 2 kHz on the default is
+      within 5 %. A sinusoid per band read within 1 %, so the cause is the
+      envelope of the noise, not the filter. (2) The scorer: the octave
+      filters of `metrics` let a slower neighbour into a band (item 1.7), so
+      the true `T60` of the rooms at 8 kHz is read long and the oracle is
+      asked for that reading. Not tried, because it ties the response to
+      one estimator: a synthesis that measures itself and corrects its
+      envelope. Left open: what the response holds above the top band (the
+      fill reads as +3.0 dB in the oracle's band `DRR` on the tails, whose
+      truth ends at 11.3 kHz); the echo-density check (0.16; a probe of the
+      session outside the repository read 1.0 from 40 ms on for the noise
+      tail, and for the velvet tail 0.70 at 2000 and 0.99 at 5000 pulses per
+      second, hence that density); dark velvet noise and non-exponential
+      decays. The session measured 43 ms for one mono synthesis of 3 s at
+      48 kHz. The tests pin what is measured, the missed target included.
 - [ ] 2.5 `dereverb` — Late-reverb PSD from `T60(f)` and `DRR`, and
       spectral-gain dereverberation for `ŝ` with a gain floor and an "amount"
       parameter. First end-to-end `Split`.
