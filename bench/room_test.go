@@ -1,7 +1,9 @@
 package bench
 
 import (
+	"fmt"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/cwbudde/algo-dsp/dsp/filter/bank"
@@ -282,10 +284,67 @@ func TestRoomIRDirectPathNearTwoWalls(t *testing.T) {
 	}
 }
 
+// TestRoomIRNearTwoWallsWithBandAbsorption pins the open finding of PLAN
+// item 1.4 (c): the geometries of TestRoomIRDirectPathNearTwoWalls and
+// TestRoomIRReflectionOnTheDirectSample fail once the absorption depends on
+// frequency. The first reflections graze the two walls and arrive within a
+// millisecond of the direct path; algo-acoustics renders each through
+// zero-phase band filters, and with band gains that differ (and change sign)
+// the half of that pulse ahead of the reflection lies before the direct
+// path, 14 dB to 30 dB below it. RoomIR reports this and does not cut it.
+func TestRoomIRNearTwoWallsWithBandAbsorption(t *testing.T) {
+	t.Parallel()
+
+	damped := []float64{0.2, 0.22, 0.25, 0.3, 0.32, 0.35, 0.38, 0.4}
+
+	for _, g := range []struct {
+		source, receiver [3]float64
+	}{
+		{[3]float64{0.05, 0.05, 1}, [3]float64{0.05, 0.05, 2}},
+		{[3]float64{0.05, 0.05, 1}, [3]float64{0.05, 0.05, 1.7}},
+		{[3]float64{0.05, 0.05, 0.5}, [3]float64{0.05, 0.05, 2.5}},
+	} {
+		cfg := testRoom(2, 0.1)
+		cfg.Absorption = damped
+		cfg.Source, cfg.Receivers = g.source, [][3]float64{g.receiver}
+
+		h, err := RoomIR(cfg)
+		if err == nil {
+			t.Errorf("%v → %v: an IR of %d samples, want the error of the pre-ringing guard; has the rendering in algo-acoustics changed?",
+				g.source, g.receiver, h.Len())
+
+			continue
+		}
+
+		t.Logf("%v → %v: %v", g.source, g.receiver, err)
+
+		for _, want := range []string{"microphone 0 has", "above -60 dB of its direct path", "the first reflection arrives", "times the gain of the direct image source", "zero-phase band filters"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("%v → %v: error %q does not say %q", g.source, g.receiver, err, want)
+			}
+		}
+
+		// The largest sample before the direct path, as the message gives it.
+		var level float64
+		if _, scanErr := fmt.Sscanf(err.Error()[strings.Index(err.Error(), "the largest is at ")+len("the largest is at "):], "%f dB", &level); scanErr != nil {
+			t.Fatalf("no level in %q: %v", err, scanErr)
+		}
+
+		if !(level > -35 && level < -10) {
+			t.Errorf("%v → %v: the largest sample before the direct path is at %.1f dB, want −35 to −10 dB", g.source, g.receiver, level)
+		}
+	}
+}
+
 // TestRoomIRReflectionOnTheDirectSample puts the two 2 m apart and 5 cm from
 // two walls. The first reflections are 2.5 mm longer than the direct path, a
 // third of a sample, so they are rendered to the sample of the direct path.
-// That sample is still PreDelay and still 1.
+// That sample is still PreDelay and still 1, and the scale of the IR is set
+// by the three image sources on it: the direct one is 0.618 of the sample,
+// so the IR is 4.2 dB lower than if the direct path alone were 1.0. That is
+// the documented normalisation (see RoomIR); dividing by the gain of the
+// direct image source instead would change definition A for these cases and
+// is an open question of PLAN item 1.4.
 func TestRoomIRReflectionOnTheDirectSample(t *testing.T) {
 	t.Parallel()
 
@@ -327,7 +386,8 @@ func TestRoomIRReflectionOnTheDirectSample(t *testing.T) {
 		t.Errorf("gain of the direct image source = %g, want a share of its sample that is clearly not 1", g)
 	}
 
-	t.Logf("direct image source %.3f of the direct sample", echoes[0].Gain)
+	t.Logf("direct image source %.3f of the direct sample: the IR is %.2f dB below a scale by the direct path alone",
+		echoes[0].Gain, 20*math.Log10(echoes[0].Gain))
 }
 
 func TestRoomIRIsDeterministic(t *testing.T) {

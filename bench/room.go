@@ -100,16 +100,29 @@ type RoomConfig struct {
 // in a live room, or close to two walls, a reflection can exceed the direct
 // path. A reflection whose path is so little longer that it falls on the same
 // sample is part of that sample: the sample is still 1.0, and the gain of the
-// direct path in IR.Echoes is then not 1.
+// direct path in IR.Echoes is then not 1. The scale of the whole IR then
+// follows the sum of the image sources on that sample, not the direct path:
+// 5 cm from two walls and 2 m from the source, the two first reflections
+// fall on the direct sample and the direct image source is 0.618 of it, so
+// the IR is 4.2 dB lower than with the direct path alone at 1.0
+// (TestRoomIRReflectionOnTheDirectSample).
 //
 // IR.Echoes lists the image sources that arrive before the mixing time.
 //
 // Four things are this package's choice and not algo-acoustics':
 //   - The samples before each direct path are set to zero. With walls whose
 //     absorption depends on frequency, algo-acoustics renders a reflection
-//     through linear-phase band filters, which ring ahead of it; what falls
-//     before the direct path was 82 dB to 103 dB below it in the rooms of
-//     Grid. More than −60 dB there is reported as an error.
+//     through zero-phase band filters, which ring ahead of it as much as
+//     after it; what falls before the direct path was 82 dB to 103 dB below
+//     it in the rooms of Grid. More than −60 dB there is reported as an
+//     error, and nothing is cut. Close to two walls this happens: the first
+//     reflections graze the walls, arrive a fraction of a millisecond after
+//     the direct path, and their reflection factor differs strongly between
+//     the bands (and changes sign), so their ringing reaches 14 dB to 30 dB
+//     below the direct path before it. Cutting that would remove part of a
+//     reflection, so RoomIR fails instead
+//     (TestRoomIRDirectPathNearTwoWalls). With one absorption for all bands
+//     a reflection is one sample and the geometry works.
 //   - The late field is scaled so that, in the 30 ms before the mixing time,
 //     it has the energy of the image sources in the same window. Its level is
 //     therefore that of the specular field; with scattering walls the diffuse
@@ -176,22 +189,55 @@ func RoomIR(cfg RoomConfig) (*IR, error) {
 }
 
 // clearBeforeDirect sets the samples before each direct path to zero. It
-// fails if one of them exceeds preRingLimit times the direct path of its own
-// channel: that is sound, not the ringing of a band filter.
+// fails, and changes nothing, if one of them exceeds preRingLimit times the
+// direct path of its own channel: that is either sound or the ringing of a
+// reflection that is too loud to be cut away (see RoomIR).
 func clearBeforeDirect(h *IR) error {
 	for c, x := range h.Channels {
-		limit := preRingLimit * math.Abs(x[h.PreDelay[c]])
+		pre := h.PreDelay[c]
+		limit := preRingLimit * math.Abs(x[pre])
+		above, worst, at := 0, 0.0, 0
 
-		for i := range h.PreDelay[c] {
+		for i := range pre {
 			if math.Abs(x[i]) > limit {
-				return fmt.Errorf("bench: microphone %d has sound before its direct path (sample %d)", c, i)
-			}
+				above++
 
-			x[i] = 0
+				if math.Abs(x[i]) > worst {
+					worst, at = math.Abs(x[i]), i
+				}
+			}
+		}
+
+		if above > 0 {
+			return preRingError(h, c, above, 20*math.Log10(worst/math.Abs(x[pre])), pre-at)
 		}
 	}
 
+	for c, x := range h.Channels {
+		clear(x[:h.PreDelay[c]])
+	}
+
 	return nil
+}
+
+// preRingError describes samples before the direct path of channel c that
+// exceed preRingLimit: their number, the level in dB of the largest relative
+// to the direct path, and how many samples before the direct path it is.
+// With the image sources of the channel it names the first reflection,
+// whose band filters are the usual cause.
+func preRingError(h *IR, c, above int, levelDB float64, before int) error {
+	msg := fmt.Sprintf("bench: microphone %d has %d samples above %.0f dB of its direct path before it; the largest is at %.1f dB, "+
+		"%d sample(s) before the direct path", c, above, 20*math.Log10(preRingLimit), levelDB, before)
+
+	if c < len(h.Echoes) && len(h.Echoes[c]) > 1 && h.Echoes[c][0].Gain != 0 {
+		direct, first := h.Echoes[c][0], h.Echoes[c][1]
+		msg += fmt.Sprintf("; the first reflection arrives %.3f ms after the direct path with %.3f times the gain of the direct image source,"+
+			" and algo-acoustics renders a reflection whose absorption depends on frequency through zero-phase band filters, which ring"+
+			" ahead of it; RoomIR does not cut a reflection to get past this (see its documentation)",
+			1000*(first.Delay-direct.Delay), first.Gain/direct.Gain)
+	}
+
+	return errors.New(msg)
 }
 
 // resolvedRoom is a validated RoomConfig with its defaults filled in.
