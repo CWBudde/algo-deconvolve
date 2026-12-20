@@ -44,7 +44,7 @@
 // be written as text or JSON (PLAN item 1.2). Case.Truth hands the ground
 // truth to the scorer for a single case.
 //
-// Two estimators give every score a scale (PLAN item 1.3). TrivialSplit is
+// Three estimators give every score a scale (PLAN item 1.3). TrivialSplit is
 // the floor: ĥ = δ and ŝ = y, what a method scores that does nothing.
 // OracleSource is the ceiling of a method that is told the dry signal:
 // ŝ = s, and ĥ by Wiener deconvolution of y by s. It is no perfect score:
@@ -52,10 +52,16 @@
 // stays in ĥ. On Grid it comes close to the truth in every score only for
 // the impulse train. For the band-limited dry signals it gets the decay
 // times right, but not the NPM, the DRR or the spectra, and the floor can
-// score a better NPM and early spectrum than it. The third estimator of item
-// 1.3, oracle parameters (the true T60(f) and DRR turned into an impulse
-// response), is still missing: it needs the impulse response synthesis of
-// item 2.4, which does not exist yet, and comes with that item.
+// score a better NPM and early spectrum than it. OracleParams is the
+// ceiling of a parametric method that is told the room: it measures the
+// T60 per octave band, the DRR and the pre-delay of the true h with
+// metrics.Measure and synthesises ĥ from them with the package synth of the
+// library (PLAN item 2.4), keeping ŝ = y. Its DRR is exact; its decay times
+// are those of one realisation of a synthesised tail, within 5 % of the
+// truth from 1 kHz up on the tails of Grid, but up to 13 % off below it,
+// and in the rooms up to 23 % off at 63 Hz and 22 % at 2 to 8 kHz, where
+// the 8 kHz band reads 15 % long in the median. A synthesised tail shares no
+// sample with the true one, so its NPM is no better than the floor's.
 //
 // # Module
 //

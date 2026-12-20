@@ -38,14 +38,6 @@ type analysis struct {
 	band Band
 }
 
-// side holds the quantities of one impulse response, taken from its direct
-// path on.
-type side struct {
-	bands         []mir.BandMetrics // nil if the response has no energy
-	drr, c50, c80 float64
-	edc           []float64 // nil if the response has no energy
-}
-
 // compare fills the part of a ChannelReport that compares two impulse
 // responses. Both start at their direct path (definition A of
 // docs/research.md §3): h and est are the responses from sample PreDelay on.
@@ -53,30 +45,24 @@ func (a *analysis) compare(h, est []float64) ChannelReport {
 	truth, estimate := a.measure(h), a.measure(est)
 
 	ch := ChannelReport{
-		DRR:         difference(truth.drr, estimate.drr),
-		C50:         difference(truth.c50, estimate.c50),
-		C80:         difference(truth.c80, estimate.c80),
+		DRR:         difference(truth.DRR, estimate.DRR),
+		C50:         difference(truth.C50, estimate.C50),
+		C80:         difference(truth.C80, estimate.C80),
 		EDCDistance: edcDistance(truth.edc, estimate.edc, a.cfg.edcFloorDB),
 	}
 
-	for i, band := range a.octaves.Bands() {
-		t60, from, edt := decayTimes(truth.bands, i)
-		t60Hat, fromHat, edtHat := decayTimes(estimate.bands, i)
-
-		limit := math.NaN()
-		if i < len(a.filterT60) {
-			limit = a.filterT60[i]
-		}
+	for i, tb := range truth.Bands {
+		eb := estimate.Bands[i]
 
 		ch.Bands = append(ch.Bands, BandReport{
-			CenterFreq:       band.CenterFreq,
-			T60:              relative(t60, t60Hat),
-			T60TrueFrom:      from,
-			T60EstimateFrom:  fromHat,
-			EDT:              relative(edt, edtHat),
-			FilterT60:        limit,
-			T60FilterLimited: Marks{True: filterLimited(t60, limit), Estimate: filterLimited(t60Hat, limit)},
-			EDTFilterLimited: Marks{True: filterLimited(edt, limit), Estimate: filterLimited(edtHat, limit)},
+			CenterFreq:       tb.CenterFreq,
+			T60:              relative(tb.T60, eb.T60),
+			T60TrueFrom:      tb.T60From,
+			T60EstimateFrom:  eb.T60From,
+			EDT:              relative(tb.EDT, eb.EDT),
+			FilterT60:        tb.FilterT60,
+			T60FilterLimited: Marks{True: tb.T60FilterLimited, Estimate: eb.T60FilterLimited},
+			EDTFilterLimited: Marks{True: tb.EDTFilterLimited, Estimate: eb.EDTFilterLimited},
 		})
 	}
 
@@ -92,39 +78,58 @@ func (a *analysis) compare(h, est []float64) ChannelReport {
 }
 
 // measure computes the room-acoustic quantities of one impulse response that
-// starts at its direct path. Every quantity that measure/ir cannot give is
-// NaN.
-func (a *analysis) measure(h []float64) side {
+// starts at its direct path, as defined at Measurement. Every quantity that
+// measure/ir cannot give is NaN.
+func (a *analysis) measure(h []float64) Measurement {
 	nan := math.NaN()
-	s := side{drr: nan, c50: nan, c80: nan}
+	m := Measurement{DRR: nan, C50: nan, C80: nan, Bands: make([]BandMeasurement, a.octaves.NumBands())}
+
+	var bands []mir.BandMetrics
 
 	// measure/ir reads an impulse response without energy as one with
 	// infinite clarity; here it has no clarity at all.
-	if sumSquares(h) == 0 {
-		return s
-	}
+	if sumSquares(h) != 0 {
+		m.DRR = a.drr(h)
 
-	s.drr = a.drr(h)
+		if v, err := a.an.Clarity(h, 50); err == nil {
+			m.C50 = v
+		}
 
-	if v, err := a.an.Clarity(h, 50); err == nil {
-		s.c50 = v
-	}
+		if v, err := a.an.Clarity(h, 80); err == nil {
+			m.C80 = v
+		}
 
-	if v, err := a.an.Clarity(h, 80); err == nil {
-		s.c80 = v
-	}
+		if curve, err := a.an.SchroederIntegral(h); err == nil {
+			m.edc = curve
+		}
 
-	if curve, err := a.an.SchroederIntegral(h); err == nil {
-		s.edc = curve
-	}
-
-	if a.octaves.NumBands() > 0 {
-		if bands, err := a.an.AnalyzeBands(h, a.octaves); err == nil {
-			s.bands = bands
+		if a.octaves.NumBands() > 0 {
+			if b, err := a.an.AnalyzeBands(h, a.octaves); err == nil {
+				bands = b
+			}
 		}
 	}
 
-	return s
+	for i, band := range a.octaves.Bands() {
+		t60, from, edt := decayTimes(bands, i)
+
+		limit := nan
+		if i < len(a.filterT60) {
+			limit = a.filterT60[i]
+		}
+
+		m.Bands[i] = BandMeasurement{
+			CenterFreq:       band.CenterFreq,
+			T60:              t60,
+			T60From:          from,
+			EDT:              edt,
+			FilterT60:        limit,
+			T60FilterLimited: filterLimited(t60, limit),
+			EDTFilterLimited: filterLimited(edt, limit),
+		}
+	}
+
+	return m
 }
 
 // filterDecay returns, per band of the octave bank, the reverberation time

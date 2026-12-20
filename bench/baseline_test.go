@@ -15,9 +15,11 @@ import (
 	"github.com/cwbudde/algo-deconvolve/metrics"
 )
 
-// baselines returns the two estimators of PLAN item 1.3, floor first.
+// baselines returns the three estimators of PLAN item 1.3: the floor, the
+// ceiling of a method told the source, and the ceiling of a parametric
+// method told the room.
 func baselines() []Estimator {
-	return []Estimator{TrivialSplit{}, OracleSource{}}
+	return []Estimator{TrivialSplit{}, OracleSource{}, OracleParams{}}
 }
 
 // baselineGrid is the table of both baselines on every scenario of Grid.
@@ -205,7 +207,7 @@ func TestBaselineTableOnGrid(t *testing.T) {
 		}
 	}
 
-	t.Logf("both baselines on %d scenarios: %.1f s wall time to estimate and score", len(cases), b.Wall.Seconds())
+	t.Logf("%d baselines on %d scenarios: %.1f s wall time to estimate and score", len(baselines()), len(cases), b.Wall.Seconds())
 
 	var text bytes.Buffer
 

@@ -7,8 +7,12 @@ other dry signal into the same space.
 
 **Module**: `github.com/cwbudde/algo-deconvolve`
 
-> **Status: research.** No estimator is implemented yet. What exists is the
-> bench that every estimator will be scored by: the synthetic ground truth in
+> **Status: research.** No blind estimator is implemented yet. The first
+> package of the parametric layer exists: [synth/](synth/doc.go) synthesises
+> an impulse response from a `T60` per octave band, a `DRR` and a pre-delay
+> (band-filtered noise or velvet noise, a generic sparse early part, mono or
+> decorrelated stereo, direct path 1.0 at the pre-delay). What else exists is
+> the bench that every estimator will be scored by: the synthetic ground truth in
 > [bench/](bench/doc.go) (dry signals, impulse responses and their noisy
 > convolution, generated from seeds; Polack tails of 0.3 s to 3 s and
 > ray-traced rooms with a `T30` of 0.37 s to 3.02 s at 1 kHz and a `DRR` of
@@ -19,9 +23,10 @@ other dry signal into the same space.
 > in octaves, NPM, `DRR` and the spectral distances also restricted to the
 > band that the source excites, SI-SDR of the direct
 > sound, re-synthesis error; one table with a row per estimator and scenario, as text
-> and JSON, filled by `bench.Run`), the floor and the ceiling of every score
-> (`bench.TrivialSplit`, ĥ = δ and ŝ = y, and `bench.OracleSource`, ĥ by
-> deconvolution of y by the true source) and the downloader for real
+> and JSON, filled by `bench.Run`), the floor and two ceilings of every score
+> (`bench.TrivialSplit`, ĥ = δ and ŝ = y; `bench.OracleSource`, ĥ by
+> deconvolution of y by the true source; `bench.OracleParams`, ĥ synthesised
+> by `synth` from the true `T60` per band and `DRR`) and the downloader for real
 > recordings in `cmd/corpus`. The literature review, the theory and the recommended approach
 > are in [docs/research.md](docs/research.md); the roadmap is in
 > [PLAN.md](PLAN.md).

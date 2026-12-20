@@ -3,9 +3,11 @@ package bench
 import (
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"math"
 
 	"github.com/cwbudde/algo-deconvolve/metrics"
+	"github.com/cwbudde/algo-deconvolve/synth"
 	"github.com/cwbudde/algo-dsp/dsp/conv"
 )
 
@@ -162,4 +164,159 @@ func oracleEstimate(c *Case, scale float64) (*metrics.Estimate, error) {
 	}
 
 	return est, nil
+}
+
+// OracleParams is the estimate of a method that is told the room parameters
+// of the truth and synthesises an impulse response from them (PLAN item
+// 1.3 b): the parametric layer of PLAN Phase 2 with perfect parameter
+// estimates, its ceiling.
+//
+// It reads c.H, c.Y, c.SampleRate and c.Scenario.Name. It does not read c.S
+// or c.Noise.
+//
+//   - From c.H it takes, per channel, the parameters that metrics.Score
+//     reports on the True side, by metrics.Measure with the default options:
+//     the T60 per octave band from 63 Hz to 8 kHz (the noise-compensated T30
+//     of measure/ir, else T20) and the DRR with the window of 2.5 ms at the
+//     direct path, both measured from the direct path on, and the pre-delay
+//     of the truth. A band whose T60 is NaN (no decay that can be measured)
+//     takes the T60 of the nearest band that has one, the lower on a tie.
+//   - It hands them to synth.Synthesize with the default options of synth
+//     (noise tail, equalised carrier, mixing time 50 ms, gap 5 ms; nothing
+//     tuned to the bench) and a seed derived from the scenario name and the
+//     channel, so the channels are independent, the estimate is
+//     deterministic, and Estimate keeps no state and may run in the
+//     goroutines of Run.
+//   - Channel c of ĥ is that synthesis times the true value of h[c] at
+//     PreDelay[c] (1.0 in channel 0): the level difference between the
+//     microphones is part of the truth (see IR), so a channel's direct path
+//     is h[c][PreDelay[c]] and its DRR is unchanged. Estimate.PreDelay[c] is
+//     the true pre-delay. No sample of c.H enters ĥ except through these
+//     parameters and that one value.
+//   - If no band of a channel has a T60, or its DRR is +Inf (the dry control,
+//     whose h is a unit impulse), ĥ of that channel is a unit impulse at the
+//     true pre-delay followed by zeros up to one second after it, as in
+//     TrivialSplit. A DRR that is NaN or −Inf is an error, and so is a
+//     direct path of 0, which would scale ĥ to zero.
+//
+// ŝ is channel 0 of c.Y, not a copy, as in TrivialSplit: there is no
+// dereverberation before PLAN item 2.5, and the estimator is told
+// parameters of the room, not of the source. So only the scores of ĥ are a
+// ceiling, and only of a parametric ĥ: a synthesised tail shares no sample
+// with the true one. SI-SDR and the re-synthesis error are those of a
+// method that leaves the signal as it is.
+//
+// The response follows the normalisation of synth (definition A of
+// docs/research.md §3): in channel 0 the direct path is exactly 1.0 at the
+// pre-delay with zeros before it.
+type OracleParams struct{}
+
+// Name returns "oracle-params".
+func (OracleParams) Name() string { return "oracle-params" }
+
+// Estimate returns ŝ = y of channel 0 and, per channel, ĥ synthesised from
+// the true T60 per band, DRR and pre-delay.
+func (OracleParams) Estimate(c *Case) (*metrics.Estimate, error) {
+	switch {
+	case c == nil:
+		return nil, errors.New("bench: the case is nil")
+	case len(c.Y) == 0 || len(c.Y[0]) == 0:
+		return nil, errors.New("bench: the case has no observation")
+	case c.SampleRate <= 0:
+		return nil, fmt.Errorf("bench: sample rate %d must be positive", c.SampleRate)
+	case c.H == nil || len(c.H.Channels) != len(c.Y) || len(c.H.PreDelay) != len(c.Y):
+		return nil, fmt.Errorf("bench: the case has %d observed channels and no impulse response for each", len(c.Y))
+	}
+
+	est := &metrics.Estimate{S: c.Y[0]}
+
+	for ch, h := range c.H.Channels {
+		pre := c.H.PreDelay[ch]
+
+		x, err := oracleChannel(h, pre, c.SampleRate, oracleSeed(c.Scenario.Name, ch))
+		if err != nil {
+			return nil, fmt.Errorf("bench: channel %d: %w", ch, err)
+		}
+
+		// The level of the channel relative to channel 0.
+		for i := range x {
+			x[i] *= h[pre]
+		}
+
+		est.H = append(est.H, x)
+		est.PreDelay = append(est.PreDelay, pre)
+	}
+
+	return est, nil
+}
+
+// oracleChannel returns the response synthesised from the parameters of h,
+// whose direct path is at pre, with the direct path 1.0, or the unit impulse
+// followed by one second of zeros where h has no T60 or no reverberation.
+func oracleChannel(h []float64, pre, fs int, seed int64) ([]float64, error) {
+	m, err := metrics.Measure(h, pre, fs, metrics.Options{})
+	if err != nil {
+		return nil, err
+	}
+
+	t60, ok := oracleT60(m)
+
+	switch {
+	case math.IsNaN(m.DRR) || math.IsInf(m.DRR, -1):
+		return nil, fmt.Errorf("the true DRR is %g dB", m.DRR)
+	case h[pre] == 0:
+		return nil, errors.New("the true direct path is 0, which would make ĥ zero")
+	case !ok || math.IsInf(m.DRR, 1):
+		x := make([]float64, pre+fs)
+		x[pre] = 1
+
+		return x, nil
+	}
+
+	ir, err := synth.Synthesize(synth.Params{SampleRate: fs, T60: t60, DRR: m.DRR, PreDelay: pre}, synth.Options{Seed: seed})
+	if err != nil {
+		return nil, err
+	}
+
+	return ir.Channels[0], nil
+}
+
+// oracleT60 returns the true T60 per band of m with every NaN replaced by
+// the T60 of the nearest band that has one, the lower on a tie. It reports
+// false if no band has one.
+func oracleT60(m *metrics.Measurement) ([]float64, bool) {
+	t60 := make([]float64, len(m.Bands))
+
+	for i := range t60 {
+		t60[i] = math.NaN()
+
+		for d := 0; d < len(t60); d++ {
+			if j := i - d; j >= 0 && !math.IsNaN(m.Bands[j].T60) {
+				t60[i] = m.Bands[j].T60
+
+				break
+			}
+
+			if j := i + d; j < len(t60) && !math.IsNaN(m.Bands[j].T60) {
+				t60[i] = m.Bands[j].T60
+
+				break
+			}
+		}
+
+		if math.IsNaN(t60[i]) {
+			return nil, false
+		}
+	}
+
+	return t60, len(t60) > 0
+}
+
+// oracleSeed derives the seed of the synthesis of channel ch of a scenario
+// from its name (FNV-1a), so that equal scenarios get equal responses.
+func oracleSeed(scenario string, ch int) int64 {
+	f := fnv.New64a()
+	_, _ = fmt.Fprintf(f, "%s/%d", scenario, ch)
+
+	return int64(f.Sum64()) //nolint:gosec // a seed, any bit pattern will do
 }
