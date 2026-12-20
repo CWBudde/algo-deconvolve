@@ -16,7 +16,8 @@ other dry signal into the same space.
 > (errors of `T60`, EDT, `DRR`, `C50` and `C80` with a mark for decay times
 > that are those of the octave filter, distances of the decay curve, the
 > waveform and the spectrum of the impulse response, the latter also smoothed
-> in octaves, SI-SDR of the direct
+> in octaves, NPM, `DRR` and the spectral distances also restricted to the
+> band that the source excites, SI-SDR of the direct
 > sound, re-synthesis error; one table with a row per estimator and scenario, as text
 > and JSON, filled by `bench.Run`), the floor and the ceiling of every score
 > (`bench.TrivialSplit`, ĥ = δ and ŝ = y, and `bench.OracleSource`, ĥ by

@@ -586,6 +586,32 @@ with a known IR. Then compare.
   the exact-waveform case (5.3);
 - log-spectral distance of early and late parts separately.
 
+**Scores restricted to the band that `s` excites.** NPM, `DRR` and the
+log-spectral distances compare the whole band, but no method, blind or told
+`s`, recovers `h` where `s` has no energy (§1.2). On a band-limited source the
+oracle that deconvolves `y` by the true `s` is then no ceiling of these
+scores: on the `bench` grid its NPM stays at −5.2…−0.5 dB at any SNR, and the
+trivial split `ĥ = δ` reads a lower one from a `DRR` of +5 dB on. The scorer
+therefore reports each of these scores twice: over the whole band, and with
+`h` and `ĥ` limited in the same way to the band that `s` excites. That band is
+the set of frequencies at which the power spectrum of `s` (an averaged
+periodogram after Welch 1967, segments of 1.46 Hz at 48 kHz), smoothed in
+1/3 octave, is within 30 dB of its largest value. On the grid it covers all
+of 44.7 Hz – 11.2 kHz for the impulse train, 63 % for the chirps, 44 % and
+39 % for the hard and soft notes, 30 % for the plucked tones and 48 % for the
+sustained chords. Restricted to it, the oracle reads a lower NPM than the
+trivial split for every dry kind in every channel at 20 dB SNR and above, by
+at least 16.7 dB (chirps), 4.6 and 3.5 dB (hard and soft notes), 8.2 dB
+(plucked) and 1.1 dB (sustained chords), all at 20 dB SNR; at 10 dB the
+sustained chords invert (−0.2 dB). The band `DRR` limits both responses to
+the band before the window, so the truth is smeared as an ideal estimate is;
+the oracle then reads it within 1.9 dB (sustained chords) and within 0.8 dB
+for the other kinds at 40 dB SNR, where the whole-band `DRR` reads it
+3.9…8.1 dB low. The band log-spectral distances of the oracle, smoothed, are
+0.0…5.9 dB at 40 dB SNR where the whole-band ones are 1.5…9.6 dB: the band
+reaches down to 30 dB below the largest power of `s`, where the Wiener
+deconvolution of the oracle attenuates `ĥ`.
+
 **Direct-sound metrics**: SI-SDR (scale-invariant signal-to-distortion ratio; Le
 Roux, Wisdom, Erdogan & Hershey 2019), PESQ/STOI (speech only), SRMR
 (speech-to-reverberation modulation ratio, non-intrusive), and for music the
@@ -926,6 +952,7 @@ Evaluation metrics
 
 - D. R. Morgan, J. Benesty, M. M. Sondhi, "On the evaluation of estimated impulse responses," _IEEE SPL_ 5(7), 174–176, 1998, doi 10.1109/97.700920 (normalised projection misalignment). [v] https://doi.org/10.1109/97.700920
 - J. Le Roux, S. Wisdom, H. Erdogan, J. R. Hershey, "SDR – half-baked or well done?," ICASSP 2019, 626–630, doi 10.1109/ICASSP.2019.8683855 (scale-invariant SDR). [v] https://arxiv.org/abs/1811.02508
+- P. D. Welch, "The use of fast Fourier transform for the estimation of power spectra: A method based on time averaging over short, modified periodograms," _IEEE Transactions on Audio and Electroacoustics_ 15(2), 70–73, 1967, doi 10.1109/TAU.1967.1161901 (averaged periodogram; the spectrum of `s` that defines the band of the band-restricted scores).
 
 Data
 
