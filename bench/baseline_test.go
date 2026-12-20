@@ -678,7 +678,7 @@ func TestTrivialSplitOnGrid(t *testing.T) {
 			model := 10 * math.Log10(energy(c.S)/energy(rest))
 			worstModel = math.Max(worstModel, math.Abs(r.SISDR-model))
 
-			// Measured within 0.003 dB.
+			// Measured within 0.013 dB (in the rooms; 0.003 dB on the tails).
 			if !(math.Abs(r.SISDR-model) < 0.05) {
 				t.Errorf("%s: SI-SDR %.3f dB, want %.3f dB ± 0.05, the direct sound over the rest of y", sc.Name, r.SISDR, model)
 			}
@@ -720,7 +720,7 @@ func TestTrivialSplitOnGrid(t *testing.T) {
 // impulse train it is the energy of the direct sound over the rest of y; a
 // tonal signal correlates with its own reverberation, so part of that counts
 // as s, and part of s counts as distortion. The spread over the dry kinds of
-// one condition is up to 10.9 dB (the far microphone in the live room).
+// one condition is up to 11.3 dB (the far microphone in the live room).
 var trivialSISDR = map[string][2]float64{
 	"tail_t60-0.3s_drr+0dB_snr40dB":   {-3.09, -0.00},
 	"tail_t60-0.6s_drr+0dB_snr40dB":   {-4.70, -0.00},
@@ -736,12 +736,12 @@ var trivialSISDR = map[string][2]float64{
 	"tail_t60-0.6s_drr+0dB_snr60dB":   {-2.85, 0.00},
 	"tail_t60-tilted_drr+0dB_snr40dB": {-5.67, -0.00},
 	"control_snr40dB":                 {40.00, 40.00},
-	"room-damped_near-mono_snr40dB":   {4.41, 7.95},
-	"room-damped_far-mono_snr40dB":    {-13.72, -5.24},
-	"room-damped_far-stereo_snr40dB":  {-9.46, -4.97},
-	"room-live_near-mono_snr40dB":     {-1.86, 3.29},
-	"room-live_far-mono_snr40dB":      {-19.51, -8.62},
-	"room-live_far-stereo_snr40dB":    {-15.21, -10.62},
+	"room-damped_near-mono_snr40dB":   {3.63, 7.90},
+	"room-damped_far-mono_snr40dB":    {-13.92, -5.31},
+	"room-damped_far-stereo_snr40dB":  {-9.78, -4.94},
+	"room-live_near-mono_snr40dB":     {-4.07, 2.50},
+	"room-live_far-mono_snr40dB":      {-21.90, -10.61},
+	"room-live_far-stereo_snr40dB":    {-17.62, -11.68},
 }
 
 // TestOracleSourceOnGrid pins the scores of the ceiling on Grid by dry kind
@@ -772,7 +772,7 @@ func TestOracleSourceOnGrid(t *testing.T) {
 		10: {npm: -16, lsd: 2.2, lsdBand: [2]float64{21, 19}},           // −17.82 dB; LSD 1.93, 1.72; band limited 20.16, 18.53
 		20: {npm: -24, t60: 3.5, lsd: 0.5, lsdBand: [2]float64{16, 15}}, // −25.44 dB; 3.03 %; 0.35, 0.33; 15.32, 14.46
 		30: {npm: -32, t60: 3.5, lsd: 0.2, lsdBand: [2]float64{12, 12}}, // −33.64 dB; 3.06 %; 0.05, 0.05; 11.30, 11.08
-		40: {npm: -37, t60: 1, lsd: 0.2, lsdBand: [2]float64{10, 9}},    // −38.05 … −45.34 dB; 0.82 %; 0.01, 0.10; 9.54, 8.59
+		40: {npm: -37, t60: 1, lsd: 0.2, lsdBand: [2]float64{10, 9}},    // −38.05 … −45.34 dB; 0.82 %; 0.01, 0.12; 9.56, 8.59
 		60: {npm: -58, t60: 0.5, lsd: 0.1, lsdBand: [2]float64{5, 5}},   // −61.28 dB; 0.04 %; 0.00, 0.00; 4.71, 4.66
 	}
 
@@ -826,15 +826,15 @@ func TestOracleSourceOnGrid(t *testing.T) {
 				continue
 			}
 
-			// Band limited: the NPM stays within −4.39 … −0.51 dB at
-			// every SNR, and the DRR reads −7.93 … −3.78 dB low. The
+			// Band limited: the NPM stays within −5.07 … −0.51 dB at
+			// every SNR, and the DRR reads −7.99 … −3.84 dB low. The
 			// direct impulse of h spreads its energy evenly up to half
 			// the sample rate, the reverberation of Grid less so (the
 			// tails stop at 11.3 kHz, the walls of the rooms absorb more
 			// at high frequencies), so the band that s excites holds a
 			// smaller share of the direct sound than of the rest.
-			if !(cr.NPM > -5 && cr.NPM < 0) {
-				t.Errorf("%s, channel %d: NPM %.2f dB, want within −5 … 0 dB", sc.Name, ch, cr.NPM)
+			if !(cr.NPM > -5.7 && cr.NPM < 0) {
+				t.Errorf("%s, channel %d: NPM %.2f dB, want within −5.7 … 0 dB", sc.Name, ch, cr.NPM)
 			}
 
 			if !(cr.DRR.Error > -8.5 && cr.DRR.Error < -3.5) {
@@ -850,8 +850,10 @@ func TestOracleSourceOnGrid(t *testing.T) {
 			// band with a decay to measure, except for the chirps (one
 			// condition, 4.71 %); the sustained chords lose it at 20 dB.
 			// From 30 dB on the mean error is below 6.73 % on the tails
-			// and below 9.98 % in the rooms, except for the sustained
-			// chords in a room (21.90 %).
+			// and below 13.57 % in the rooms (the soft notes near the
+			// source in the damped room; 9.98 % with algo-acoustics
+			// v0.2.0), except for the sustained chords in a room
+			// (17.55 %; 21.90 % with v0.2.0).
 			limit := 7.5
 
 			switch {
@@ -866,7 +868,7 @@ func TestOracleSourceOnGrid(t *testing.T) {
 			case sc.Room != nil && sc.Dry.Kind == DrySustained:
 				limit = 25
 			case sc.Room != nil:
-				limit = 11
+				limit = 14.5
 			}
 
 			if !(t60 < limit) {
@@ -982,7 +984,7 @@ func TestBaselineMargins(t *testing.T) {
 			}
 
 			// The decay times separate the two wherever the oracle has
-			// one: at least 74.07 points of mean |T60 error|.
+			// one: at least 79.32 points of mean |T60 error|.
 			ft, _ := meanAbsT60Error(f)
 			if ct, n := meanAbsT60Error(c); n > 0 {
 				t60Margin = math.Min(t60Margin, ft-ct)

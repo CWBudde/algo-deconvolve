@@ -1,7 +1,7 @@
-github.com/cwbudde/algo-acoustics v0.2.0 h1:gNcC1YNtEN6wmMdH5eQcOO0vnsVWoRcIXTTrBEMadvg=
-github.com/cwbudde/algo-acoustics v0.2.0/go.mod h1:shzXvhiJgvCrik8BOZt88IODBy6gZ5ohCjDe3gGK5qo=
-github.com/cwbudde/algo-dsp v0.17.0 h1:cqVQgG78oOUzdyMOR6LHgiKGj9UHaGFUOHlz5/R4uAs=
-github.com/cwbudde/algo-dsp v0.17.0/go.mod h1:WHf7IHUr1XZza4oQbGAymnuVM+gqbtRbIB7bMjvQHSc=
+github.com/cwbudde/algo-acoustics v0.3.0 h1:/1+F9wEwK8D866WU7QXzS8QKSqiqVsCTXjvkMc4Ot1Y=
+github.com/cwbudde/algo-acoustics v0.3.0/go.mod h1:h5hypQi2ULpMCHSjcpAye1FL2JQlbNUjQbhWPitQMf8=
+github.com/cwbudde/algo-dsp v0.18.0 h1:H+QDS2Ik+Zx6vwKHBNwS220mY5fg/yPauyLAWupEVlM=
+github.com/cwbudde/algo-dsp v0.18.0/go.mod h1:WHf7IHUr1XZza4oQbGAymnuVM+gqbtRbIB7bMjvQHSc=
 github.com/cwbudde/algo-fft v0.8.0 h1:kmjmSYdYYC0cELjORwUV5Qd02KQB91sTLFC4ifm07D4=
 github.com/cwbudde/algo-fft v0.8.0/go.mod h1:H5rJ7JNXvhe3kT4yc41TJB9DEnO7KlhHN7toLO+ZZXU=
 github.com/cwbudde/algo-vecmath v0.1.3 h1:lzXRUI1XP/RLgyCfSPGvAB7HFEU4bjQtZdfel6ZUjjw=
