@@ -1,0 +1,29 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+# A new push to a pull request makes the running checks obsolete. Runs on main
+# are never cancelled, so every merged commit keeps its result.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    name: Unit Tests
+    uses: ./.github/workflows/test-unit.yml
+
+  lint:
+    name: Lint
+    uses: ./.github/workflows/test-lint.yml
+
+  format:
+    name: Format Check
+    uses: ./.github/workflows/test-format.yml
