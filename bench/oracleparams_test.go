@@ -114,14 +114,15 @@ func TestOracleParamsRejects(t *testing.T) {
 		c    *Case
 		want string
 	}{
-		"nil case":        {nil, "the case is nil"},
-		"no observation":  {&Case{SampleRate: testRate, H: h}, "no observation"},
-		"empty channel":   {&Case{SampleRate: testRate, H: h, Y: [][]float64{{}}}, "no observation"},
-		"no sample rate":  {&Case{H: h, Y: [][]float64{{1}}}, "sample rate 0"},
-		"no response":     {&Case{SampleRate: testRate, Y: [][]float64{{1}}}, "1 observed channels and no impulse response"},
-		"channel count":   {&Case{SampleRate: testRate, H: h, Y: [][]float64{{1}, {1}}}, "2 observed channels"},
-		"pre-delay":       {&Case{SampleRate: testRate, H: &IR{Channels: [][]float64{{1}}, PreDelay: []int{3}}, Y: [][]float64{{1}}}, "pre-delay 3 is outside"},
-		"no direct sound": {&Case{SampleRate: testRate, H: &IR{Channels: [][]float64{append(make([]float64, 200), 0.5, 0.25)}, PreDelay: []int{0}}, Y: [][]float64{{1}}}, "the true DRR is -Inf dB"},
+		"nil case":         {nil, "the case is nil"},
+		"no observation":   {&Case{SampleRate: testRate, H: h}, "no observation"},
+		"empty channel":    {&Case{SampleRate: testRate, H: h, Y: [][]float64{{}}}, "no observation"},
+		"no sample rate":   {&Case{H: h, Y: [][]float64{{1}}}, "sample rate 0"},
+		"no response":      {&Case{SampleRate: testRate, Y: [][]float64{{1}}}, "1 observed channels and no impulse response"},
+		"channel count":    {&Case{SampleRate: testRate, H: h, Y: [][]float64{{1}, {1}}}, "2 observed channels"},
+		"pre-delay":        {&Case{SampleRate: testRate, H: &IR{Channels: [][]float64{{1}}, PreDelay: []int{3}}, Y: [][]float64{{1}}}, "pre-delay 3 is outside"},
+		"zero direct path": {&Case{SampleRate: testRate, H: &IR{Channels: [][]float64{{0, 0.5, 0.25}}, PreDelay: []int{0}}, Y: [][]float64{{1}}}, "direct path is 0"},
+		"no direct sound":  {&Case{SampleRate: testRate, H: &IR{Channels: [][]float64{append(make([]float64, 200), 0.5, 0.25)}, PreDelay: []int{0}}, Y: [][]float64{{1}}}, "the true DRR is -Inf dB"},
 	} {
 		est, err := (OracleParams{}).Estimate(tc.c)
 		if err == nil || est != nil || !strings.Contains(err.Error(), tc.want) {

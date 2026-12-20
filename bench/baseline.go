@@ -196,7 +196,8 @@ func oracleEstimate(c *Case, scale float64) (*metrics.Estimate, error) {
 //   - If no band of a channel has a T60, or its DRR is +Inf (the dry control,
 //     whose h is a unit impulse), ĥ of that channel is a unit impulse at the
 //     true pre-delay followed by zeros up to one second after it, as in
-//     TrivialSplit. A DRR that is NaN or −Inf is an error.
+//     TrivialSplit. A DRR that is NaN or −Inf is an error, and so is a
+//     direct path of 0, which would scale ĥ to zero.
 //
 // ŝ is channel 0 of c.Y, not a copy, as in TrivialSplit: there is no
 // dereverberation before PLAN item 2.5, and the estimator is told
@@ -263,6 +264,8 @@ func oracleChannel(h []float64, pre, fs int, seed int64) ([]float64, error) {
 	switch {
 	case math.IsNaN(m.DRR) || math.IsInf(m.DRR, -1):
 		return nil, fmt.Errorf("the true DRR is %g dB", m.DRR)
+	case h[pre] == 0:
+		return nil, errors.New("the true direct path is 0, which would make ĥ zero")
 	case !ok || math.IsInf(m.DRR, 1):
 		x := make([]float64, pre+fs)
 		x[pre] = 1

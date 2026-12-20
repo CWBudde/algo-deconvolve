@@ -85,9 +85,10 @@ const (
 	// CarrierEqualised divides each band signal, from the mixing time on, by
 	// its RMS over a sliding window and multiplies it by the mean power of
 	// the band, so that its short-time energy is nearly constant before the
-	// envelope makes it decay. The window is centred and lasts four periods
-	// of the centre frequency of the band (of the edge frequency for the two
-	// outer bands), and at least four grid periods of the carrier (one
+	// envelope makes it decay. The window is centred and lasts about four
+	// periods of the centre frequency of the band (of the edge frequency for
+	// the two outer bands; 2·⌊w/2⌋+1 samples for w samples of four periods),
+	// and at least four grid periods of the carrier (one
 	// sample for the noise tail, fs/VelvetDensity for the velvet tail), so
 	// that it spans several velvet pulses. It is the default: over flat T60
 	// of 0.3, 0.6, 1.2, 2 and 3 s and a tilted one (0.72 s at 63 Hz to
@@ -136,7 +137,8 @@ type Params struct {
 	T60 []float64
 	// DRR is the direct-to-reverberant ratio in dB: the energy of the direct
 	// path over the energy of everything after it. +Inf gives the unit
-	// impulse alone; NaN and −Inf are errors.
+	// impulse alone; NaN and −Inf are errors, and so is a finite DRR so
+	// large that the tail would vanish in float64 (about 3000 dB).
 	DRR float64
 	// PreDelay is the sample index of the direct path, not negative.
 	PreDelay int
@@ -158,10 +160,10 @@ type Options struct {
 	// arrives: the response is zero between the direct path and the gap,
 	// the grid of the early part starts at the gap, and the first
 	// reflection is the first pulse of it that is kept (see the package
-	// comment), at or after the gap. Rounded to samples, it must be longer than the 2.5 ms
-	// direct-sound window of measure/ir.Analyzer.DRR, also rounded to
-	// samples, so that the DRR that measure/ir reads with its default window
-	// is the DRR of Params. Zero selects DefaultGap.
+	// comment), at or after the gap. Rounded to samples, it must be longer
+	// than the 2.5 ms direct-sound window of measure/ir.Analyzer.DRR, also
+	// rounded to samples, so that the DRR that measure/ir reads with its
+	// default window is the DRR of Params. Zero selects DefaultGap.
 	Gap float64
 	// Channels is the number of channels, 1 or 2. Zero selects 1.
 	Channels int
@@ -237,6 +239,11 @@ func resolve(p Params, o Options) (config, error) {
 		return cfg, fmt.Errorf("synth: DRR of %g dB must be a number or +Inf", p.DRR)
 	case p.PreDelay < 0:
 		return cfg, fmt.Errorf("synth: pre-delay of %d samples must not be negative", p.PreDelay)
+	case float64(p.PreDelay) > maxDuration*fs:
+		return cfg, fmt.Errorf("synth: pre-delay of %d samples is longer than the %g s Synthesize renders", p.PreDelay, maxDuration)
+	case o.Tail == TailVelvet && fs < VelvetDensity:
+		return cfg, fmt.Errorf("synth: the velvet tail of %g pulses per second needs a sample rate of at least %g Hz, got %d Hz",
+			VelvetDensity, VelvetDensity, p.SampleRate)
 	case o.Tail != TailNoise && o.Tail != TailVelvet:
 		return cfg, fmt.Errorf("synth: tail %d is not a Tail", int(o.Tail))
 	case o.Carrier != CarrierEqualised && o.Carrier != CarrierPlain:
@@ -256,8 +263,11 @@ func resolve(p Params, o Options) (config, error) {
 
 	for b := range cfg.t60 {
 		v := p.T60[min(b, len(p.T60)-1)]
-		if !(v > 0) || math.IsInf(v, 1) {
+		switch {
+		case !(v > 0) || math.IsInf(v, 1):
 			return cfg, fmt.Errorf("synth: T60 of %g s in band %d must be positive and finite", v, b)
+		case v*fs < 1:
+			return cfg, fmt.Errorf("synth: T60 of %g s in band %d is shorter than one sample", v, b)
 		}
 
 		cfg.t60[b] = v

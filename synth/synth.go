@@ -219,6 +219,10 @@ func (cfg *config) channel(bands []filterBand, c int) ([]float64, error) {
 	}
 
 	gain := math.Sqrt(math.Pow(10, -cfg.drr/10) / e)
+	if !(gain > 0) {
+		return nil, fmt.Errorf("synth: a DRR of %g dB leaves no tail in float64; use +Inf for the unit impulse alone", cfg.drr)
+	}
+
 	x := make([]float64, cfg.pre+cfg.length)
 	x[cfg.pre] = 1
 
