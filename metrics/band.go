@@ -38,16 +38,19 @@ type Interval struct {
 // §1.2), so the band-restricted scores of ChannelReport compare h and ĥ
 // there only.
 //
-// The power spectrum is an averaged periodogram (Welch 1967): segments of
-// 2^k samples, the smallest power of two whose bin spacing fs/2^k is at most
-// 2 Hz (1.46 Hz at 48 kHz, 1.35 Hz at 44.1 kHz), with a periodic Hann window
-// and half a segment of overlap, s continued by zeros at both ends so that
-// the Hann windows of the segments that hold a sample add up to 1 for every
-// sample. A signal shorter than a segment is one zero-padded segment. The smoothing is
-// spectrum.SmoothFractionalOctave over the bins above 0 Hz. Bin k stands for
-// the frequencies within half a bin of k·fs/2^k; the lowest bin also for
-// those down to 0 Hz and the highest one, at half the sample rate, for those
-// from half a bin below it. Adjacent excited bins form one interval.
+// The power spectrum is an averaged periodogram (Welch 1967), by
+// stft.Transform.Welch of algo-dsp: segments of 2^k samples, the smallest
+// power of two whose bin spacing fs/2^k is at most 2 Hz (1.46 Hz at 48 kHz,
+// 1.35 Hz at 44.1 kHz), with a periodic Hann window and half a segment of
+// overlap. The segments are centred on every half segment from the first
+// sample to the first centre that is not before the end of s, and s is
+// continued by zeros, so every sample lies in two segments whose Hann
+// windows add up to 1. A signal shorter than half a segment has two
+// segments. The smoothing is spectrum.SmoothFractionalOctave over the bins
+// above 0 Hz. Bin k stands for the frequencies within half a bin of
+// k·fs/2^k; the lowest bin also for those down to 0 Hz and the highest one,
+// at half the sample rate, for those from half a bin below it. Adjacent
+// excited bins form one interval.
 type Band struct {
 	// Intervals are the excited frequencies, sorted and disjoint. A harmonic
 	// source leaves gaps, so there can be many. It is empty if s has no
@@ -96,9 +99,16 @@ func excitedBand(s []float64, fs float64, fraction int, rangeDB float64) (Band, 
 	resolution := fs / float64(nfft)
 	band := Band{Intervals: []Interval{}, ResolutionHz: resolution}
 
-	power, err := welch(s, nfft)
+	// Half a segment of overlap, and the centred frames of stft with zero
+	// padding: every sample lies in two segments.
+	t, err := stft.New(nfft, nfft/2)
 	if err != nil {
-		return band, err
+		return band, fmt.Errorf("metrics: periodogram of s: %w", err)
+	}
+
+	power, err := t.Welch(s)
+	if err != nil {
+		return band, fmt.Errorf("metrics: periodogram of s: %w", err)
 	}
 
 	// Bin 0 has no octave; the smoothing runs over the bins above it.
@@ -148,45 +158,6 @@ func excitedBand(s []float64, fs float64, fraction int, rangeDB float64) (Band, 
 	band.Share = band.cover(lsdLowHz, math.Min(lsdHighHz, nyquist))
 
 	return band, nil
-}
-
-// welch returns the averaged periodogram of x, segments of nfft samples, as
-// nfft/2 + 1 powers. The scale is that of a sum of squared FFT bins; only
-// ratios are used.
-func welch(x []float64, nfft int) ([]float64, error) {
-	hop := nfft / 2
-
-	t, err := stft.New(nfft, hop)
-	if err != nil {
-		return nil, fmt.Errorf("metrics: periodogram of s: %w", err)
-	}
-
-	// Centred frames at k·hop for k = 0 … len/hop cover every sample twice,
-	// with Hann weights that sum to 1; the signal is padded to a multiple of
-	// hop so that the last frame is accepted.
-	padded := make([]float64, (len(x)+hop-1)/hop*hop)
-	copy(padded, x)
-
-	frames := len(padded)/hop + 1
-	bins := make([]complex128, t.Bins())
-	sum := make([]float64, t.Bins())
-
-	for f := range frames {
-		err = t.FrameInto(bins, padded, f)
-		if err != nil {
-			return nil, fmt.Errorf("metrics: periodogram of s: %w", err)
-		}
-
-		for k, v := range bins {
-			sum[k] += real(v)*real(v) + imag(v)*imag(v)
-		}
-	}
-
-	for k := range sum {
-		sum[k] /= float64(frames)
-	}
-
-	return sum, nil
 }
 
 // cover returns the part of the range lo to hi in Hz that the intervals

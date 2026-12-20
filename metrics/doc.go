@@ -79,15 +79,15 @@
 // estimation of power spectra: A method based on time averaging over short,
 // modified periodograms," IEEE Trans. Audio Electroacoustics 15(2), 1967:
 // Hann segments of 2^k samples with a bin spacing of at most 2 Hz and half
-// a segment of overlap. Welch normalises the periodograms by the energy of
-// the window and allows any overlap; here only ratios of the averaged
-// power are used, so the normalisation is left out, and s is continued by
-// zeros at both ends so that the windows over every sample add up to 1. A
-// segment of 1.46 Hz at 48 kHz resolves the narrowest smoothing band of the
-// range, 1/3 octave at 44.7 Hz, which is 10.3 Hz wide, with 7 bins, and a
-// 10 s signal gives 30 segments to average. A signal that starts or stops
-// at full level has the spectrum of that step, which the periodogram of the
-// first and the last segment shows.
+// a segment of overlap, by stft.Transform.Welch of algo-dsp. Welch takes
+// the segments that lie in the signal; here s is continued by zeros at both
+// ends and the segments are centred on every half segment, so that the
+// windows over every sample add up to 1. Only ratios of the averaged power
+// are used. A segment of 1.46 Hz at 48 kHz resolves the narrowest smoothing
+// band of the range, 1/3 octave at 44.7 Hz, which is 10.3 Hz wide, with 7
+// bins, and a 10 s signal gives 30 segments to average. A signal that
+// starts or stops at full level has the spectrum of that step, which the
+// periodogram of the first and the last segment shows.
 //
 // # Deviations
 //
