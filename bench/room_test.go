@@ -469,7 +469,7 @@ func absInt(v int) int {
 	return v
 }
 
-func TestTrimIRCutsAt80dB(t *testing.T) {
+func TestTrimIRCutsAt100dB(t *testing.T) {
 	t.Parallel()
 
 	full := make([]float64, 8000)
@@ -481,13 +481,13 @@ func TestTrimIRCutsAt80dB(t *testing.T) {
 	trimIR(h)
 
 	keep := h.Len()
-	limit := energy(full) * 1e-8
+	limit := energy(full) * 1e-10
 
 	if keep == len(full) {
 		t.Fatal("nothing was cut")
 	}
 
-	// What was cut holds less than −80 dB of the energy; one sample more
+	// What was cut holds less than −100 dB of the energy; one sample more
 	// would not.
 	if cut := energy(full[keep:]); cut >= limit {
 		t.Errorf("the cut part holds %.2e of the energy, want less than %.2e", cut, limit)
