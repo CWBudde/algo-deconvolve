@@ -133,13 +133,13 @@ func isFinite(v float64) bool {
 }
 
 // checkTruthAgainstItself checks the report of the true pair (s, h) scored
-// against itself: every error that exists is exactly 0, and what does not
-// exist does not exist on both sides. It returns the names of the values
-// that are not finite and of the bands whose T60 is a T20, for the summary.
-func checkTruthAgainstItself(t *testing.T, c *Case, r *metrics.Report) []string {
+// against itself: every error that exists is exactly 0, what does not exist
+// does not exist on both sides, and a decay time is marked as limited by the
+// octave filter on both sides or on neither. It returns the names of the
+// values that are not finite and of the bands whose T60 is a T20, and the
+// names of the marked decay times, for the summary.
+func checkTruthAgainstItself(t *testing.T, c *Case, r *metrics.Report) (undefined, marked []string) {
 	t.Helper()
-
-	var undefined []string
 
 	note := func(name string, v float64) {
 		if !isFinite(v) {
@@ -199,6 +199,20 @@ func checkTruthAgainstItself(t *testing.T, c *Case, r *metrics.Report) []string 
 			if b.T60TrueFrom == metrics.DecayT20 {
 				undefined = append(undefined, fmt.Sprintf("%sT60 %.0f Hz from T20", prefix, b.CenterFreq))
 			}
+
+			for _, m := range []struct {
+				name  string
+				marks metrics.Marks
+				value float64
+			}{{"T60", b.T60FilterLimited, b.T60.True}, {"EDT", b.EDTFilterLimited, b.EDT.True}} {
+				if m.marks.True != m.marks.Estimate {
+					t.Errorf("channel %d, %.0f Hz: %s marks %+v for the same response on both sides", i, b.CenterFreq, m.name, m.marks)
+				}
+
+				if m.marks.True {
+					marked = append(marked, fmt.Sprintf("%s%s %.0f Hz (%.4f s, filter %.4f s)", prefix, m.name, b.CenterFreq, m.value, b.FilterT60))
+				}
+			}
 		}
 
 		pair(prefix+"DRR", ch.DRR)
@@ -216,6 +230,17 @@ func checkTruthAgainstItself(t *testing.T, c *Case, r *metrics.Report) []string 
 			note(prefix+d.name, d.value)
 		}
 
+		for _, d := range []struct {
+			name  string
+			value float64
+		}{{"smoothed early LSD", ch.LSDEarlySmoothed}, {"smoothed late LSD", ch.LSDLateSmoothed}} {
+			if d.value != 0 && !math.IsNaN(d.value) {
+				t.Errorf("channel %d: %s = %g dB, want exactly 0 or NaN", i, d.name, d.value)
+			}
+
+			note(prefix+d.name, d.value)
+		}
+
 		// With the true pair, what the re-synthesis leaves is the noise.
 		// Without noise it leaves the rounding of two convolutions, which
 		// TestScoreTruthWithoutNoise checks.
@@ -225,7 +250,7 @@ func checkTruthAgainstItself(t *testing.T, c *Case, r *metrics.Report) []string 
 		}
 	}
 
-	return undefined
+	return undefined, marked
 }
 
 // TestScoreTruthOnGrid scores the truth against itself on every scenario of
@@ -243,6 +268,9 @@ func TestScoreTruthOnGrid(t *testing.T) {
 		snr       float64
 		resyn     float64
 		undefined string
+		marked    string
+		closest   float64
+		closestAt string
 	}
 
 	var (
@@ -250,16 +278,17 @@ func TestScoreTruthOnGrid(t *testing.T) {
 		results []result
 	)
 
+	cases := gridCases(t)
+
 	// The group returns when its parallel subtests are done.
 	t.Run("grid", func(t *testing.T) {
-		for _, sc := range Grid() {
+		for i := range cases {
+			g := &cases[i]
+			sc, c := g.Scenario, g.Case
+
 			t.Run(sc.Name, func(t *testing.T) {
 				t.Parallel()
-
-				c, err := sc.Generate()
-				if err != nil {
-					t.Fatal(err)
-				}
+				defer g.checkUnchanged(t)
 
 				estimate, err := truthEstimator{}.Estimate(c)
 				if err != nil {
@@ -271,16 +300,38 @@ func TestScoreTruthOnGrid(t *testing.T) {
 					t.Fatal(err)
 				}
 
-				undefined := checkTruthAgainstItself(t, c, r)
+				undefined, marked := checkTruthAgainstItself(t, c, r)
+
+				// The tails of the grid decay from 0.3 s on, 4.5 times the
+				// slowest filter (0.066 s at 63 Hz): no band is marked.
+				if sc.Tail != nil && len(marked) > 0 {
+					t.Errorf("Polack tail: marked as limited by the octave filter: %s", strings.Join(marked, ", "))
+				}
+
+				// The decay time closest to the filter's, in filter T60s.
+				closest, at := math.Inf(1), ""
+
+				for c, ch := range r.Channels {
+					for _, b := range ch.Bands {
+						for name, v := range map[string]float64{"T60": b.T60.True, "EDT": b.EDT.True} {
+							if ratio := v / b.FilterT60; ratio < closest {
+								closest, at = ratio, fmt.Sprintf("channel %d, %s %.0f Hz", c, name, b.CenterFreq)
+							}
+						}
+					}
+				}
 
 				mu.Lock()
 				defer mu.Unlock()
 
 				results = append(results, result{
+					closest:   closest,
+					closestAt: at,
 					condition: strings.TrimSuffix(sc.Name, "_"+sc.Dry.Kind.String()),
 					snr:       sc.SNR,
 					resyn:     r.Channels[0].Resynthesis,
 					undefined: strings.Join(undefined, ", "),
+					marked:    strings.Join(marked, ", "),
 				})
 			})
 		}
@@ -350,6 +401,38 @@ func TestScoreTruthOnGrid(t *testing.T) {
 			t.Logf("%-32s %d scenarios, not finite or not T30: %s", name, n, undefined)
 		}
 	}
+
+	// The margin of the mark: the decay time of the grid closest to that of
+	// the octave filter.
+	closest := results[0]
+	for _, r := range results {
+		if r.closest < closest.closest {
+			closest = r
+		}
+	}
+
+	t.Logf("closest to the octave filter: %s, %s, %.2f filter T60s (the mark is below %g)",
+		closest.condition, closest.closestAt, closest.closest, metrics.FilterLimitFactor)
+
+	// What is marked as limited by the octave filter, per condition.
+	marks := map[string]map[string]int{}
+	for _, r := range results {
+		if marks[r.condition] == nil {
+			marks[r.condition] = map[string]int{}
+		}
+
+		marks[r.condition][r.marked]++
+	}
+
+	for _, name := range conditions {
+		for marked, n := range marks[name] {
+			if marked == "" {
+				marked = "nothing"
+			}
+
+			t.Logf("%-32s %d scenarios, limited by the octave filter: %s", name, n, marked)
+		}
+	}
 }
 
 // TestScoreTruthWithoutNoise checks the limit of the re-synthesis error: on
@@ -378,7 +461,7 @@ func TestScoreTruthWithoutNoise(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		checkTruthAgainstItself(t, c, r)
+		_, _ = checkTruthAgainstItself(t, c, r)
 		t.Logf("%s, impulse response of %d samples: re-synthesis error %g dB", sc.Dry.Kind, c.H.Len(), r.Channels[0].Resynthesis)
 
 		if energy(c.Noise[0]) != 0 {
