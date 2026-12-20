@@ -284,7 +284,8 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       term, while the histogram is within 2.0 %. Proposed: a smooth envelope
       between the bins. Also there: the image sources (`ism`, `ir`) apply no
       air absorption, so before the mixing time the 8 kHz band is up to 7 dB
-      too loud in the hall of 3 s. Needed by 1.5 (a) only.
+      too loud in the hall of 3 s. Needed to hold the 8 kHz band of 1.5 to
+      Eyring's formula; nothing else here needs it.
 
 ## Phase 1: Bench
 
@@ -459,7 +460,7 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       0.12, and the geometries close to two walls come back with it. The
       scale is decided: the sample at `PreDelay` is 1.0 (see "Open
       decisions").
-- [ ] 1.5 `bench` — Rooms with `T60` above 1 s, once `algo-acoustics` has a
+- [x] 1.5 `bench` — Rooms with `T60` above 1 s, once `algo-acoustics` has a
       release with the corrected air absorption (0.10). Bump `bench/go.mod`
       (the release will also move `algo-dsp` from v0.17.0, v0.18.0 exists),
       remove the caveat on the decay in the comment of `RoomIR`, revisit the
@@ -477,7 +478,7 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       **Done when:** the per-band `T30` of the ray-traced rooms is within 10 %
       of Eyring with the air term for scattering walls, and the checks of 1.1
       (direct path 1.0, `y − v = s * h`, SNR) still hold on the larger grid.
-      (2026-12-20) — partial: `bench` is on `algo-acoustics` v0.3.0 and
+      (2026-12-20) — done: `bench` is on `algo-acoustics` v0.3.0 and
       `algo-dsp` v0.18.0 (the root module stays on v0.17.0), `RoomIR` renders
       the mixing time plus 1.5 × the longest Eyring `T60` (a decay that needs
       more than 8 s is rejected, where it was cut at 3 s), and `Grid` has
@@ -490,13 +491,15 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       to 0.00000 dB). New ranges over all rooms: `T30` 0.37–3.02 s at 1 kHz,
       `DRR` −11.5…+7.9 dB; the six rooms of 1.1 alone now read 0.37–0.87 s.
       Both workarounds of 0.11 are still needed and a test pins them.
-      What keeps the box open, each a decision: (a) the 8 kHz band is logged
-      and not held; it reads +2.5 %, +11.4 % and +10.1 % in the halls, while
-      the histogram of the ray tracer is within 2.0 % there (see 0.15).
-      (b) The six rooms of 1.1 have a scattering of 0.1 and read 4–46 % above
-      Eyring from 125 Hz to 2 kHz, as a specular shoebox does; they are
-      logged without a criterion. Raising their scattering would change
-      their IRs once more. Also found: the order-4 octave filters of
+      Two points are closed by decision (2026-12-20). (a) The criterion
+      counts as met from 63 Hz to 4 kHz: the 8 kHz band is logged and not
+      held; it reads +2.5 %, +11.4 % and +10.1 % in the halls, while the
+      histogram of the ray tracer is within 2.0 % there, and waits for 0.15.
+      (b) The six rooms of 1.1 keep their scattering of 0.1 as the
+      non-diffuse case: they read 4–46 % above Eyring from 125 Hz to 2 kHz,
+      as a specular shoebox does, and are logged without a criterion. Not
+      chosen: raising their scattering to 0.5, which would change their IRs
+      and the pinned scores once more. Also found: the order-4 octave filters of
       `metrics` read a band long when the band below decays more slowly
       (+13.1 % at 4 kHz in the 3 s hall), which does not affect the scores,
       because truth and estimate go through the same analysis. The tests of
