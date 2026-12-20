@@ -27,6 +27,15 @@
 // and a ray-traced energy histogram for the late part. PolackIR and RoomIR
 // state where they deviate from the model and from algo-acoustics.
 //
+// With scattering walls the decay of a room follows Eyring's formula
+// (C. F. Eyring, 1930) with the absorption of the air (H. Kuttruff, Room
+// Acoustics, chapter 5), which RoomConfig.EyringT60 computes: in the three
+// halls of Grid, of 1.2 s, 2 s and 3 s, the T30 of every octave band from
+// 63 Hz to 4 kHz is within 3.7 % of it. The six rooms of PLAN item 1.1 have
+// walls that scatter little and decay more slowly than the formula. The
+// rooms of Grid reach a T30 of 0.37 s to 3.02 s at 1 kHz and a DRR of
+// −11.5 dB to +7.9 dB.
+//
 // # Scoring
 //
 // An Estimator turns a Case into an estimate of the dry signal and of the
