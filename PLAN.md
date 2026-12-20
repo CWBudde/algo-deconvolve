@@ -285,11 +285,11 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       131 073 bins at fraction 1 take 6.7 ms instead of 4.1 s, and one
       `Score` of a mono IR of 3 s at 48 kHz takes 0.23–0.27 s instead of
       3.7–3.9 s, the band scores of 1.6 included. The tests of `bench` take
-      258 s of CPU and 52 s of wall time, against 521 s and 119 s on `main`
+      258 s of CPU and 52 s of wall time, against 495 s and 80 s on `main`
       before the bump (240 s and 49 s for the code of `main` with v0.19.0, so
-      1.6 costs about 8 %). Every pinned score holds. The peak memory of the
-      `bench` tests rose from 6.2 GB to 8.7–9.0 GB with v0.19.0, with and
-      without 1.6. One `Score` peaks at 81 MB (87 MB before), so no call
+      1.6 costs about 8 %; one run each). Every pinned score holds. The peak
+      memory of the `bench` tests rose from 6.5 GB to 8.7–9.0 GB with
+      v0.19.0, with and without 1.6. One `Score` peaks at 81 MB (87 MB before), so no call
       needs more; the cause in the parallel run is not found.
 - [ ] 0.14 `algo-dsp/dsp/conv` — The default Wiener constant of `Deconvolve`.
       With `NoiseVariance` 0 it adds 0.01 (times `SignalVariance`, default 1)
