@@ -129,9 +129,21 @@ func TestEyringT60(t *testing.T) {
 		t.Errorf("T60 %.2f s at 63 Hz and %.2f s at 8 kHz, want above 3.15 s and below 1.2 s", got[0], got[7])
 	}
 
+	// A room too live to render still has its T60; RoomIR rejects it.
 	cfg.Absorption = []float64{0.01}
-	if _, err := cfg.EyringT60(); err == nil || !strings.Contains(err.Error(), "needs more than") {
-		t.Errorf("absorption 0.01 in 9000 m³: error %v, want one about the rendered length", err)
+
+	live, err := cfg.EyringT60()
+	if err != nil || !(live[0] > 8/durationT60s) {
+		t.Errorf("absorption 0.01 in 8960 m³: T60 %v and error %v, want more than %.2f s at 63 Hz", live, err, 8/durationT60s)
+	}
+
+	if _, err := RoomIR(cfg); err == nil || !strings.Contains(err.Error(), "to render, more than") {
+		t.Errorf("absorption 0.01 in 8960 m³: RoomIR error %v, want one about the rendered length", err)
+	}
+
+	cfg.Absorption = []float64{1.5}
+	if _, err := cfg.EyringT60(); err == nil {
+		t.Error("absorption 1.5: no error")
 	}
 }
 
@@ -214,7 +226,7 @@ func TestGridRoomsDecayLikeEyring(t *testing.T) {
 		fmt.Fprintf(&table, " %21.0f Hz", f)
 	}
 
-	worstCut := 0.0
+	worstCut, checked := 0.0, 0
 
 	for _, g := range gridRooms(t) {
 		cfg := g.Scenario.Room
@@ -223,6 +235,10 @@ func TestGridRoomsDecayLikeEyring(t *testing.T) {
 		eyring, err := cfg.EyringT60()
 		if err != nil {
 			t.Fatal(err)
+		}
+
+		if cfg.Scattering >= scatteringWalls {
+			checked++
 		}
 
 		for ch, x := range h.Channels {
@@ -271,6 +287,10 @@ func TestGridRoomsDecayLikeEyring(t *testing.T) {
 
 	t.Log(table.String())
 	t.Logf("cut to %d %% of its length, the T30 of every band and room changes by at most %.2f %%", cutPercent, 100*worstCut)
+
+	if checked != 3 {
+		t.Errorf("%d rooms with scattering walls held to Eyring's formula, want the 3 halls", checked)
+	}
 }
 
 // TestGridRoomsLevelAtTheMixingTime checks the level match of the late field
@@ -307,7 +327,7 @@ func TestGridRoomsLevelAtTheMixingTime(t *testing.T) {
 
 		t.Logf("%-38s mixing time %.2f s: level changes by %+.1f dB, the decay of T30 %.2f s by %+.1f dB", condition(g.Scenario), mixing, step, m.T30, decay)
 
-		if cfg.Scattering >= scatteringWalls && math.Abs(step-decay) > 3 {
+		if cfg.Scattering >= scatteringWalls && !(math.Abs(step-decay) <= 3) {
 			t.Errorf("%s: level changes by %+.1f dB across the mixing time, want the decay of %+.1f dB ± 3 dB", g.Scenario.Name, step, decay)
 		}
 	}

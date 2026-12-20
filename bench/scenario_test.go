@@ -370,7 +370,8 @@ func TestGridGenerates(t *testing.T) {
 const mixProbes = 32
 
 // checkMix checks the observation of a case: y − v equals s * h, by a direct
-// sum at mixProbes samples spread over each channel, and the SNR is the one
+// sum at mixProbes samples spread over each channel and at its largest
+// sample, and the SNR is the one
 // of the scenario, with the same noise power in every channel. It returns
 // the largest deviation of y − v, relative to the largest sample of y − v,
 // and the largest SNR error in dB.
@@ -382,14 +383,22 @@ func checkMix(t *testing.T, c *Case) (float64, float64) {
 
 	for ch, h := range c.H.Channels {
 		y, v := c.Y[ch], c.Noise[ch]
-		peak := 0.0
+		peak, top := 0.0, 0
 
 		for i := range y {
-			peak = math.Max(peak, math.Abs(y[i]-v[i]))
+			if d := math.Abs(y[i] - v[i]); d > peak {
+				peak, top = d, i
+			}
 		}
 
+		// The probes, and the largest sample of y − v, where an error of
+		// the convolution is not hidden by a small reference.
+		probes := make([]int, 0, mixProbes+1)
 		for p := range mixProbes {
-			n := (2*p + 1) * len(y) / (2 * mixProbes)
+			probes = append(probes, (2*p+1)*len(y)/(2*mixProbes))
+		}
+
+		for _, n := range append(probes, top) {
 			want := 0.0
 
 			for k := max(0, n-len(c.S)+1); k <= min(n, len(h)-1); k++ {

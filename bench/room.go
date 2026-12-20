@@ -184,7 +184,8 @@ type RoomConfig struct {
 //     sources of algo-acoustics do not lose energy to scattering, so they
 //     carry what the walls do not absorb, specular and scattered together.
 //     Across the mixing time the level of the halls of Grid falls by the
-//     decay of the room within 2 dB (TestGridRoomsLevelAtTheMixingTime). The
+//     decay of the room within 1.9 dB (TestGridRoomsLevelAtTheMixingTime
+//     holds 3 dB). The
 //     window needs image sources: the halls of 2 s and 3 s move the mixing
 //     time to 0.1 s and 0.2 s, which leaves 43 and 63 of them in it.
 //     algo-acoustics' own Renderer aligns the two parts by
@@ -318,6 +319,54 @@ type resolvedRoom struct {
 }
 
 func (cfg RoomConfig) resolve() (*resolvedRoom, error) {
+	absorption, err := cfg.validate()
+	if err != nil {
+		return nil, err
+	}
+
+	room := &resolvedRoom{cfg: cfg, absorption: absorption, mixing: cfg.MixingTime, rays: cfg.Rays}
+
+	if room.mixing == 0 {
+		room.mixing = defaultMixingTime
+	}
+
+	volume := cfg.Size[0] * cfg.Size[1] * cfg.Size[2]
+
+	if room.rays == 0 {
+		room.rays = defaultRays
+	}
+
+	room.radius = receiverRadius * math.Cbrt(math.Max(1, volume/receiverVolume))
+
+	room.eyring, err = eyringT60(cfg.Size, room.absorption)
+	if err != nil {
+		return nil, err
+	}
+
+	// Written so that a NaN fails too.
+	longest := slices.Max(room.eyring)
+	if !(longest*durationT60s <= maxRoomDuration) {
+		return nil, fmt.Errorf("bench: a reverberation time of %.2f s needs %.2f s to render, more than %g s",
+			longest, longest*durationT60s, maxRoomDuration)
+	}
+
+	room.duration = room.mixing + math.Max(longest*durationT60s, minRoomDuration)
+
+	// An image source of order n is at least (n−1) times the smallest room
+	// dimension away, so order N covers all arrivals before (N−1)·min/c.
+	smallest := math.Min(cfg.Size[0], math.Min(cfg.Size[1], cfg.Size[2]))
+	room.order = int(math.Ceil(acoustics.SpeedOfSound*room.mixing/smallest)) + 1
+	if room.order > maxImageOrder {
+		return nil, fmt.Errorf("bench: a mixing time of %g s in a room %g m small needs image sources of order %d, more than %d",
+			room.mixing, smallest, room.order, maxImageOrder)
+	}
+
+	return room, nil
+}
+
+// validate checks the configuration and returns the absorption of each band
+// of acoustics.Octave8.
+func (cfg RoomConfig) validate() ([]float64, error) {
 	bands := len(acoustics.Octave8.CenterFreqs)
 
 	switch {
@@ -355,53 +404,18 @@ func (cfg RoomConfig) resolve() (*resolvedRoom, error) {
 		}
 	}
 
-	room := &resolvedRoom{cfg: cfg, absorption: make([]float64, bands), mixing: cfg.MixingTime, rays: cfg.Rays}
+	absorption := make([]float64, bands)
 
-	var err error
-
-	for b := range room.absorption {
+	for b := range absorption {
 		a := cfg.Absorption[min(b, len(cfg.Absorption)-1)]
 		if !(a > 0 && a < 1) {
 			return nil, fmt.Errorf("bench: absorption of band %d must be between 0 and 1, got %g", b, a)
 		}
 
-		room.absorption[b] = a
+		absorption[b] = a
 	}
 
-	if room.mixing == 0 {
-		room.mixing = defaultMixingTime
-	}
-
-	volume := cfg.Size[0] * cfg.Size[1] * cfg.Size[2]
-
-	if room.rays == 0 {
-		room.rays = defaultRays
-	}
-
-	room.radius = receiverRadius * math.Cbrt(math.Max(1, volume/receiverVolume))
-
-	room.eyring, err = eyringT60(cfg.Size, room.absorption)
-	if err != nil {
-		return nil, err
-	}
-
-	longest := slices.Max(room.eyring)
-	if longest*durationT60s > maxRoomDuration {
-		return nil, fmt.Errorf("bench: a reverberation time of %.2f s needs more than %g s to render", longest, maxRoomDuration)
-	}
-
-	room.duration = room.mixing + math.Max(longest*durationT60s, minRoomDuration)
-
-	// An image source of order n is at least (n−1) times the smallest room
-	// dimension away, so order N covers all arrivals before (N−1)·min/c.
-	smallest := math.Min(cfg.Size[0], math.Min(cfg.Size[1], cfg.Size[2]))
-	room.order = int(math.Ceil(acoustics.SpeedOfSound*room.mixing/smallest)) + 1
-	if room.order > maxImageOrder {
-		return nil, fmt.Errorf("bench: a mixing time of %g s in a room %g m small needs image sources of order %d, more than %d",
-			room.mixing, smallest, room.order, maxImageOrder)
-	}
-
-	return room, nil
+	return absorption, nil
 }
 
 // roomParts holds the intermediate results of rendering one microphone.
@@ -651,14 +665,18 @@ func distance(a, b [3]float64) float64 {
 // raytrace.AlphaAirISO9613_1 at 20 °C and 50 % relative humidity, the
 // conditions at which the ray tracer applies it. Eyring's formula assumes a
 // diffuse field: it is the decay of the late field with scattering walls,
-// not with walls that scatter little (see RoomIR).
+// not with walls that scatter little (see RoomIR). metrics.EyringRT60 takes
+// 0.161 s/m for 24·ln(10)/c, which is 0.16110 s/m at 343 m/s.
+//
+// It fails only for a configuration that RoomIR rejects for another reason
+// than its length: it returns the T60 of a room too live to render.
 func (cfg RoomConfig) EyringT60() ([]float64, error) {
-	room, err := cfg.resolve()
+	absorption, err := cfg.validate()
 	if err != nil {
 		return nil, err
 	}
 
-	return slices.Clone(room.eyring), nil
+	return eyringT60(cfg.Size, absorption)
 }
 
 // eyringT60 computes RoomConfig.EyringT60 for a shoebox of the given size
