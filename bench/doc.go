@@ -56,12 +56,13 @@
 // ceiling of a parametric method that is told the room: it measures the
 // T60 per octave band, the DRR and the pre-delay of the true h with
 // metrics.Measure and synthesises ĥ from them with the package synth of the
-// library (PLAN item 2.4), keeping ŝ = y. Its DRR is exact; its decay times
-// are those of one realisation of a synthesised tail, within 5 % of the
-// truth from 1 kHz up on the tails of Grid, but up to 13 % off below it,
-// and in the rooms up to 23 % off at 63 Hz and 22 % at 2 to 8 kHz, where
-// the 8 kHz band reads 15 % long in the median. A synthesised tail shares no
-// sample with the true one, so its NPM is no better than the floor's.
+// library (PLAN item 2.4), keeping ŝ = y. Its DRR is exact. synth
+// calibrates its response against metrics.Measure, so its decay times read
+// close to the truth by construction: on Grid, per class and octave band,
+// the median error is within 3.9 % and the largest within 12.6 % (63 Hz on
+// the tails, 8 kHz in the rooms). The shape of the decay and the spectra are
+// those of a generic synthesised tail. A synthesised tail shares no sample
+// with the true one, so its NPM is no better than the floor's.
 //
 // # Module
 //

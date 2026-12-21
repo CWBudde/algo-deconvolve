@@ -182,11 +182,22 @@ func oracleEstimate(c *Case, scale float64) (*metrics.Estimate, error) {
 //     of the truth. A band whose T60 is NaN (no decay that can be measured)
 //     takes the T60 of the nearest band that has one, the lower on a tie.
 //   - It hands them to synth.Synthesize with the default options of synth
-//     (noise tail, equalised carrier, mixing time 50 ms, gap 5 ms; nothing
+//     (noise tail, equalised carrier, third-octave bands with interpolated
+//     T60, two calibration passes, mixing time 50 ms, gap 5 ms; nothing
 //     tuned to the bench) and a seed derived from the scenario name and the
 //     channel, so the channels are independent, the estimate is
 //     deterministic, and Estimate keeps no state and may run in the
 //     goroutines of Run.
+//   - The calibration of synth makes metrics.Measure read the T60 it is
+//     given from the synthesised response, so the T60 that Score reads
+//     from ĥ is close to the truth by construction: on Grid the median
+//     error per class and band is within 3.9 % and the largest within
+//     12.6 %. What the ceiling still measures is the rest: the shape of the
+//     decay (EDT, EDC distance, C50, C80), which is that of an exponential
+//     with a generic early part, and the spectra and waveform of one
+//     realisation of a noise. Since the response is made to read like the
+//     truth through the analysis of metrics, its T60 error is no evidence
+//     that its decay is the true one.
 //   - Channel c of ĥ is that synthesis times the true value of h[c] at
 //     PreDelay[c] (1.0 in channel 0): the level difference between the
 //     microphones is part of the truth (see IR), so a channel's direct path
