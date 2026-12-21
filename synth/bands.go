@@ -59,7 +59,7 @@ func (ip interpolation) at(t60 []float64) float64 {
 }
 
 // thirdInterpolation returns the interpolation of third-octave band j of
-// thirdOctaves, with octaves octave bands. Band j lies in octave band j/3;
+// thirdOctaves, with n octave bands. Band j lies in octave band j/3;
 // the middle one of the three shares the centre of the octave band, the
 // lower one lies a third of an octave below it and the upper one a third
 // above. In log frequency the centres are equally spaced (base-10 bands), so
@@ -67,7 +67,7 @@ func (ip interpolation) at(t60 []float64) float64 {
 // band below, and the upper one a third of the way to the centre of the
 // octave band above. Below the lowest and above the highest octave centre
 // the T60 is held at the outer octave value.
-func thirdInterpolation(j, octaves int) interpolation {
+func thirdInterpolation(j, n int) interpolation {
 	i := j / thirdsPerOctave
 
 	switch j % thirdsPerOctave {
@@ -78,7 +78,7 @@ func thirdInterpolation(j, octaves int) interpolation {
 
 		return interpolation{lo: i - 1, hi: i, w: 2.0 / 3}
 	case 2:
-		if i == octaves-1 {
+		if i == n-1 {
 			return interpolation{lo: i, hi: i}
 		}
 

@@ -183,7 +183,30 @@ func TestCalibrationOff(t *testing.T) {
 			}
 		}
 
+		// The first pass of a calibrated synthesis is the same synthesis over
+		// a longer span (twice the length): it differs from the response
+		// without calibration only in the scale to the DRR, by the energy
+		// beyond the shorter end, and in the last half window of the
+		// equaliser before that end.
 		o.Calibration = 0
+		long := firstPass(t, p, o)
+
+		for c := range off.Channels {
+			end := len(off.Channels[c]) - testRate/10
+			k := off.Channels[c][end-1] / long[c][end-1]
+			worst := 0.0
+
+			for i := p.PreDelay + 1; i < end; i++ {
+				worst = math.Max(worst, math.Abs(off.Channels[c][i]-k*long[c][i]))
+			}
+
+			t.Logf("%v, channel %d: scale %.9f against the first calibrated pass, largest difference after scaling %.3g up to 0.1 s before the end", tail, c, k, worst)
+
+			if !(math.Abs(k-1) < 1e-4) || !(worst < 1e-12) {
+				t.Errorf("%v, channel %d: scale %v and difference %v against the first calibrated pass", tail, c, k, worst)
+			}
+		}
+
 		on := synthesize(t, p, o)
 
 		for c := range on.Channels {
@@ -419,7 +442,12 @@ func TestCalibrationPeak(t *testing.T) {
 
 		cal := &calibration{target: cfg.t60, asked: h.T60[0]}
 
-		_, err = cfg.channel(sig, cal.step(m), cfg.render)
+		next, err := cal.step(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_, err = cfg.channel(sig, next, cfg.render)
 		if !errors.Is(err, ErrPeak) {
 			t.Errorf("%+v %+v: pass %d gives %v, want ErrPeak", tc.p, tc.o, tc.passes+1, err)
 		}
@@ -480,5 +508,18 @@ func TestThirdOctaveGain(t *testing.T) {
 		if bands[0].gain != 1 || bands[len(bands)-1].gain != 1 {
 			t.Errorf("%d Hz, outer bands: gain %v and %v, want 1", fs, bands[0].gain, bands[len(bands)-1].gain)
 		}
+	}
+}
+
+// TestCalibrationBands checks that a reading whose bands are not the octave
+// bands of the T60 is an error, not a calibration of some bands.
+func TestCalibrationBands(t *testing.T) {
+	t.Parallel()
+
+	cal := newCalibration([]float64{1, 1, 1})
+
+	_, err := cal.step(&metrics.Measurement{Bands: make([]metrics.BandMeasurement, 2)})
+	if err == nil {
+		t.Error("a reading of 2 bands for 3 T60 gives no error")
 	}
 }

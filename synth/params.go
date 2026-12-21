@@ -52,7 +52,8 @@ const (
 	// (Options.Calibration): see the package comment.
 	DefaultCalibrationPasses = 2
 	// NoCalibration, as Options.Calibration, turns the calibration off:
-	// the response is the first synthesis.
+	// the response is synthesised once, from Params.T60, at the length that
+	// Params.T60 needs.
 	NoCalibration = -1
 	// MaxCalibrationPasses is the largest number of calibration passes that
 	// Options.Calibration accepts.
@@ -210,7 +211,10 @@ type Options struct {
 	// the T60 of the response with metrics.Measure and synthesises again
 	// with the same carriers and corrected envelopes (see the package
 	// comment). Zero selects DefaultCalibrationPasses; NoCalibration turns
-	// the calibration off.
+	// the calibration off. With calibration the band signals of every
+	// channel are kept between the passes, over twice the length of the
+	// response: 26 bands of 8 bytes per sample at 48 kHz, about 60 MB per
+	// channel for a T60 of 3 s.
 	Calibration int
 	// MixingTime is the time in seconds from the direct path at which the
 	// early part has become dense, later than Gap. Zero selects

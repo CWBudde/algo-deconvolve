@@ -46,8 +46,10 @@ type IR struct {
 	// Passes holds per channel the number of calibration passes that the
 	// response is the result of: that of Options.Calibration, or fewer
 	// where the next pass would have made a sample after the direct path
-	// reach 1 (ErrPeak), in which case the response is that of the last
-	// pass that did not. It is nil for the unit impulse of a DRR of +Inf.
+	// reach 1 (ErrPeak) or left no tail, in which case the response is made
+	// from the T60 of the last pass that did not. A pass that is not applied
+	// is no error: a caller who needs the calibration checks Passes. It is
+	// nil for the unit impulse of a DRR of +Inf.
 	Passes []int
 }
 
@@ -127,21 +129,32 @@ func Synthesize(p Params, o Options) (*IR, error) {
 	// The calibrated responses are rendered once more, at the length that
 	// their longest T60 needs, but not shorter than that of Params.T60, and
 	// equal in every channel. The tail is cut before it is scaled to the
-	// DRR, which stays exact.
+	// DRR, which stays exact. Cutting it raises the scale by the energy
+	// beyond the cut; if that would make a sample reach the direct path or
+	// leave no tail, every channel keeps the response of its last pass, at
+	// the length of the passes, which was checked when it was made.
 	n := cfg.length
 
 	for _, t60 := range h.T60 {
 		n = max(n, cfg.lengthFor(t60))
 	}
 
+	cut := make([][]float64, len(sigs))
+
 	for c, sig := range sigs {
 		x, err := cfg.channel(sig, h.T60[c], n)
-		if err != nil {
+
+		switch {
+		case errors.Is(err, ErrPeak) || errors.Is(err, errSilent):
+			return h, nil
+		case err != nil:
 			return nil, err
 		}
 
-		h.Channels[c] = x
+		cut[c] = x
 	}
+
+	h.Channels = cut
 
 	return h, nil
 }
@@ -156,7 +169,7 @@ func (cfg *config) lengthFor(t60 []float64) int {
 }
 
 // calibrated synthesises channel c and calibrates it. It returns the
-// response of cfg.render samples after the direct path, the band signals
+// response, cfg.render samples from the direct path on, the band signals
 // it was made from, the octave-band T60 of its envelopes and the number of
 // calibration passes applied. Each pass reads the response with
 // metrics.Measure, corrects the T60 (calibration.step) and synthesises
@@ -184,7 +197,10 @@ func (cfg *config) calibrated(bands []filterBand, c int) ([]float64, *bandSignal
 			return nil, nil, nil, 0, fmt.Errorf("synth: calibration pass %d of channel %d: %w", pass+1, c, err)
 		}
 
-		next := cal.step(m)
+		next, err := cal.step(m)
+		if err != nil {
+			return nil, nil, nil, 0, fmt.Errorf("synth: calibration pass %d of channel %d: %w", pass+1, c, err)
+		}
 
 		y, err := cfg.channel(sig, next, cfg.render)
 
@@ -310,11 +326,14 @@ func (cfg *config) filterBands() ([]filterBand, error) {
 	}
 
 	// The third-octave filters of order 4 overlap far more than the octave
-	// filters do: three of them pass about 0.75 dB more power of a white
+	// filters do: three of them pass about 0.73 dB more power of a white
 	// noise than the octave band they tile, so a tail made of them would
 	// start louder between the outer bands than outside them. Each group of
 	// three is scaled to the power of its octave band, so that the tail
-	// starts as white as with octave bands.
+	// starts as white as with octave bands. The lowpass and the highpass
+	// keep the gain 1; where they overlap the outer third-octave bands the
+	// power per Hz is not matched by construction, and TestWhiteStart
+	// measures the two ends within 0.31 dB of the mean.
 	if cfg.res == ResolutionThirdOctave {
 		for i, o := range octave {
 			sum := 0.0
@@ -427,7 +446,7 @@ func (cfg *config) channel(sig *bandSignals, t60 []float64, n int) ([]float64, e
 
 	gain := math.Sqrt(math.Pow(10, -cfg.drr/10) / e)
 	if !(gain > 0) {
-		return nil, fmt.Errorf("synth: a DRR of %g dB leaves no tail in float64; use +Inf for the unit impulse alone", cfg.drr)
+		return nil, fmt.Errorf("%w: a DRR of %g dB leaves no tail in float64; use +Inf for the unit impulse alone", errSilent, cfg.drr)
 	}
 
 	x := make([]float64, cfg.pre+n)

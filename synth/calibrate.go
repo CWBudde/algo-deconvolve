@@ -1,6 +1,7 @@
 package synth
 
 import (
+	"fmt"
 	"math"
 	"slices"
 
@@ -36,15 +37,16 @@ func newCalibration(target []float64) *calibration {
 // over the reading, bounded to minAskedRatio … maxAskedRatio times the
 // target. A band keeps its value where the reading is not a positive finite
 // number, or where metrics marks it as the decay of its octave filter,
-// which does not follow the envelope.
-func (cal *calibration) step(m *metrics.Measurement) []float64 {
+// which does not follow the envelope. It returns an error if the bands of m
+// are not the octave bands of the T60.
+func (cal *calibration) step(m *metrics.Measurement) ([]float64, error) {
+	if len(m.Bands) != len(cal.target) {
+		return nil, fmt.Errorf("synth: metrics reads %d octave bands, the T60 has %d", len(m.Bands), len(cal.target))
+	}
+
 	next := slices.Clone(cal.asked)
 
 	for k := range next {
-		if k >= len(m.Bands) {
-			break
-		}
-
 		b := m.Bands[k]
 		if !(b.T60 > 0) || math.IsInf(b.T60, 1) || b.T60FilterLimited {
 			continue
@@ -54,7 +56,7 @@ func (cal *calibration) step(m *metrics.Measurement) []float64 {
 		next[k] = math.Min(math.Max(v, minAskedRatio*cal.target[k]), maxAskedRatio*cal.target[k])
 	}
 
-	return next
+	return next, nil
 }
 
 // accept makes next the T60 of the current synthesis.
