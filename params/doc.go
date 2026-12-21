@@ -34,7 +34,9 @@
 //     find the onsets of the signal and of its percussive part
 //     (dsp/separate.HPSS); a candidate ends 5 ms before the next of them,
 //     since a new excitation, quieter than the decay it falls into, does not
-//     make the band energy rise but prolongs the decay.
+//     make the band energy rise but prolongs the decay. The start of a
+//     stretch of digital silence (features.Silence, exact zeros for at
+//     least a sub-frame) ends a candidate in the same way.
 //  4. Candidate free decays (after Löllmann et al. 2010). A run starts at a
 //     local maximum of the smoothed energy and lasts while the energy stays
 //     at or below that maximum, up to the next onset or until it comes
@@ -68,7 +70,7 @@
 //
 // The decay curve of a candidate is concave in dB when a parabola fitted to
 // the logarithm of its sub-frame energies, over the part 10 dB or more above
-// the floor, lies more than 3 dB below its chord at the middle. A free decay
+// the floor, lies more than 3 dB above its chord at the middle. A free decay
 // after the source stops is straight in dB, or convex when it has two slopes
 // or reaches the noise: the logarithm of a sum of decaying exponentials is
 // convex. A concave decay falls faster as it goes on, which is what a source

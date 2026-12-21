@@ -34,8 +34,8 @@ const (
 
 	// concaveLimitDB rejects a candidate whose decay curve, fitted by a
 	// parabola in dB over its part 10 dB or more above the noise, bends
-	// down (concave) by more than this many dB at its middle against the
-	// straight line through its ends. See the package comment.
+	// down (concave) so that its middle lies more than this many dB above
+	// the straight line through its ends. See the package comment.
 	concaveLimitDB = 3.0
 
 	// mixingTimeSeconds is the time from the start of a run before which
@@ -119,12 +119,12 @@ func EstimateT60(x []float64, sampleRate int, opts T60Options) (*T60Estimate, er
 		}
 	}
 
-	silent, err := isSilent(x, fs)
+	quiet, err := digitalSilence(x, fs, cfg.subframe)
 	if err != nil {
 		return nil, err
 	}
 
-	if silent {
+	if len(quiet) == 1 && quiet[0].Start == 0 && quiet[0].End*fs >= float64(len(x))-0.5 {
 		for i := range est.Bands {
 			est.Bands[i].Status = StatusNoEnergy
 		}
@@ -141,6 +141,15 @@ func EstimateT60(x []float64, sampleRate int, opts T60Options) (*T60Estimate, er
 	}
 
 	est.Onsets = len(onsets)
+
+	// A run also ends where the signal falls silent: a decay cut off by
+	// digital silence is no free decay from there on.
+	bounds := slices.Clone(onsets)
+	for _, q := range quiet {
+		bounds = append(bounds, q.Start)
+	}
+
+	sort.Float64s(bounds)
 
 	bandSignals := b.ProcessBlock(x)
 	frames := len(x) / sub
@@ -165,7 +174,7 @@ func EstimateT60(x []float64, sampleRate int, opts T60Options) (*T60Estimate, er
 			noise:  noise[i],
 			width:  band.HighCutoff - band.LowCutoff,
 			high:   band.HighCutoff,
-			onsets: onsets,
+			onsets: bounds,
 		}
 		a.run(&est.Bands[i])
 	}
@@ -180,15 +189,15 @@ func octaves(fs float64) *bank.Bank {
 	return bank.Octave(1, fs, bank.WithFrequencyRange(bandLowHz, bandHighHz))
 }
 
-// isSilent reports whether every sample of x is exactly zero, by
-// features.Silence with a threshold of 0.
-func isSilent(x []float64, fs float64) (bool, error) {
-	quiet, err := features.Silence([][]float64{x}, fs, math.Inf(-1), 0)
+// digitalSilence returns the intervals in which x is exactly zero for at
+// least one sub-frame, by features.Silence with a threshold of 0.
+func digitalSilence(x []float64, fs, subframe float64) ([]features.Interval, error) {
+	quiet, err := features.Silence([][]float64{x}, fs, math.Inf(-1), subframe)
 	if err != nil {
-		return false, fmt.Errorf("params: silence: %w", err)
+		return nil, fmt.Errorf("params: silence: %w", err)
 	}
 
-	return len(quiet) == 1 && quiet[0].Start == 0 && quiet[0].End*fs >= float64(len(x))-0.5, nil
+	return quiet, nil
 }
 
 // subframeEnergies returns the mean power per sample of x in each of frames
@@ -208,8 +217,8 @@ func subframeEnergies(x []float64, sub, frames int) []float64 {
 	return out
 }
 
-// noiseFloor returns the noise power per sample of each band: the median over
-// time of the minimum-statistics estimate (Martin 2001, by
+// noiseFloor returns the noise power per sample of each band: the lowest
+// value over time of the minimum-statistics estimate (Martin 2001, by
 // restoration.MinimumStatistics of algo-dsp) of the sub-frame energies of the
 // bands, taken over the frames after the first search window (over all frames
 // if the signal is shorter than that). The search window is that of the
@@ -374,7 +383,7 @@ type bandAnalysis struct {
 	noise  float64   // noise power per sample
 	width  float64   // bandwidth in Hz
 	high   float64   // upper edge in Hz
-	onsets []float64 // seconds
+	onsets []float64 // onsets and starts of digital silence, seconds
 }
 
 // run fills out with the estimate of the band.
@@ -464,22 +473,24 @@ func (a *bandAnalysis) smoothingWindow() int {
 }
 
 // smoothed returns the sub-frame energy averaged over a centred window of
-// smoothingWindow sub-frames.
+// smoothingWindow sub-frames (fewer at the ends of the signal). The window
+// is summed directly, not from a running sum, so that a band whose energy
+// spans more than the precision of a float64 keeps its low values.
 func (a *bandAnalysis) smoothed() []float64 {
 	w := a.smoothingWindow()
 	half := w / 2
-
 	n := len(a.energy)
-	prefix := make([]float64, n+1)
-
-	for k, v := range a.energy {
-		prefix[k+1] = prefix[k] + v
-	}
-
 	out := make([]float64, n)
+
 	for k := range out {
 		lo, hi := max(0, k-half), min(n, k-half+w)
-		out[k] = (prefix[hi] - prefix[lo]) / float64(hi-lo)
+
+		sum := 0.0
+		for _, v := range a.energy[lo:hi] {
+			sum += v
+		}
+
+		out[k] = sum / float64(hi-lo)
 	}
 
 	return out
@@ -561,7 +572,7 @@ func (a *bandAnalysis) selectRuns(smooth []float64) ([]candidate, int) {
 		}
 
 		last := min(to/a.sub, n) - 1
-		if last <= start || dB(smooth[start]/smooth[last]) < a.cfg.minDropDB {
+		if last <= start || !(dB(smooth[start]/smooth[last]) >= a.cfg.minDropDB) {
 			continue
 		}
 
@@ -594,8 +605,9 @@ func (a *bandAnalysis) nextOnset(from int) int {
 // concave reports whether the decay curve over the sub-frames first…last,
 // in dB of the raw sub-frame energy and restricted to the sub-frames at
 // least 10 dB above the noise floor, bends down by more than concaveLimitDB:
-// a parabola fitted by least squares lies that far below the chord through
-// its values at the two ends, at the middle.
+// a parabola fitted by least squares lies that far above the chord through
+// its values at the two ends, at the middle (it falls slowly first and
+// faster later).
 func (a *bandAnalysis) concave(first, last int) bool {
 	limit := a.noise * 10
 

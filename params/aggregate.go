@@ -65,7 +65,8 @@ func shortestGroup(s []float64, width float64, minCount int) (aggregated, bool) 
 // of ln T60 that has at least minCount decay times within one bandwidth of
 // it: the median of those decay times. The kernel is Gaussian, and its
 // bandwidth follows Silverman's rule of thumb from the spread of the
-// logarithms, 0.9·min(σ, IQR/1.34)·n^(−1/5), at least ln(minWidth).
+// logarithms, 0.9·min(σ, IQR/1.34)·n^(−1/5) (σ alone where the IQR is 0),
+// at least ln(minWidth).
 func firstMode(s []float64, minWidth float64, minCount int) (aggregated, bool) {
 	n := len(s)
 	l := make([]float64, n)
@@ -89,10 +90,13 @@ func firstMode(s []float64, minWidth float64, minCount int) (aggregated, bool) {
 	sd = math.Sqrt(sd / float64(max(n-1, 1)))
 	iqr := quantile(l, 0.75) - quantile(l, 0.25)
 
-	h := 0.9 * math.Min(sd, iqr/1.34) * math.Pow(float64(n), -0.2)
-	if !(h > 0) {
-		h = sd
+	spread := math.Min(sd, iqr/1.34)
+	if !(spread > 0) {
+		// More than half the decay times are equal: the IQR is 0.
+		spread = sd
 	}
+
+	h := 0.9 * spread * math.Pow(float64(n), -0.2)
 
 	h = math.Max(h, math.Log(minWidth))
 

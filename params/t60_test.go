@@ -261,6 +261,52 @@ func TestT60NoiseTerm(t *testing.T) {
 	}
 }
 
+// TestT60GatedDecays checks decays that digital silence cuts off: bursts
+// of 0.5 s whose decay stops abruptly into exact zeros, without any noise.
+// The start of the silence ends a candidate like an onset, so the cut is
+// not read as a concave decay.
+func TestT60GatedDecays(t *testing.T) {
+	t.Parallel()
+
+	const truth = 0.5
+
+	x := make([]float64, 6*testRate)
+
+	for j := range 6 {
+		at := j * testRate
+		for i, v := range gaussian(testRate/2, uint64(100+j)) {
+			x[at+i] = 0.5 * v * envelope(i, truth)
+		}
+	}
+
+	est := estimate(t, x, T60Options{})
+	logBands(t, "gated", est)
+
+	estimated := 0
+
+	for _, b := range est.Bands {
+		if b.Rejected != 0 {
+			t.Errorf("%.0f Hz: %d runs rejected as concave, want none", b.CenterFreq, b.Rejected)
+		}
+
+		if b.Status != StatusOK {
+			continue
+		}
+
+		estimated++
+
+		// Measured: −0.7 % to +3.5 % in the seven bands from 125 Hz up;
+		// at 63 Hz three candidates give no consistent mode (StatusFitFailed).
+		if e := (b.T60 - truth) / truth; !(math.Abs(e) <= 0.05) {
+			t.Errorf("%.0f Hz: T60 %.4f s, error %+.1f %%, want within 5 %%", b.CenterFreq, b.T60, 100*e)
+		}
+	}
+
+	if estimated < 7 {
+		t.Errorf("%d bands with an estimate, measured 7", estimated)
+	}
+}
+
 // TestT60NoFreeDecay checks that a signal without a free decay gives no
 // estimate in any band, rather than a wrong one.
 func TestT60NoFreeDecay(t *testing.T) {

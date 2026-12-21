@@ -20,9 +20,12 @@ const (
 	// fitMaxHalvings the step halvings within one iteration.
 	fitMaxIterations = 100
 	fitMaxHalvings   = 40
-	// fitTolerance ends the iterations when no parameter (ln A, ln β)
-	// moves by more than this.
-	fitTolerance = 1e-7
+	// fitTolerance ends the iterations when the Fisher-scoring step moves
+	// no parameter (ln A, ln β) by more than this. fitStallTolerance is the
+	// largest step at which a fit whose step no halving can improve still
+	// counts as converged.
+	fitTolerance      = 1e-7
+	fitStallTolerance = 1e-4
 
 	// strideOversampling sets the step between the samples the likelihood
 	// reads: about 1/(strideOversampling·f_high) seconds, f_high the upper
@@ -73,7 +76,9 @@ func fitLikelihood(x []float64, stride int, fs, noise float64, energy []float64,
 
 	dt := float64(stride) / fs
 
-	lnA, lnB, ok := startValues(energy, first, (len(x)+sub-1)/sub, float64(sub)/fs, noise)
+	// Whole sub-frames only: a partial last one can reach into the next
+	// onset.
+	lnA, lnB, ok := startValues(energy, first, max(1, len(x)/sub), float64(sub)/fs, noise)
 	if !ok {
 		return math.NaN(), false
 	}
@@ -90,6 +95,15 @@ func fitLikelihood(x []float64, stride int, fs, noise float64, energy []float64,
 	for range fitMaxIterations {
 		dA, dB, ok := cur.step()
 		if !ok {
+			break
+		}
+
+		// The Fisher step is the distance to the maximum of the local
+		// quadratic model: a small one is convergence.
+		size := math.Max(math.Abs(dA), math.Abs(dB))
+		if size < fitTolerance {
+			converged = true
+
 			break
 		}
 
@@ -110,8 +124,10 @@ func fitLikelihood(x []float64, stride int, fs, noise float64, energy []float64,
 			scale /= 2
 		}
 
-		if !accepted || math.Max(math.Abs(scale*dA), math.Abs(scale*dB)) < fitTolerance {
-			converged = accepted || math.Max(math.Abs(dA), math.Abs(dB)) < 1e-4
+		if !accepted {
+			// No step improves the likelihood: only at the maximum, to
+			// rounding, is that convergence.
+			converged = size < fitStallTolerance
 
 			break
 		}

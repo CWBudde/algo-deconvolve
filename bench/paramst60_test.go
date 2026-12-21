@@ -63,8 +63,8 @@ type t60Cell struct {
 	Status   params.Status
 }
 
-// sparse reports whether the cell belongs to a sparse dry kind and a
-// condition with a truth.
+// sparse reports whether the cell belongs to a sparse dry kind and is not
+// the dry control (whether it has a truth is the business of counts).
 func (c t60Cell) sparse() bool {
 	return c.Class != "control" && c.Kind != DrySustained
 }
@@ -97,9 +97,10 @@ func conditionClass(sc Scenario) string {
 // t60Run is the result of estimating every channel of a set of cases.
 type t60Run struct {
 	Cells []t60Cell
-	// CPU is the summed time of the calls of params.EstimateT60, Channels
-	// their number and Samples the summed number of samples they read.
-	CPU      time.Duration
+	// Busy is the wall time of the calls of params.EstimateT60, summed
+	// over the calls, which run concurrently; Channels is their number and
+	// Samples the summed number of samples they read.
+	Busy     time.Duration
 	Channels int
 	Samples  int
 }
@@ -124,7 +125,7 @@ func estimateT60Cells(t *testing.T, cases []*Case) t60Run {
 		wg.Go(func() {
 			defer func() { <-slots }()
 
-			cells, cpu, err := t60CellsOf(c)
+			cells, busy, err := t60CellsOf(c)
 
 			mu.Lock()
 			defer mu.Unlock()
@@ -136,7 +137,7 @@ func estimateT60Cells(t *testing.T, cases []*Case) t60Run {
 			}
 
 			run.Cells = append(run.Cells, cells...)
-			run.CPU += cpu
+			run.Busy += busy
 			run.Channels += len(c.Y)
 			run.Samples += len(c.Y) * len(c.Y[0])
 		})
@@ -384,8 +385,8 @@ func TestParamsT60Criterion(t *testing.T) {
 	centres := t60Centres(cells)
 	bands := len(centres)
 
-	t.Logf("%d channels of %d samples in all, %.1f s of CPU in params.EstimateT60 (%.3f s per channel), %.1f s of wall time with the rendering shared",
-		run.Channels, run.Samples, run.CPU.Seconds(), run.CPU.Seconds()/float64(run.Channels), time.Since(start).Seconds())
+	t.Logf("%d channels of %d samples in all, %.1f s in params.EstimateT60 summed over the concurrent calls (%.3f s per channel), %.1f s of wall time with the rendering shared",
+		run.Channels, run.Samples, run.Busy.Seconds(), run.Busy.Seconds()/float64(run.Channels), time.Since(start).Seconds())
 
 	high := func(c t60Cell) bool { return c.SNR >= 30 }
 
