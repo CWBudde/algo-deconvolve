@@ -48,10 +48,48 @@ const (
 	// 60 ms on, where 4000 reads 0.92 to 0.97.
 	VelvetDensity = 5000.0
 
+	// DefaultCalibrationPasses is the default number of calibration passes
+	// (Options.Calibration): see the package comment.
+	DefaultCalibrationPasses = 2
+	// NoCalibration, as Options.Calibration, turns the calibration off:
+	// the response is the first synthesis.
+	NoCalibration = -1
+	// MaxCalibrationPasses is the largest number of calibration passes that
+	// Options.Calibration accepts.
+	MaxCalibrationPasses = 16
+
 	// maxDuration is the longest response in seconds after the direct path
 	// that Synthesize renders.
 	maxDuration = 60.0
 )
+
+// Resolution selects the bands in which the decay is synthesised.
+type Resolution int
+
+const (
+	// ResolutionThirdOctave synthesises in the third-octave bands of
+	// dsp/filter/bank that tile the octave bands of Bands, three per
+	// octave, with a T60 interpolated linearly in log T60 over log
+	// frequency between the centres of the octave bands (see the package
+	// comment). It is the default.
+	ResolutionThirdOctave Resolution = iota
+	// ResolutionOctave synthesises in the octave bands of Bands, each with
+	// the T60 of its band, so that the decay time steps at the band edges:
+	// the construction before the third-octave bands.
+	ResolutionOctave
+)
+
+// String returns "third-octave" or "octave".
+func (r Resolution) String() string {
+	switch r {
+	case ResolutionThirdOctave:
+		return "third-octave"
+	case ResolutionOctave:
+		return "octave"
+	default:
+		return fmt.Sprintf("Resolution(%d)", int(r))
+	}
+}
 
 // Tail selects the carrier of the late part.
 type Tail int
@@ -134,6 +172,18 @@ type Params struct {
 	// T60 is the reverberation time in seconds, one value for all bands or
 	// one value per band of Bands(SampleRate), low to high. Every value must
 	// be positive and finite.
+	//
+	// The T60 of a band is the decay time that the octave-band analysis of
+	// metrics.Measure with its default options reads from the response:
+	// the noise-compensated T30 of algo-dsp/measure/ir, else its T20, in
+	// the octave band of bank.Octave with Butterworth filters of order 4.
+	// It is not the time constant of an envelope. With the default
+	// calibration (Options.Calibration) the response is made to read these
+	// values; how close it comes is measured in the tests and stated in the
+	// package comment. Without calibration T60 sets the decay of the
+	// envelopes, and the reading differs from it where the decay time
+	// changes between neighbouring bands, since the octave filter of the
+	// analysis passes part of the neighbour.
 	T60 []float64
 	// DRR is the direct-to-reverberant ratio in dB: the energy of the direct
 	// path over the energy of everything after it. +Inf gives the unit
@@ -152,6 +202,16 @@ type Options struct {
 	// Carrier selects what is done to each band signal before its envelope.
 	// Zero selects CarrierEqualised.
 	Carrier Carrier
+	// Resolution selects the bands of the synthesis. Zero selects
+	// ResolutionThirdOctave.
+	Resolution Resolution
+	// Calibration is the number of calibration passes per channel, from 1
+	// to MaxCalibrationPasses: after the first synthesis, each pass reads
+	// the T60 of the response with metrics.Measure and synthesises again
+	// with the same carriers and corrected envelopes (see the package
+	// comment). Zero selects DefaultCalibrationPasses; NoCalibration turns
+	// the calibration off.
+	Calibration int
 	// MixingTime is the time in seconds from the direct path at which the
 	// early part has become dense, later than Gap. Zero selects
 	// DefaultMixingTime.
@@ -172,7 +232,9 @@ type Options struct {
 	Seed int64
 	// DecayDB is the decay in dB, after the direct path, at which the slowest
 	// band ends: the response lasts DecayDB/60 times the longest T60 after
-	// the direct path. It must be positive. Zero selects DefaultDecayDB.
+	// the direct path, with calibration the longest of Params.T60 and of the
+	// calibrated values (see Synthesize). It must be positive. Zero selects
+	// DefaultDecayDB.
 	DecayDB float64
 }
 
@@ -212,11 +274,19 @@ type config struct {
 	pre      int
 	tail     Tail
 	carrier  Carrier
+	res      Resolution
+	passes   int // calibration passes, 0 for none
 	gap      int // samples after the direct path
 	mix      int // samples after the direct path
 	channels int
 	seed     int64
-	length   int // samples from the direct path on, the direct path included
+	length   int     // samples from the direct path on, the direct path included
+	decay    float64 // Options.DecayDB, resolved
+	// render is the number of samples from the direct path on of the band
+	// signals: length without calibration, with it enough for the longest
+	// T60 that the calibration may ask (maxAskedRatio times the longest
+	// target), up to maxDuration.
+	render int
 }
 
 // resolve validates p and o and fills in the defaults.
@@ -248,6 +318,11 @@ func resolve(p Params, o Options) (config, error) {
 		return cfg, fmt.Errorf("synth: tail %d is not a Tail", int(o.Tail))
 	case o.Carrier != CarrierEqualised && o.Carrier != CarrierPlain:
 		return cfg, fmt.Errorf("synth: carrier %d is not a Carrier", int(o.Carrier))
+	case o.Resolution != ResolutionThirdOctave && o.Resolution != ResolutionOctave:
+		return cfg, fmt.Errorf("synth: resolution %d is not a Resolution", int(o.Resolution))
+	case o.Calibration < NoCalibration || o.Calibration > MaxCalibrationPasses:
+		return cfg, fmt.Errorf("synth: %d calibration passes, want 1 to %d, 0 for the default or %d for none",
+			o.Calibration, MaxCalibrationPasses, NoCalibration)
 	case o.Channels < 0 || o.Channels > 2:
 		return cfg, fmt.Errorf("synth: %d channels, want 1 or 2", o.Channels)
 	case !nonNegativeFinite(o.Gap):
@@ -322,9 +397,27 @@ func resolve(p Params, o Options) (config, error) {
 	cfg.pre = p.PreDelay
 	cfg.tail = o.Tail
 	cfg.carrier = o.Carrier
+	cfg.res = o.Resolution
+
+	switch o.Calibration {
+	case 0:
+		cfg.passes = DefaultCalibrationPasses
+	case NoCalibration:
+		cfg.passes = 0
+	default:
+		cfg.passes = o.Calibration
+	}
+
 	cfg.channels = max(1, o.Channels)
 	cfg.seed = o.Seed
+	cfg.decay = decay
 	cfg.length = max(cfg.mix, int(math.Round(duration*fs))) + 1
+	cfg.render = cfg.length
+
+	if cfg.passes > 0 {
+		longer := math.Min(maxAskedRatio*duration, maxDuration)
+		cfg.render = max(cfg.length, int(math.Round(longer*fs))+1)
+	}
 
 	return cfg, nil
 }
