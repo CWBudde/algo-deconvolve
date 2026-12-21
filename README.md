@@ -7,8 +7,12 @@ other dry signal into the same space.
 
 **Module**: `github.com/cwbudde/algo-deconvolve`
 
-> **Status: research.** No blind estimator is implemented yet. The first
-> package of the parametric layer exists: [synth/](synth/doc.go) synthesises
+> **Status: research.** The first blind estimator exists:
+> [params/](params/doc.go) estimates the `T60` per octave band from one
+> channel of a recording, by a maximum-likelihood fit of its free decays
+> (Ratnam 2003, Löllmann 2010, Kendrick 2008). It does not split the
+> recording yet. The synthesis of the parametric layer exists as well:
+> [synth/](synth/doc.go) synthesises
 > an impulse response from a `T60` per octave band, a `DRR` and a pre-delay
 > (band-filtered noise or velvet noise, a generic sparse early part, mono or
 > decorrelated stereo, direct path 1.0 at the pre-delay). What else exists is
