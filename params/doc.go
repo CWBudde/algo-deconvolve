@@ -46,9 +46,10 @@
 //     that stops and the early reflections make the decay faster. A stretch
 //     is a candidate if it lasts MinDecaySeconds (50 ms) and its smoothed
 //     energy falls by MinDropDB (10 dB, the range of the early decay time
-//     of ISO 3382-1, the smallest of the standard decay ranges; 15 and 20 dB
-//     leave no candidate in rooms of 2 s excited twice per second), and if
-//     its decay curve is not concave (see below).
+//     of ISO 3382-1, the smallest of the standard decay ranges; with 15 dB
+//     the impulse train of the bench, two clicks per second, leaves no
+//     candidate in a tail of 2 s), and if its decay curve is not concave
+//     (see below).
 //  5. Fit (after Ratnam et al. 2003). Each candidate is fitted by maximum
 //     likelihood with the model of a damped Gaussian noise in a stationary
 //     Gaussian noise, x(t) ~ N(0, A·e^(−β·t) + N), N the floor of the band,
