@@ -79,17 +79,9 @@ func EstimateT60(x []float64, sampleRate int, opts T60Options) (*T60Estimate, er
 		return nil, err
 	}
 
-	switch {
-	case sampleRate <= 0:
-		return nil, fmt.Errorf("%w: %d", ErrSampleRate, sampleRate)
-	case len(x) == 0:
-		return nil, ErrEmpty
-	}
-
-	for i, v := range x {
-		if math.IsNaN(v) || math.IsInf(v, 0) {
-			return nil, fmt.Errorf("%w: sample %d is %v", ErrNonFinite, i, v)
-		}
+	err = checkSignal(x, sampleRate)
+	if err != nil {
+		return nil, err
 	}
 
 	fs := float64(sampleRate)

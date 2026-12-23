@@ -6,7 +6,7 @@ import (
 	"math"
 )
 
-// Errors returned by EstimateT60 for input it cannot read.
+// Errors returned by the estimators for input they cannot read.
 var (
 	// ErrSampleRate is returned for a sample rate that is not positive.
 	ErrSampleRate = errors.New("params: sample rate must be positive")
@@ -14,8 +14,9 @@ var (
 	ErrEmpty = errors.New("params: the signal is empty")
 	// ErrNonFinite is returned for a signal that holds NaN or ±Inf.
 	ErrNonFinite = errors.New("params: the signal holds NaN or Inf")
-	// ErrTooShort is returned for a signal shorter than one sub-frame.
-	ErrTooShort = errors.New("params: the signal is shorter than one sub-frame")
+	// ErrTooShort is returned for a signal shorter than one sub-frame of
+	// EstimateT60 or one STFT frame of EstimateT60Distribution.
+	ErrTooShort = errors.New("params: the signal is shorter than one analysis frame")
 	// ErrOption is returned for an option out of range.
 	ErrOption = errors.New("params: option out of range")
 	// ErrNoBands is returned for a sample rate so low that no octave band
