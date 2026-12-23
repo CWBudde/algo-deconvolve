@@ -750,12 +750,16 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       48 kHz on one core, 40 % of it in the HPSS. What remains: the three
       low bands, and how to go on is a decision (a second estimator by 2.2
       and a fusion, a better floor by 0.9, or a target that sets aside the
-      sources that decay on their own). Smaller: four unexported switches
-      in `T60Options` that no test sets, left from the removal trials; a
-      third copy of the octave-band definition next to `metrics` and
-      `synth`; and the upstream candidates named in the pull request (a
-      fixed noise power for `FitDecayFunction`, a free-decay detector, a
-      relative gate for `onset.Detect`).
+      sources that decay on their own). Smaller: a third copy of the
+      octave-band definition next to `metrics` and `synth`; and the upstream
+      candidates named in the pull request (a fixed noise power for
+      `FitDecayFunction`, a free-decay detector, a relative gate for
+      `onset.Detect`).
+      (2026-12-22) — decided: 2.2 comes next. The 10 % target is measured
+      again per band on the fused estimate of 2.2, and this box stays open
+      until then. Not chosen: 0.9 first, since the true noise power alone
+      did not reach the target in the probe above; or a target that sets
+      the plucked tones aside.
 - [ ] 2.2 `params` — Blind `T60(f)` by spectral decay distributions, as an
       independent second estimator without segment detection; the disagreement
       with 2.1 is exported as a confidence value.
@@ -763,6 +767,14 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       **Reuse:** `dsp/stft`, `algo-vecmath.Power`.
       **Done when:** the fused estimate is no worse than the better of 2.1 and 2.2
       on every scenario class.
+      (2026-12-22) — decided, for what the "Done when" leaves open. The
+      classes are the tails, the rooms and the halls of `Grid`, with the
+      sparse kinds, the bands that count and the SNR from 30 dB on as decided
+      at 2.1. Each class has one median of the |error|, pooled over its
+      counted bands, and a missing estimate enters it as +Inf. The fused
+      median may be at most 1 percentage point above that of the better
+      single estimator, because the medians of 2.1 moved by up to 17 points
+      between seed groups. The values per band are reported and pinned.
 - [ ] 2.3 `params` — Blind `DRR` and pre-delay, each with an interval, not a
       point. Stereo input adds the inter-channel coherence estimate.
       **Refs:** Eaton 2016; Mack 2020 (the learned reference; states how hard the
