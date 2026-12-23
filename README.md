@@ -10,8 +10,10 @@ other dry signal into the same space.
 > **Status: research.** The first blind estimator exists:
 > [params/](params/doc.go) estimates the `T60` per octave band from one
 > channel of a recording, by a maximum-likelihood fit of its free decays
-> (Ratnam 2003, Löllmann 2010, Kendrick 2008). It does not split the
-> recording yet. The synthesis of the parametric layer exists as well:
+> (Ratnam 2003, Löllmann 2010, Kendrick 2008) and, independently, from the
+> distribution of the slopes of its energy (Wen 2008, Eaton 2013), and fuses
+> the two with a confidence value from their agreement
+> (`params.EstimateT60Fused`). It does not split the recording yet. The synthesis of the parametric layer exists as well:
 > [synth/](synth/doc.go) synthesises
 > an impulse response from a `T60` per octave band, a `DRR` and a pre-delay
 > (band-filtered noise or velvet noise, a generic sparse early part, mono or
