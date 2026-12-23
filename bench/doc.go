@@ -66,7 +66,9 @@
 //
 // TestParamsT60Criterion and TestParamsT60Guard score the blind T60 estimator
 // of package params (PLAN item 2.1) on Grid and on a second set of 72 tails
-// that Grid does not hold.
+// that Grid does not hold. TestParamsT60Fused and TestParamsT60FusedGuard
+// score the second estimator and the fusion of the two (PLAN item 2.2) on the
+// same cells.
 //
 // # Module
 //

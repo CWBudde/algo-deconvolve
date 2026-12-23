@@ -1,6 +1,7 @@
 package bench
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"runtime"
@@ -57,14 +58,39 @@ func t60GuardScenarios(group int) []Scenario {
 	return out
 }
 
-// TestParamsT60Guard runs params.EstimateT60 on the guard set and sets its
-// figures beside those of Grid: the medians per band over the counted cells
-// of the sparse kinds (the rules of TestParamsT60Criterion), per seed group
-// and pooled, the scatter between the seed groups, and the tails of Grid at
-// 30 dB SNR and above, the class of Grid closest to the guard set.
-func TestParamsT60Guard(t *testing.T) {
-	t.Parallel()
+var (
+	t60GuardOnce sync.Once
+	t60GuardRuns [t60GuardSeeds]t60Run
+	errT60Guard  error
+)
 
+// t60Guard returns the cells of the guard set per seed group, rendered and
+// estimated once per test binary. The rendered cases are not kept.
+func t60Guard(t *testing.T) [t60GuardSeeds]t60Run {
+	t.Helper()
+
+	t60GuardOnce.Do(func() {
+		cases, err := t60GuardCases()
+		if err != nil {
+			errT60Guard = err
+
+			return
+		}
+
+		for g := range t60GuardSeeds {
+			t60GuardRuns[g] = estimateT60Cells(t, cases[g])
+		}
+	})
+
+	if errT60Guard != nil {
+		t.Fatal(errT60Guard)
+	}
+
+	return t60GuardRuns
+}
+
+// t60GuardCases renders the guard set, one slice of cases per seed group.
+func t60GuardCases() ([][]*Case, error) {
 	var (
 		cases = make([][]*Case, t60GuardSeeds)
 		errs  = make([]error, t60GuardSeeds)
@@ -98,11 +124,16 @@ func TestParamsT60Guard(t *testing.T) {
 
 	wg.Wait()
 
-	for _, err := range errs {
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
+	return cases, errors.Join(errs...)
+}
+
+// TestParamsT60Guard runs params.EstimateT60 on the guard set and sets its
+// figures beside those of Grid: the medians per band over the counted cells
+// of the sparse kinds (the rules of TestParamsT60Criterion), per seed group
+// and pooled, the scatter between the seed groups, and the tails of Grid at
+// 30 dB SNR and above, the class of Grid closest to the guard set.
+func TestParamsT60Guard(t *testing.T) {
+	t.Parallel()
 
 	counted := func(c t60Cell) bool { return c.sparse() && c.SNR >= 30 && c.counts(t60Threshold) }
 
@@ -112,8 +143,7 @@ func TestParamsT60Guard(t *testing.T) {
 		groups  = make([][]t60Stats, t60GuardSeeds)
 	)
 
-	for g := range t60GuardSeeds {
-		run := estimateT60Cells(t, cases[g])
+	for g, run := range t60Guard(t) {
 		centres = t60Centres(run.Cells)
 		groups[g] = t60Table(run.Cells, len(centres), counted)
 		pooled = append(pooled, run.Cells...)

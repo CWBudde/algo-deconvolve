@@ -61,6 +61,10 @@ type t60Cell struct {
 	// Estimate and Status are those of params.EstimateT60 on y.
 	Estimate float64
 	Status   params.Status
+	// Distribution is the T60 of params.EstimateT60Distribution on y, and
+	// Fused and Confidence those of params.FuseT60 on the two estimates (see
+	// paramst60fused_test.go).
+	Distribution, Fused, Confidence float64
 }
 
 // sparse reports whether the cell belongs to a sparse dry kind and is not
@@ -165,7 +169,8 @@ func estimateT60Cells(t *testing.T, cases []*Case) t60Run {
 	return run
 }
 
-// t60CellsOf estimates every channel of one case.
+// t60CellsOf estimates every channel of one case. The time it returns is that
+// of params.EstimateT60 alone.
 func t60CellsOf(c *Case) ([]t60Cell, time.Duration, error) {
 	band, err := metrics.ExcitedBand(c.S, c.SampleRate, metrics.Options{})
 	if err != nil {
@@ -185,6 +190,16 @@ func t60CellsOf(c *Case) ([]t60Cell, time.Duration, error) {
 		est, err := params.EstimateT60(y, c.SampleRate, params.T60Options{})
 		cpu += time.Since(start)
 
+		if err != nil {
+			return nil, 0, err
+		}
+
+		distribution, err := params.EstimateT60Distribution(y, c.SampleRate)
+		if err != nil {
+			return nil, 0, err
+		}
+
+		fused, err := params.FuseT60(est, distribution)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -225,6 +240,10 @@ func t60CellsOf(c *Case) ([]t60Cell, time.Duration, error) {
 				Truth:    math.NaN(),
 				Estimate: est.Bands[k].T60,
 				Status:   est.Bands[k].Status,
+
+				Distribution: distribution.Bands[k].T60,
+				Fused:        fused.Bands[k].T60,
+				Confidence:   fused.Bands[k].Confidence,
 			}
 
 			if class != "control" {
@@ -519,22 +538,28 @@ func pinT60(t *testing.T, label string, centres []float64, got []t60Stats, media
 	t.Helper()
 
 	for k, s := range got {
-		if d := s.Misses - misses[k]; d > 2 || d < -2 {
-			t.Errorf("%s, %.0f Hz: %d misses, measured %d", label, centres[k], s.Misses, misses[k])
+		pinT60Row(t, fmt.Sprintf("%s, %.0f Hz", label, centres[k]), s, medians[k], misses[k])
+	}
+}
+
+// pinT60Row checks one row of a table with the margins of pinT60.
+func pinT60Row(t *testing.T, label string, s t60Stats, want float64, misses int) {
+	t.Helper()
+
+	if d := s.Misses - misses; d > 2 || d < -2 {
+		t.Errorf("%s: %d misses, measured %d", label, s.Misses, misses)
+	}
+
+	if math.IsInf(want, 1) {
+		if !math.IsInf(s.Median, 1) && s.Misses < misses-1 {
+			t.Errorf("%s: median %.1f %% with %d misses, measured +Inf with %d", label, 100*s.Median, s.Misses, misses)
 		}
 
-		want := medians[k]
-		if math.IsInf(want, 1) {
-			if !math.IsInf(s.Median, 1) && s.Misses < misses[k]-1 {
-				t.Errorf("%s, %.0f Hz: median %.1f %% with %d misses, measured +Inf with %d", label, centres[k], 100*s.Median, s.Misses, misses[k])
-			}
+		return
+	}
 
-			continue
-		}
-
-		if !(math.Abs(s.Median-want) <= math.Max(0.02, 0.2*want)) {
-			t.Errorf("%s, %.0f Hz: median %.1f %%, measured %.1f %%", label, centres[k], 100*s.Median, 100*want)
-		}
+	if !(math.Abs(s.Median-want) <= math.Max(0.02, 0.2*want)) {
+		t.Errorf("%s: median %.1f %%, measured %.1f %%", label, 100*s.Median, 100*want)
 	}
 }
 
