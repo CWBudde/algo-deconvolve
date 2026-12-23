@@ -328,6 +328,13 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       is not the Gaussian noise of Polack's model. After the octave filters
       the session of 2.4 measured an excess kurtosis within 0.1 of zero for
       the stationary carrier. Nothing here needs it.
+- [ ] 0.18 `algo-dsp/dsp/filter/bank` — Fractional-octave banks whose bands
+      add up in power. Found in 2.4: three third-octave filters of order 4
+      pass 0.73 dB more white noise than the octave band they tile (0.46 dB
+      at 8 kHz), as the session measured; `synth` scales each group of three
+      itself. Also there: `bank.Octave` selects bands by a range of centre
+      frequencies, so tiling a given octave band needs a margin against
+      rounding. Nothing here needs it.
 
 ## Phase 1: Bench
 
@@ -623,7 +630,7 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       SI-SDR or the re-synthesis error; the session measured the oracle's
       `C50` 1.4–8.8 dB and its `C80` 1.1–10.4 dB low on the band-limited
       kinds, which is left for a later decision.
-- [ ] 1.7 `metrics` — The decay time of a band whose neighbour decays more
+- [x] 1.7 `metrics` — The decay time of a band whose neighbour decays more
       slowly. Found in 2.4: the octave filters of the band-wise analysis
       (`bank.Octave`, order 4) pass enough of the neighbouring band that its
       slower decay takes over the lower part of the decay curve. With bands
@@ -640,6 +647,31 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       differs between neighbouring bands.
       (2026-12-21) — decided: this is the next item, ahead of the rest of
       Phase 2; 2.4 waits for it.
+      (2026-12-21) — closed by decision, without a change to the scorer;
+      this replaces the decision above. The proposed remedy was measured
+      before it was built, in a throwaway copy, and it makes things worse.
+      With the octave filters of the analysis at order 8 or 12 instead of 4
+      the `T60` error of the oracle parameters at 8 kHz in the rooms of
+      `Grid` (median, mono / stereo) rises from +15.6 / +14.9 % to
+      +19.8 / +18.1 % and +20.3 / +19.1 %, and at order 12 the 63 Hz band
+      carries the filter mark in 42 of 144 channels, since the decay of the
+      filter itself grows there from 66 ms to 195 ms. The leak falls only
+      slowly with the order: with exactly separated bands the 8 kHz band at
+      0.2 s reads +14.3 / +8.1 / +6.1 % under 0.29 s at order 4 / 8 / 12,
+      and +181 / +155 / +142 % under 0.6 s. The error of the oracle came
+      from `synth`, whose decay time stepped at the band edges; steeper
+      filters there (order 12) gave +11.2 / +10.4 %, and the cure is in 2.4.
+      What stays true: a band next to a slower one is read long, in the
+      truth as in an estimate, so 2.1 is scored against that reading, and
+      no response can be made to read a target that steps down next to a
+      slower band (2.4).
+- [ ] 1.8 `metrics`, `synth` — The cost of the calibrated synthesis. Found in
+      2.4: `go test ./synth/` takes 108 s where it took 9 s, and the session
+      measured 523 ms for one mono response of 3 s at 48 kHz against 43 ms,
+      about a third of it in `metrics.Measure`, which works out the decay of
+      its octave filters anew on every call. Proposed: keep that limit per
+      sample rate in `metrics`, and let the tests of `synth` that do not
+      test the calibration run without it. No number of the bench may move.
 
 ## Phase 2: Parametric layer (§5.1)
 
@@ -738,7 +770,7 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       fail).
       **Done when:** `DRR` error ≤ 3 dB median on synthetic scenarios, and the true
       value lies inside the reported interval in 90 % of the cases.
-- [ ] 2.4 `synth` — IR synthesis from parameters: unit direct path at
+- [x] 2.4 `synth` — IR synthesis from parameters: unit direct path at
       `PreDelay`, generic sparse early part, band-filtered Polack tail or
       velvet-noise tail, crossfade at the mixing time; mono and decorrelated
       stereo. Documents the normalisation (AGENTS.md rule 3).
@@ -799,6 +831,64 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       offset against the truth of the bench is looked at again with real
       recordings (8.2). Not chosen: an end at the top band, or an option for
       the upper limit that the oracle would set.
+      (2026-12-21) — decided anew, after the measurement recorded at 1.7:
+      the scorer stays, and `synth` interpolates its decay time across
+      third-octave bands and calibrates it against its own reading, which
+      the decision above had set aside. The target is revised with it: per
+      class of `Grid` and octave band the median `T60` error within 5 % and
+      the largest within 15 %, `DRR` within 1 dB. What a probe of mine read
+      before the decision, at 8 kHz in the rooms (median, mono / stereo):
+      calibration of the octave staircase alone +4.0 / +9.7 % after two
+      passes, with a largest error that grows with the passes (28.6 %, then
+      40.4 % after four); interpolation alone +12.8 / +12.3 %; both together
+      +2.7 / +4.2 %.
+      (2026-12-21) — done (algo-deconvolve#10). The tail is built in the
+      third-octave bands of `dsp/filter/bank` that tile the octave bands (24
+      at 48 kHz), with `T60` interpolated in log `T60` over log frequency
+      between the octave centres and held outside them; each group of three
+      is scaled to the power of its octave band, since the order-4
+      third-octave filters pass 0.73 dB more white noise than the octave
+      they tile (measured by the session). Every channel is then calibrated:
+      `metrics.Measure` reads the response, the value of each octave band
+      is multiplied by target over reading, bounded to 0.5…2 times the
+      target, and the same carriers get new envelopes; two passes by
+      default. `Options.Resolution` and `Options.Calibration`
+      (`NoCalibration`) select the old construction, which the session
+      found sample for sample equal to that of `main`. Consequences:
+      `Params.T60` is now defined as the reading of `metrics.Measure`, not
+      as the time constant of an envelope; `synth` imports `metrics`;
+      `IR.T60` and `IR.Passes` say what was applied; and the response can be
+      longer than before, since its length follows the calibrated values.
+      Measured by me on the branch with `TestOracleParamsDoneWhen` (144
+      channels per band, none excluded, none with the filter mark): the
+      largest median is +3.90 % (8 kHz, stereo rooms; mono +2.46 %), the
+      largest error 12.52 % (63 Hz, tails at 40 dB SNR) and 11.92 % (8 kHz,
+      mono rooms), the `DRR` within 2.8e-13 dB. The test asserts the revised
+      target itself. With the calibration kept and the interpolation taken
+      out it fails (+9.71 % median and 28.63 % largest at 8 kHz), and the
+      rows of the two other baselines are bit for bit what they were (276
+      rows, same SHA-256). Limits, pinned or probed:
+      (1) A band next to a slower one cannot be made to read its target.
+      The session's rows with a step (0.3 s under 0.6 s) read about +72 % at
+      8 kHz and +80 % at 63 Hz in the median after two to four passes,
+      about what the old construction read, while the value asked runs to
+      its bound. A probe of mine with a peak (0.7 / 0.9 / 0.7 s at 250 /
+      500 / 1000 Hz, 24 channels) reads the 250 Hz band +16 % in the
+      median, before and after this change, and +21 % after six passes.
+      (2) Where the decay time falls steeply the target is met with little
+      room: 1.5 / 1.1 / 0.7 s at 2 / 4 / 8 kHz reads +4.6 and +4.1 % at 4
+      and 8 kHz in the same probe (old construction: +15 and +31 %).
+      (3) The scatter of a single response at 63 Hz stays: one channel of
+      24 with a flat 0.45 s reads 22 % off, in the old construction too and
+      after six passes.
+      One existing test changed: the energy step at the mixing time is
+      pooled over 400 seeds, not 40, with the limit of 1 dB as before.
+      Checked by me on `main`: groups of 40 seeds read from −0.25 to
+      +1.45 dB at 63 Hz, so the old test passed by its seeds; over 400
+      seeds `main` reads +0.44 and +0.55 dB (noise, velvet) and the branch
+      +0.77 and +0.88 dB, so the step at 63 Hz grew by 0.3 dB. The cost is
+      item 1.8. Left open as before: echo density (0.16), Gaussian noise
+      (0.17), dark velvet noise and non-exponential decays; new: 0.18.
 - [ ] 2.5 `dereverb` — Late-reverb PSD from `T60(f)` and `DRR`, and
       spectral-gain dereverberation for `ŝ` with a gain floor and an "amount"
       parameter. First end-to-end `Split`.

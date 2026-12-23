@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cwbudde/algo-deconvolve/metrics"
 	"github.com/cwbudde/algo-dsp/dsp/conv"
 	mir "github.com/cwbudde/algo-dsp/measure/ir"
 	algofft "github.com/cwbudde/algo-fft"
@@ -35,27 +36,18 @@ func synthesize(t *testing.T, p Params, o Options) *IR {
 }
 
 // measureT60 returns the reverberation time per octave band of Bands of a
-// response that starts at its direct path, as metrics.Score takes it: the
-// noise-compensated T30 of measure/ir, else T20, NaN where there is neither.
+// response that starts at its direct path, by metrics.Measure with its
+// default options, the reading that defines Params.T60: the
+// noise-compensated T30 of measure/ir, else T20, NaN where there is
+// neither.
 func measureT60(h []float64, fs int) []float64 {
-	an := mir.NewAnalyzer(float64(fs))
-	octave := octaves(float64(fs))
-	out := make([]float64, octave.NumBands())
-
-	bands, err := an.AnalyzeBands(h, octave)
+	m, err := metrics.Measure(h, 0, fs, metrics.Options{})
+	out := make([]float64, len(Bands(fs)))
 
 	for i := range out {
 		out[i] = math.NaN()
-
-		if err != nil || bands[i].DecayErr != nil {
-			continue
-		}
-
-		switch d := bands[i].Decay; {
-		case d.T30 > 0:
-			out[i] = d.T30
-		case d.T20 > 0:
-			out[i] = d.T20
+		if err == nil && i < len(m.Bands) {
+			out[i] = m.Bands[i].T60
 		}
 	}
 
@@ -223,13 +215,15 @@ func TestDRR(t *testing.T) {
 }
 
 // t60Row is one row of the table of TestT60: a sample rate, a tail and a
-// profile, and the largest |error| per band that it allows.
+// profile, and the largest |error| and the largest |median| per band that
+// it allows.
 type t60Row struct {
-	fs    int
-	tail  Tail
-	name  string
-	t60   []float64
-	limit []float64 // per band, in %
+	fs     int
+	tail   Tail
+	name   string
+	t60    []float64
+	limit  []float64 // largest |error| per band, in %
+	median []float64 // largest |median| per band, in %
 }
 
 // t60Errors synthesises the row for seeds 1 to seeds at a DRR of 0 dB with
@@ -298,20 +292,24 @@ func bandStats(errs [][]float64, b int) (median, worst, within float64) {
 // t60Seeds is the number of seeds per row of TestT60.
 const t60Seeds = 20
 
-// TestT60 measures the T60 per octave band of the synthesised responses with
-// measure/ir, as metrics.Score does, against the target, over t60Seeds
-// seeds per row, and holds the largest |error| per band to the measured
-// value with a margin. The criterion of PLAN item 2.4, 5 %, is missed in
-// the low bands of the short decays: a decaying noise in a narrow band has
-// few independent values (see the package comment). Over these 20 seeds it
-// holds from 4 kHz on in every row, and for the noise tail from 2 kHz on;
-// the 63 Hz band of a decay of 0.3 s reads up to 19.4 % (noise) and
-// 21.7 % (velvet) off.
+// TestT60 measures the T60 per octave band of the synthesised responses
+// with metrics.Measure, the reading that defines Params.T60, against the
+// target, over t60Seeds seeds per row with the default options (third-octave
+// bands, two calibration passes), and holds the median and the largest
+// |error| per band. The criterion of PLAN item 2.4 is a median within 5 %
+// and a largest |error| within 15 %; it is asserted where the measurement
+// holds it with room (see t60Rows), and elsewhere the measured value is
+// pinned: in the 63 Hz band of the decays of 0.3 s, where a decaying noise
+// in a narrow band has few independent values and its reading jumps
+// between passes, and in the band of a step between neighbours (0.3 s at
+// 8 kHz under 0.6 s, 0.3 s at 63 Hz under 0.6 s), where the octave filter of
+// the analysis passes the slower neighbour and the reading does not follow
+// the envelope (see the package comment).
 func TestT60(t *testing.T) {
 	t.Parallel()
 
 	if testing.Short() {
-		t.Skip("synthesises and analyses 280 responses")
+		t.Skip("synthesises and analyses 320 responses, three times each")
 	}
 
 	for _, row := range t60Rows() {
@@ -325,48 +323,69 @@ func TestT60(t *testing.T) {
 			if !(worst <= row.limit[b]) {
 				t.Errorf("%d Hz, %v, T60 %s, band %d: largest |error| %.2f %%, want at most %g %%", row.fs, row.tail, row.name, b, worst, row.limit[b])
 			}
+
+			if !(math.Abs(median) <= row.median[b]) {
+				t.Errorf("%d Hz, %v, T60 %s, band %d: median error %+.2f %%, want within %g %%", row.fs, row.tail, row.name, b, median, row.median[b])
+			}
 		}
 
 		t.Log(line)
 	}
 }
 
-// t60Rows returns the rows of TestT60: the five flat profiles and the tilted
-// one of bench.Grid for both tails at 48 kHz, and one row each at 16 kHz and
-// 44.1 kHz. The limits are the measured largest |error| (in the comments,
-// per band from 63 Hz up) times 1.2 plus 1 point, rounded up; at 4 kHz and
-// 8 kHz, at 48 kHz and 44.1 kHz, the limit is the 5 % of PLAN item 2.4,
-// which holds there in every row.
+// step8k and step63 are the profiles of TestT60 with a step between
+// neighbouring bands.
+var (
+	step8k = []float64{0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.3}
+	step63 = []float64{0.3, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6}
+)
+
+// t60Rows returns the rows of TestT60: the five flat profiles, the tilted
+// one of bench.Grid and the two steps for both tails at 48 kHz, and one row
+// each at 16 kHz and 44.1 kHz. The limits pin the measured value (in the
+// comments, per band from 63 Hz up) times 1.2 plus 1 point for the largest
+// |error| and plus 0.5 points for the median, rounded up. Where a limit is
+// at most 15 % (largest) and 5 % (median), the criterion of PLAN item 2.4
+// holds there; it holds in every band of every row except the band of the
+// step, 8 kHz of step8k and 63 Hz of step63, where it is missed.
 func t60Rows() []t60Row {
 	return []t60Row{
-		// 19.4 15.0 6.9 6.2 3.6 3.0 2.2 1.5
-		{testRate, TailNoise, "0.3", []float64{0.3}, []float64{25, 19, 10, 9, 6, 5, 5, 5}},
-		// 10.6 8.6 6.9 4.5 3.8 2.3 1.6 0.8
-		{testRate, TailNoise, "0.6", []float64{0.6}, []float64{14, 12, 10, 7, 6, 4, 5, 5}},
-		// 8.0 8.4 4.5 2.7 1.7 1.4 0.9 0.6
-		{testRate, TailNoise, "1.2", []float64{1.2}, []float64{11, 12, 7, 5, 4, 3, 5, 5}},
-		// 8.6 5.3 4.4 2.4 1.7 1.6 0.9 0.6
-		{testRate, TailNoise, "2", []float64{2}, []float64{12, 8, 7, 4, 4, 3, 5, 5}},
-		// 4.6 3.0 2.9 1.5 1.3 0.7 0.9 0.5
-		{testRate, TailNoise, "3", []float64{3}, []float64{7, 5, 5, 3, 3, 2, 5, 5}},
-		// 8.1 10.1 9.0 6.6 4.1 2.9 2.3 4.3
-		{testRate, TailNoise, "tilted", tilted, []float64{11, 14, 12, 9, 6, 5, 5, 5}},
-		// 21.7 10.5 7.9 5.7 6.6 6.2 3.0 2.1
-		{testRate, TailVelvet, "0.3", []float64{0.3}, []float64{28, 14, 11, 8, 9, 9, 5, 5}},
-		// 11.9 7.2 7.0 5.5 4.7 2.8 2.9 1.2
-		{testRate, TailVelvet, "0.6", []float64{0.6}, []float64{16, 10, 10, 8, 7, 5, 5, 5}},
-		// 8.8 4.0 4.8 3.1 1.8 1.5 1.2 0.4
-		{testRate, TailVelvet, "1.2", []float64{1.2}, []float64{12, 6, 7, 5, 4, 3, 5, 5}},
-		// 7.5 6.2 3.6 2.1 1.5 1.3 1.0 0.8
-		{testRate, TailVelvet, "2", []float64{2}, []float64{10, 9, 6, 4, 3, 3, 5, 5}},
-		// 3.0 4.7 2.5 2.1 1.4 1.4 0.9 0.5
-		{testRate, TailVelvet, "3", []float64{3}, []float64{5, 7, 4, 4, 3, 3, 5, 5}},
-		// 7.7 6.4 6.6 5.4 3.9 3.2 2.3 4.1
-		{testRate, TailVelvet, "tilted", tilted, []float64{11, 9, 9, 8, 6, 5, 5, 5}},
-		// 12.8 11.5 6.8 4.1 2.9 2.4 2.0 (no 8 kHz band below 8 kHz)
-		{16000, TailNoise, "0.6", []float64{0.6}, []float64{17, 15, 10, 6, 5, 4, 4}},
-		// 12.2 7.9 8.0 4.7 4.1 2.5 1.8 0.9
-		{44100, TailNoise, "0.6", []float64{0.6}, []float64{16, 11, 11, 7, 6, 4, 5, 5}},
+		// 4.7 8.1 6.4 2.4 1.2 1.6 0.7 0.3; median +0.2 +0.1 +0.3 -0.2 +0.5 +0.1 -0.0 +0.0
+		{testRate, TailNoise, "0.3", []float64{0.3}, []float64{7, 11, 9, 4, 3, 3, 2, 2}, []float64{1, 1, 1, 1, 2, 1, 1, 1}},
+		// 7.2 3.0 2.8 1.2 0.9 0.6 0.6 0.2; median +0.3 +0.1 +0.8 +0.1 -0.1 +0.1 +0.0 -0.0
+		{testRate, TailNoise, "0.6", []float64{0.6}, []float64{10, 5, 5, 3, 3, 2, 2, 2}, []float64{1, 1, 2, 1, 1, 1, 1, 1}},
+		// 5.1 2.3 1.3 0.7 1.1 0.7 0.4 0.1; median +0.1 +0.1 +0.0 +0.2 -0.0 -0.1 +0.1 -0.0
+		{testRate, TailNoise, "1.2", []float64{1.2}, []float64{8, 4, 3, 2, 3, 2, 2, 2}, []float64{1, 1, 1, 1, 1, 1, 1, 1}},
+		// 1.4 2.0 1.1 0.8 0.8 0.6 0.4 0.1; median +0.1 +0.1 -0.1 +0.1 +0.0 -0.0 +0.0 +0.0
+		{testRate, TailNoise, "2", []float64{2}, []float64{3, 4, 3, 3, 3, 2, 2, 2}, []float64{1, 1, 1, 1, 1, 1, 1, 1}},
+		// 1.0 1.2 0.7 0.7 0.5 0.3 0.2 0.1; median +0.0 +0.3 -0.2 +0.1 +0.1 -0.0 +0.0 +0.0
+		{testRate, TailNoise, "3", []float64{3}, []float64{3, 3, 2, 2, 2, 2, 2, 2}, []float64{1, 1, 1, 1, 1, 1, 1, 1}},
+		// 5.5 3.8 2.4 2.2 1.1 0.7 0.8 0.3; median +0.3 -0.6 +0.4 +0.3 -0.1 -0.1 +0.2 +0.1
+		{testRate, TailNoise, "tilted", tilted, []float64{8, 6, 4, 4, 3, 2, 3, 2}, []float64{1, 2, 2, 1, 1, 1, 1, 1}},
+		// 6.9 3.6 1.9 1.2 1.2 1.2 1.1 80.8; median +0.6 -0.2 +0.5 -0.0 -0.3 +0.5 +0.7 +72.6
+		{testRate, TailNoise, "step8k", step8k, []float64{10, 6, 4, 3, 3, 3, 3, 99}, []float64{2, 1, 2, 1, 1, 2, 2, 88}},
+		// 113.2 3.1 3.4 1.3 0.9 0.6 0.6 0.2; median +81.8 +0.2 +0.5 +0.1 -0.1 +0.1 +0.0 -0.0
+		{testRate, TailNoise, "step63", step63, []float64{137, 5, 6, 3, 3, 2, 2, 2}, []float64{99, 1, 2, 1, 1, 1, 1, 1}},
+		// 8.6 4.4 2.8 3.3 2.0 1.8 0.7 0.4; median +0.5 -0.2 +1.0 -0.4 +0.2 +0.2 -0.1 +0.0
+		{testRate, TailVelvet, "0.3", []float64{0.3}, []float64{12, 7, 5, 6, 4, 4, 2, 2}, []float64{2, 1, 2, 2, 1, 1, 1, 1}},
+		// 4.6 2.9 2.7 1.4 1.0 0.6 0.7 0.2; median +0.1 +0.5 +0.0 +0.2 -0.1 +0.0 +0.1 -0.0
+		{testRate, TailVelvet, "0.6", []float64{0.6}, []float64{7, 5, 5, 3, 3, 2, 2, 2}, []float64{1, 2, 1, 1, 1, 1, 1, 1}},
+		// 4.2 2.6 1.5 0.7 0.6 0.4 0.3 0.1; median +0.3 -0.2 +0.4 -0.2 +0.1 +0.0 -0.0 +0.0
+		{testRate, TailVelvet, "1.2", []float64{1.2}, []float64{7, 5, 3, 2, 2, 2, 2, 2}, []float64{1, 1, 2, 1, 1, 1, 1, 1}},
+		// 3.9 1.9 1.5 0.9 0.7 0.5 0.3 0.1; median +0.2 +0.1 +0.3 -0.2 +0.2 -0.1 +0.1 -0.0
+		{testRate, TailVelvet, "2", []float64{2}, []float64{6, 4, 3, 3, 2, 2, 2, 2}, []float64{1, 1, 1, 1, 1, 1, 1, 1}},
+		// 0.7 1.5 1.1 0.8 0.5 0.3 0.2 0.1; median +0.2 -0.1 -0.1 +0.1 +0.0 +0.0 +0.0 +0.0
+		{testRate, TailVelvet, "3", []float64{3}, []float64{2, 3, 3, 3, 2, 2, 2, 2}, []float64{1, 1, 1, 1, 1, 1, 1, 1}},
+		// 3.0 3.3 1.9 3.1 1.0 0.7 1.0 0.4; median +0.5 +0.4 -0.3 +0.4 -0.1 -0.1 +0.2 +0.1
+		{testRate, TailVelvet, "tilted", tilted, []float64{5, 6, 4, 5, 3, 2, 3, 2}, []float64{2, 2, 1, 2, 1, 1, 1, 1}},
+		// 3.5 3.9 2.1 1.6 1.2 1.1 1.2 79.0; median +0.6 +0.6 +0.1 +0.2 -0.4 +0.5 +0.6 +73.4
+		{testRate, TailVelvet, "step8k", step8k, []float64{6, 6, 4, 3, 3, 3, 3, 96}, []float64{2, 2, 1, 1, 2, 2, 2, 89}},
+		// 108.7 3.6 3.1 1.2 1.0 0.6 0.7 0.2; median +84.4 +0.2 +0.1 +0.2 -0.1 +0.0 +0.1 -0.0
+		{testRate, TailVelvet, "step63", step63, []float64{132, 6, 5, 3, 3, 2, 2, 2}, []float64{102, 1, 1, 1, 1, 1, 1, 1}},
+		// 7.9 3.3 2.6 1.8 1.2 0.7 0.2; median +0.5 -0.6 +0.3 +0.2 -0.2 +0.1 -0.0
+		{16000, TailNoise, "0.6", []float64{0.6}, []float64{11, 6, 5, 4, 3, 2, 2}, []float64{2, 2, 1, 1, 1, 1, 1}},
+		// 6.7 3.2 3.2 1.9 1.1 0.7 0.5 0.2; median +0.1 +0.0 +0.2 +0.1 +0.0 +0.0 +0.0 -0.0
+		{44100, TailNoise, "0.6", []float64{0.6}, []float64{10, 5, 5, 4, 3, 2, 2, 2}, []float64{1, 1, 1, 1, 1, 1, 1, 1}},
 	}
 }
 
@@ -388,7 +407,10 @@ func TestT60Carriers(t *testing.T) {
 
 		for _, carrier := range []Carrier{CarrierEqualised, CarrierPlain} {
 			for _, row := range t60Rows() {
-				if row.fs != testRate || row.tail != tail {
+				// The steps are not compared: in the band of the step the
+				// reading does not follow the envelope with either carrier
+				// (see TestT60).
+				if row.fs != testRate || row.tail != tail || strings.HasPrefix(row.name, "step") {
 					continue
 				}
 
@@ -528,7 +550,7 @@ func TestWhiteStart(t *testing.T) {
 // pulses are counted where they are made. And the short-time energy of
 // every octave band, divided by its envelope, does not step at the mixing
 // time: the energy of the 20 ms after it over that of the 20 ms before it,
-// pooled over 40 seeds and two channels, is within 1 dB of 0 dB.
+// pooled over energySeeds seeds and two channels, is within 1 dB of 0 dB.
 func TestCrossfade(t *testing.T) {
 	t.Parallel()
 
@@ -553,7 +575,7 @@ func checkPulseDensity(t *testing.T, tail Tail) {
 	}
 
 	ms := testRate / 1000
-	counts := make([]int, cfg.length/ms+1)
+	counts := make([]int, cfg.render/ms+1)
 
 	for _, n := range g.positions {
 		counts[n/ms]++
@@ -585,9 +607,23 @@ func checkPulseDensity(t *testing.T, tail Tail) {
 	}
 }
 
+// energySeeds is the number of seeds over which checkEnergyStep pools the
+// energy. In the 63 Hz band 20 ms hold about one independent value per
+// seed, and the step pooled over 40 seeds scatters with a standard
+// deviation of 0.55 dB between groups of seeds, for octave and for
+// third-octave bands alike (10 groups of 40 seeds, NoCalibration, in a
+// probe outside this repository): before the third-octave bands it read
+// +0.30 dB (noise) and +0.47 dB (velvet) over seeds 0 to 39 but up to
+// 1.45 dB in another group; over 400 seeds it reads +0.44 dB and +0.55 dB
+// with octave bands and +0.78 dB and +0.87 dB with third-octave bands, whose
+// narrower filters build up more slowly in the sparse early part. Seeds 0
+// to 39 alone read +1.34 dB with third-octave bands.
+const energySeeds = 400
+
 // checkEnergyStep compares the short-time energy of every octave band in
 // the 20 ms before and after the mixing time, each sample divided by the
-// energy envelope of its band, summed over 40 seeds and both channels.
+// energy envelope of its band, summed over energySeeds seeds and both
+// channels.
 func checkEnergyStep(t *testing.T, tail Tail) {
 	t.Helper()
 
@@ -596,42 +632,59 @@ func checkEnergyStep(t *testing.T, tail Tail) {
 	t60 := 1.0
 	mix := int(DefaultMixingTime * testRate)
 	w := int(window * testRate)
-	octave := octaves(testRate)
-	before := make([]float64, octave.NumBands())
-	after := make([]float64, octave.NumBands())
+	bands := octaves(testRate).NumBands()
+	before := make([][]float64, energySeeds)
+	after := make([][]float64, energySeeds)
 
-	for seed := range 40 {
-		h := synthesize(t, Params{SampleRate: testRate, T60: []float64{t60}, DRR: 0}, Options{Tail: tail, Channels: 2, Seed: int64(seed)})
+	parallel(energySeeds, func(seed int) {
+		h, err := Synthesize(Params{SampleRate: testRate, T60: []float64{t60}, DRR: 0}, Options{Tail: tail, Channels: 2, Seed: int64(seed)})
+		if err != nil {
+			t.Error(err)
+
+			return
+		}
+
+		octave := octaves(testRate)
+		before[seed], after[seed] = make([]float64, bands), make([]float64, bands)
 
 		for _, x := range h.Channels {
 			for b, y := range octave.ProcessBlock(x) {
 				for n := mix - w; n < mix+w; n++ {
 					e := y[n] * y[n] * math.Exp(6*math.Ln10*float64(n)/(t60*testRate))
 					if n < mix {
-						before[b] += e
+						before[seed][b] += e
 					} else {
-						after[b] += e
+						after[seed][b] += e
 					}
 				}
 			}
 
 			octave.Reset()
 		}
+	})
+
+	if t.Failed() {
+		return
 	}
 
-	line := fmt.Sprintf("%v: energy after/before the mixing time, dB:", tail)
+	line := fmt.Sprintf("%v: energy after/before the mixing time over %d seeds, dB:", tail, energySeeds)
 	worst := 0.0
 
-	for b := range before {
-		db := 10 * math.Log10(after[b]/before[b])
+	for b := range bands {
+		sb, sa := 0.0, 0.0
+		for seed := range energySeeds {
+			sb += before[seed][b]
+			sa += after[seed][b]
+		}
+
+		db := 10 * math.Log10(sa/sb)
 		worst = math.Max(worst, math.Abs(db))
 		line += fmt.Sprintf(" %+.2f", db)
 	}
 
 	t.Log(line)
 
-	// Measured within 0.43 dB (noise) and 0.47 dB (velvet), the most in the
-	// low bands, where 20 ms hold about one independent value per seed.
+	// See energySeeds for what was measured.
 	if !(worst < 1) {
 		t.Errorf("%v: the energy of a band steps by %.2f dB at the mixing time", tail, worst)
 	}
@@ -814,6 +867,9 @@ func TestRejects(t *testing.T) {
 		"velvet at 4 kHz":      {Params{SampleRate: 4000, T60: []float64{1}}, Options{Tail: TailVelvet}, "needs a sample rate of at least 5000 Hz, got 4000 Hz"},
 		"tail":                 {ok, Options{Tail: 2}, "tail 2 is not a Tail"},
 		"carrier":              {ok, Options{Carrier: -1}, "carrier -1 is not a Carrier"},
+		"resolution":           {ok, Options{Resolution: 2}, "resolution 2 is not a Resolution"},
+		"calibration negative": {ok, Options{Calibration: -2}, "-2 calibration passes, want 1 to 16, 0 for the default or -1 for none"},
+		"calibration too many": {ok, Options{Calibration: 17}, "17 calibration passes"},
 		"channels negative":    {ok, Options{Channels: -1}, "-1 channels"},
 		"channels three":       {ok, Options{Channels: 3}, "3 channels"},
 		"gap negative":         {ok, Options{Gap: -0.001}, "gap of -0.001 s"},
@@ -888,21 +944,36 @@ func TestKurtosis(t *testing.T) {
 }
 
 // TestCost logs the time and the allocations of one mono synthesis of 3 s
-// at 48 kHz with the defaults (see also BenchmarkSynthesize).
+// at 48 kHz with the defaults, without calibration, and with octave bands
+// and without calibration, the construction before the third-octave bands
+// (see also BenchmarkSynthesize).
 func TestCost(t *testing.T) {
 	if testing.Short() {
 		t.Skip("timing")
 	}
 
 	p := Params{SampleRate: testRate, T60: []float64{3}, DRR: 0}
-	start := time.Now()
-	allocs := testing.AllocsPerRun(3, func() {
-		if _, err := Synthesize(p, Options{}); err != nil {
-			t.Fatal(err)
-		}
-	})
 
-	t.Logf("one mono synthesis of 3 s at 48 kHz: %.0f ms, %.0f allocations (4 runs)", float64(time.Since(start).Milliseconds())/4, allocs)
+	for _, o := range []Options{{}, {Calibration: NoCalibration}, {Resolution: ResolutionOctave, Calibration: NoCalibration}} {
+		start := time.Now()
+		allocs := testing.AllocsPerRun(3, func() {
+			if _, err := Synthesize(p, o); err != nil {
+				t.Fatal(err)
+			}
+		})
+
+		t.Logf("one mono synthesis of 3 s at 48 kHz, %v bands, %d calibration passes: %.0f ms, %.0f allocations (4 runs)",
+			o.Resolution, max(0, cmpOr(o.Calibration, DefaultCalibrationPasses)), float64(time.Since(start).Milliseconds())/4, allocs)
+	}
+}
+
+// cmpOr returns v, or def where v is 0.
+func cmpOr(v, def int) int {
+	if v == 0 {
+		return def
+	}
+
+	return v
 }
 
 func BenchmarkSynthesize(b *testing.B) {
@@ -918,4 +989,15 @@ func BenchmarkSynthesize(b *testing.B) {
 			}
 		})
 	}
+
+	b.Run("noise/no-calibration", func(b *testing.B) {
+		p := Params{SampleRate: testRate, T60: []float64{3}, DRR: 0}
+		b.ReportAllocs()
+
+		for b.Loop() {
+			if _, err := Synthesize(p, Options{Calibration: NoCalibration}); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
 }

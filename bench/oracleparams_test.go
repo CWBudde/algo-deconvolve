@@ -170,11 +170,13 @@ type classBand struct {
 	band  int
 }
 
-// TestOracleParamsDoneWhen is the criterion of PLAN item 2.4: with oracle
-// parameters the per-band T60 of the synthesised response is within 5 % and
-// the DRR within 1 dB of the target, on every scenario of Grid that has a
-// tail or a room, in every channel, in every octave band where both sides
-// have a T60.
+// TestOracleParamsDoneWhen is the criterion of PLAN item 2.4, as revised
+// on 2026-12-21: with oracle parameters, on every scenario of Grid that has
+// a tail or a room, in every channel, per class of scenario and octave
+// band, the median of the T60 error of the synthesised response is within
+// doneWhenMedian and its largest |error| within doneWhenLargest, in every
+// band where both sides have a T60; and the DRR is within 1 dB of the
+// target.
 func TestOracleParamsDoneWhen(t *testing.T) {
 	t.Parallel()
 
@@ -250,15 +252,18 @@ func TestOracleParamsDoneWhen(t *testing.T) {
 
 		for k, f := range centres {
 			e := t60[classBand{class, k}]
-			limit, ok := doneWhenT60[class]
-			if !ok {
-				t.Errorf("%s: no limits on record", class)
+			if len(e) == 0 {
+				t.Errorf("%s, %.0f Hz: no channel where both sides have a T60", class, f)
 
-				break
+				continue
 			}
 
-			if !(largestAbs(e) <= limit[k]) {
-				t.Errorf("%s, %.0f Hz: largest |T60 error| %.2f %%, want at most %g %%", class, f, largestAbs(e), limit[k])
+			if !(math.Abs(medianOf(e)) <= doneWhenMedian) {
+				t.Errorf("%s, %.0f Hz: median T60 error %+.2f %%, want within %g %%", class, f, medianOf(e), doneWhenMedian)
+			}
+
+			if !(largestAbs(e) <= doneWhenLargest) {
+				t.Errorf("%s, %.0f Hz: largest |T60 error| %.2f %%, want at most %g %%", class, f, largestAbs(e), doneWhenLargest)
 			}
 		}
 
@@ -282,29 +287,20 @@ func TestOracleParamsDoneWhen(t *testing.T) {
 	}
 }
 
-// doneWhenT60 holds, per class of Grid and octave band from 63 Hz to 8 kHz,
-// the largest |T60 error| in % of the oracle parameters that
-// TestOracleParamsDoneWhen allows. Where the criterion of PLAN item 2.4
-// holds with room (measured at most 4.5 %), the limit is the criterion,
-// 5 %. Elsewhere the limit pins the measured value (in the comment) times
-// 1.2 plus 1 point, rounded up: the target is missed there, or it holds at
-// its edge (4.85 %, 4.88 % and 4.999 %), where the rendering of the truth
-// on another platform may tip it. On the tails the misses are the scatter of a
-// synthesised noise in the low bands (see synth); in the rooms they are
-// also a bias at 4 kHz and 8 kHz (median +4.1 % and +15.6 %), where the
-// truth decays faster than the band below it: the octave filter of the
-// analysis passes the slower band below into both the truth and the
-// estimate, and the estimate, white at its start, holds relatively more of
-// it than the truth, whose high bands start lower.
-var doneWhenT60 = map[string][8]float64{
-	"tail":        {17, 16, 13, 10, 5, 5, 5, 5},    // 13.11 12.01 9.28 6.72 3.72 2.49 1.86 3.87
-	"tail-snr10":  {13, 5, 9, 7, 5, 5, 5, 5},       // 9.65 4.23 6.05 4.999 1.51 1.10 1.26 0.85
-	"tail-snr20":  {13, 13, 5, 5, 5, 5, 5, 5},      // 9.51 9.82 3.88 4.41 4.20 1.57 0.99 0.95
-	"tail-snr30":  {12, 11, 5, 7, 5, 5, 5, 5},      // 8.62 8.29 2.74 4.85 2.98 2.27 0.55 0.96
-	"tail-snr60":  {14, 9, 5, 5, 5, 5, 5, 5},       // 10.07 6.13 2.76 3.64 3.12 2.37 1.21 0.54
-	"room-mono":   {29, 16, 10, 8, 10, 18, 27, 27}, // 22.97 12.18 7.46 5.53 7.15 13.36 21.63 21.37
-	"room-stereo": {18, 12, 11, 8, 11, 7, 11, 23},  // 13.49 8.74 8.30 5.72 7.71 4.88 7.66 18.22
-}
+// doneWhenMedian and doneWhenLargest are the criterion of PLAN item 2.4 on
+// the T60 of the oracle parameters, in %, per class of Grid and octave band:
+// the median of the error and the largest |error| over the channels. With
+// the defaults of synth (third-octave bands, two calibration passes) the
+// largest median is +3.90 % (stereo rooms, 8 kHz) and the largest |error|
+// 12.52 % (tails, 63 Hz), then 11.92 % (mono rooms, 8 kHz); see the log of
+// the test for every class and band. The criterion holds in every class and
+// band. Before the calibration the 8 kHz band of the rooms read +15.6 %
+// (mono) and +14.9 % (stereo) in the median, and the largest error was
+// 23.0 % (mono rooms, 63 Hz).
+const (
+	doneWhenMedian  = 5.0
+	doneWhenLargest = 15.0
+)
 
 // dotOf returns the inner product of a and b, of equal length.
 func dotOf(a, b []float64) float64 {
@@ -553,136 +549,136 @@ func finiteOf(x []float64) []float64 {
 // as TestOracleParamsOnGrid says.
 var oracleParamsScores = map[string]map[string][2]float64{
 	"tail": {
-		"NPM dB":               {-8.93, 0.99},
-		"NPM band dB":          {-8.84, 1.17},
-		"|T60 err| %":          {-0.15, 4.60},
-		"|EDT err| %":          {-4.96, 81.00},
+		"NPM dB":               {-8.94, 0.99},
+		"NPM band dB":          {-8.89, 1.13},
+		"|T60 err| %":          {-0.63, 3.27},
+		"|EDT err| %":          {-6.01, 86.88},
 		"DRR err dB":           {-0.50, 0.50},
-		"DRR band err dB":      {-0.86, 4.47},
-		"C50 err dB":           {-1.10, 2.83},
-		"C80 err dB":           {-1.14, 2.52},
-		"EDC dist dB":          {-0.68, 3.38},
-		"LSD early dB":         {1.46, 9.14},
-		"LSD late dB":          {7.88, 9.88},
-		"LSD early sm dB":      {-0.50, 2.64},
-		"LSD late sm dB":       {2.02, 5.08},
-		"LSD early band dB":    {1.33, 9.78},
-		"LSD late band dB":     {7.71, 9.96},
-		"LSD early sm band dB": {-0.51, 2.82},
-		"LSD late sm band dB":  {2.21, 5.57},
+		"DRR band err dB":      {-0.85, 4.34},
+		"C50 err dB":           {-1.25, 3.29},
+		"C80 err dB":           {-1.24, 3.40},
+		"EDC dist dB":          {-0.75, 4.16},
+		"LSD early dB":         {1.51, 9.03},
+		"LSD late dB":          {7.82, 9.71},
+		"LSD early sm dB":      {-0.49, 2.55},
+		"LSD late sm dB":       {2.08, 5.02},
+		"LSD early band dB":    {1.40, 9.66},
+		"LSD late band dB":     {7.81, 9.87},
+		"LSD early sm band dB": {-0.51, 2.69},
+		"LSD late sm band dB":  {2.27, 5.62},
 	},
 	"tail-snr10": {
-		"NPM dB":               {-1.81, -0.71},
-		"NPM band dB":          {-1.87, -0.12},
-		"|T60 err| %":          {0.18, 3.09},
-		"|EDT err| %":          {5.13, 13.35},
+		"NPM dB":               {-1.84, -0.68},
+		"NPM band dB":          {-1.78, -0.11},
+		"|T60 err| %":          {-0.17, 1.81},
+		"|EDT err| %":          {4.66, 23.14},
 		"DRR err dB":           {-0.50, 0.50},
-		"DRR band err dB":      {-0.87, 4.61},
-		"C50 err dB":           {0.49, 2.52},
-		"C80 err dB":           {0.40, 2.28},
-		"EDC dist dB":          {0.37, 2.18},
-		"LSD early dB":         {6.30, 7.66},
-		"LSD late dB":          {8.42, 9.78},
-		"LSD early sm dB":      {0.13, 1.61},
-		"LSD late sm dB":       {3.18, 4.99},
-		"LSD early band dB":    {6.30, 7.74},
-		"LSD late band dB":     {8.50, 9.99},
-		"LSD early sm band dB": {0.07, 1.89},
-		"LSD late sm band dB":  {3.51, 5.20},
+		"DRR band err dB":      {-0.83, 4.18},
+		"C50 err dB":           {0.08, 2.77},
+		"C80 err dB":           {0.03, 2.61},
+		"EDC dist dB":          {0.05, 2.40},
+		"LSD early dB":         {6.11, 7.56},
+		"LSD late dB":          {8.16, 10.11},
+		"LSD early sm dB":      {0.26, 1.50},
+		"LSD late sm dB":       {2.87, 5.32},
+		"LSD early band dB":    {5.84, 7.74},
+		"LSD late band dB":     {7.88, 10.13},
+		"LSD early sm band dB": {0.22, 1.66},
+		"LSD late sm band dB":  {3.45, 5.73},
 	},
 	"tail-snr20": {
-		"NPM dB":               {-1.87, -0.68},
-		"NPM band dB":          {-1.87, -0.16},
-		"|T60 err| %":          {0.01, 4.21},
-		"|EDT err| %":          {6.87, 11.54},
+		"NPM dB":               {-1.85, -0.68},
+		"NPM band dB":          {-1.77, -0.15},
+		"|T60 err| %":          {-0.28, 1.25},
+		"|EDT err| %":          {4.48, 15.66},
 		"DRR err dB":           {-0.50, 0.50},
-		"DRR band err dB":      {-0.84, 4.22},
-		"C50 err dB":           {-0.45, 1.33},
-		"C80 err dB":           {-0.45, 1.30},
-		"EDC dist dB":          {-0.27, 1.36},
-		"LSD early dB":         {6.49, 7.89},
-		"LSD late dB":          {8.01, 9.42},
-		"LSD early sm dB":      {0.52, 1.71},
-		"LSD late sm dB":       {2.34, 4.03},
-		"LSD early band dB":    {6.18, 7.78},
-		"LSD late band dB":     {8.11, 9.85},
-		"LSD early sm band dB": {0.49, 1.98},
-		"LSD late sm band dB":  {2.75, 4.64},
+		"DRR band err dB":      {-0.80, 3.83},
+		"C50 err dB":           {-0.42, 1.46},
+		"C80 err dB":           {-0.46, 1.48},
+		"EDC dist dB":          {-0.34, 1.51},
+		"LSD early dB":         {6.49, 7.92},
+		"LSD late dB":          {8.09, 9.46},
+		"LSD early sm dB":      {0.48, 1.61},
+		"LSD late sm dB":       {2.24, 4.31},
+		"LSD early band dB":    {6.49, 7.91},
+		"LSD late band dB":     {7.82, 9.62},
+		"LSD early sm band dB": {0.45, 1.78},
+		"LSD late sm band dB":  {2.58, 4.78},
 	},
 	"tail-snr30": {
-		"NPM dB":               {-1.80, -0.71},
-		"NPM band dB":          {-1.82, -0.10},
-		"|T60 err| %":          {0.04, 3.36},
-		"|EDT err| %":          {6.12, 14.20},
+		"NPM dB":               {-1.75, -0.69},
+		"NPM band dB":          {-1.76, -0.15},
+		"|T60 err| %":          {-0.43, 1.57},
+		"|EDT err| %":          {5.29, 11.89},
 		"DRR err dB":           {-0.50, 0.50},
-		"DRR band err dB":      {-0.79, 3.64},
-		"C50 err dB":           {-0.43, 1.45},
-		"C80 err dB":           {-0.52, 1.41},
-		"EDC dist dB":          {-0.30, 1.50},
-		"LSD early dB":         {6.20, 7.73},
-		"LSD late dB":          {8.01, 9.32},
-		"LSD early sm dB":      {0.38, 1.54},
-		"LSD late sm dB":       {2.45, 4.11},
-		"LSD early band dB":    {6.20, 8.01},
-		"LSD late band dB":     {7.99, 9.52},
-		"LSD early sm band dB": {0.26, 1.55},
-		"LSD late sm band dB":  {2.39, 4.72},
+		"DRR band err dB":      {-0.80, 3.77},
+		"C50 err dB":           {-0.32, 1.50},
+		"C80 err dB":           {-0.44, 1.27},
+		"EDC dist dB":          {-0.41, 1.24},
+		"LSD early dB":         {6.45, 7.52},
+		"LSD late dB":          {8.14, 9.39},
+		"LSD early sm dB":      {0.38, 1.60},
+		"LSD late sm dB":       {2.54, 4.16},
+		"LSD early band dB":    {6.38, 7.61},
+		"LSD late band dB":     {7.79, 9.40},
+		"LSD early sm band dB": {0.42, 1.66},
+		"LSD late sm band dB":  {2.77, 4.56},
 	},
 	"tail-snr60": {
-		"NPM dB":               {-1.83, -0.68},
-		"NPM band dB":          {-1.73, -0.25},
-		"|T60 err| %":          {0.36, 2.97},
-		"|EDT err| %":          {6.04, 14.46},
+		"NPM dB":               {-1.81, -0.61},
+		"NPM band dB":          {-1.84, -0.23},
+		"|T60 err| %":          {-0.20, 1.75},
+		"|EDT err| %":          {3.99, 14.77},
 		"DRR err dB":           {-0.50, 0.50},
-		"DRR band err dB":      {-0.85, 4.30},
-		"C50 err dB":           {-0.56, 1.86},
-		"C80 err dB":           {-0.52, 1.70},
-		"EDC dist dB":          {-0.41, 1.62},
-		"LSD early dB":         {6.31, 7.53},
-		"LSD late dB":          {8.05, 9.45},
-		"LSD early sm dB":      {0.54, 1.73},
-		"LSD late sm dB":       {2.33, 4.46},
-		"LSD early band dB":    {6.20, 7.50},
-		"LSD late band dB":     {8.01, 9.84},
-		"LSD early sm band dB": {0.59, 2.02},
-		"LSD late sm band dB":  {2.26, 5.22},
+		"DRR band err dB":      {-0.86, 4.43},
+		"C50 err dB":           {-0.57, 1.82},
+		"C80 err dB":           {-0.72, 1.72},
+		"EDC dist dB":          {-0.53, 1.76},
+		"LSD early dB":         {6.20, 7.70},
+		"LSD late dB":          {8.17, 9.52},
+		"LSD early sm dB":      {0.39, 1.76},
+		"LSD late sm dB":       {2.52, 4.50},
+		"LSD early band dB":    {5.89, 7.79},
+		"LSD late band dB":     {8.15, 9.68},
+		"LSD early sm band dB": {0.61, 2.02},
+		"LSD late sm band dB":  {2.47, 5.07},
 	},
 	"room-mono": {
-		"NPM dB":               {-7.07, 1.09},
-		"NPM band dB":          {-6.88, 1.08},
-		"|T60 err| %":          {0.43, 10.29},
-		"|EDT err| %":          {5.23, 138.62},
+		"NPM dB":               {-7.21, 1.10},
+		"NPM band dB":          {-7.06, 1.09},
+		"|T60 err| %":          {-0.31, 3.58},
+		"|EDT err| %":          {-1.06, 158.22},
 		"DRR err dB":           {-0.50, 0.50},
-		"DRR band err dB":      {-3.92, 5.63},
-		"C50 err dB":           {-1.99, 3.27},
-		"C80 err dB":           {-1.37, 4.71},
-		"EDC dist dB":          {-0.75, 10.24},
-		"LSD early dB":         {2.60, 9.10},
-		"LSD late dB":          {7.34, 13.53},
-		"LSD early sm dB":      {-0.39, 2.81},
-		"LSD late sm dB":       {1.48, 11.15},
-		"LSD early band dB":    {2.81, 9.35},
-		"LSD late band dB":     {7.41, 13.40},
-		"LSD early sm band dB": {-0.40, 3.68},
-		"LSD late sm band dB":  {1.53, 10.62},
+		"DRR band err dB":      {-4.06, 5.08},
+		"C50 err dB":           {-1.84, 4.41},
+		"C80 err dB":           {-1.23, 5.70},
+		"EDC dist dB":          {-0.83, 11.03},
+		"LSD early dB":         {2.57, 9.27},
+		"LSD late dB":          {7.38, 12.87},
+		"LSD early sm dB":      {-0.39, 3.15},
+		"LSD late sm dB":       {1.38, 10.18},
+		"LSD early band dB":    {2.71, 9.39},
+		"LSD late band dB":     {7.38, 13.72},
+		"LSD early sm band dB": {-0.41, 3.74},
+		"LSD late sm band dB":  {1.41, 10.61},
 	},
 	"room-stereo": {
-		"NPM dB":               {-0.90, 0.53},
-		"NPM band dB":          {-0.87, 0.53},
-		"|T60 err| %":          {2.06, 7.87},
-		"|EDT err| %":          {13.18, 84.38},
+		"NPM dB":               {-0.87, 0.53},
+		"NPM band dB":          {-0.83, 0.53},
+		"|T60 err| %":          {-0.04, 3.37},
+		"|EDT err| %":          {10.45, 78.74},
 		"DRR err dB":           {-0.50, 0.50},
-		"DRR band err dB":      {-3.00, 3.77},
-		"C50 err dB":           {-1.77, 4.41},
-		"C80 err dB":           {0.64, 5.75},
-		"EDC dist dB":          {3.37, 9.95},
-		"LSD early dB":         {6.95, 8.95},
-		"LSD late dB":          {9.32, 14.17},
-		"LSD early sm dB":      {0.15, 3.12},
-		"LSD late sm dB":       {5.53, 11.61},
-		"LSD early band dB":    {6.64, 9.33},
-		"LSD late band dB":     {8.03, 14.28},
-		"LSD early sm band dB": {0.02, 3.42},
-		"LSD late sm band dB":  {2.85, 11.85},
+		"DRR band err dB":      {-3.83, 3.53},
+		"C50 err dB":           {-0.90, 5.12},
+		"C80 err dB":           {1.03, 6.67},
+		"EDC dist dB":          {1.76, 10.35},
+		"LSD early dB":         {6.75, 8.93},
+		"LSD late dB":          {9.19, 13.22},
+		"LSD early sm dB":      {0.68, 3.13},
+		"LSD late sm dB":       {5.00, 10.46},
+		"LSD early band dB":    {6.88, 9.21},
+		"LSD late band dB":     {8.17, 13.40},
+		"LSD early sm band dB": {0.93, 3.79},
+		"LSD late sm band dB":  {2.96, 10.74},
 	},
 }
