@@ -1,15 +1,19 @@
 // Package params estimates room parameters blindly, from a reverberant
 // recording alone, for the parametric layer of docs/research.md §5.1. It
-// holds the reverberation time per octave band (PLAN item 2.1); the second
-// T60 estimator, the DRR and the pre-delay follow (items 2.2 and 2.3).
+// holds two independent estimators of the reverberation time per octave band,
+// EstimateT60 from the free decays (PLAN item 2.1) and EstimateT60Distribution
+// from the slopes of the energy (item 2.2), and their fusion with a
+// confidence value, EstimateT60Fused, which is the one to call for a T60. The
+// DRR and the pre-delay follow (item 2.3).
 //
 // No function of this package returns an impulse response, so the
 // normalisation of docs/research.md §3 does not arise here. The T60 it
 // reports is that of the late reverberation, the part of the response after
 // the mixing time, in the octave bands of metrics.Measure and synth.Bands:
-// T60Estimate.T60s fills synth.Params.T60 as it is.
+// T60Estimate.T60s, DistributionEstimate.T60s and FusedT60.T60s fill
+// synth.Params.T60 as they are.
 //
-// # Method
+// # Method of EstimateT60
 //
 // EstimateT60 reads one channel. Per octave band (the Butterworth filters of
 // order 4 of algo-dsp/dsp/filter/bank, 63 Hz to 8 kHz, as metrics and synth
@@ -84,7 +88,72 @@
 // signal), and the fast and the slow decay times of the candidates in which
 // both terms are resolved are aggregated as above (EarlyT60, LateT60).
 //
+// # Method of EstimateT60Distribution
+//
+// The energy E(t) of a band in a room that decays at the rate β = ln(10⁶)/T60
+// obeys dE/dt = −β·E + excitation, and the excitation is never negative. So
+// the logarithm of the energy falls at the rate β whenever the source is
+// silent, at any level, and more slowly or not at all while it plays. Over a
+// whole recording the slopes of ln E therefore pile up at −β, a decay time
+// that can be read without finding the decays first:
+//
+//  1. Energy. The power of an STFT (Hann, frames of the power of two from
+//     80 ms on, a hop of a quarter frame) is summed per octave band with the
+//     squared magnitude of the octave filters of EstimateT60 as weights. The
+//     frame gives the 63 Hz band, 44 Hz wide, a resolution of its own. An
+//     exponential decay keeps its slope under any window.
+//  2. Noise floor. The minimum statistics of Martin (2001) per STFT bin,
+//     summed over the band, at the lowest value they take over time. The
+//     tracker is the one EstimateT60 uses, on other input; no value is
+//     shared. The floor is subtracted, and frames less than 4 floors above it
+//     are left out.
+//  3. Slopes. The least-squares slope of ln E over every span of consecutive
+//     frames of one length, wherever it starts.
+//  4. Mode. The density of the slopes over ln T60 (a Gaussian kernel of
+//     0.12), falling slopes counted positive and rising ones negative: an
+//     energy that only fluctuates falls as often as it rises and cancels. The
+//     largest value is the mode; the estimate is the median of the decay
+//     times within 18 % of its rate. The mode needs three times as many
+//     falling as rising slopes, three spans without a common frame, and
+//     twice as many spans in all, because in a decay the spans that overlap
+//     agree.
+//  5. Span. A slope scatters as the power −3/2 of the length of the span,
+//     and a long span fits between two events of the source less often. The
+//     span should hold a fall of 15 dB, so it depends on the T60: lengths
+//     from 0.5 s down to 0.1 s are tried, and the first is taken whose mode
+//     needs one at least as long. A mode that falls by less than 6 dB over
+//     its span is no decay. With the longest span this bounds the T60 that
+//     can be read at 5 s.
+//
+// The relation of the mode to the T60 follows from the model, so no
+// mapping is trained. The numbers above are choices with the reasons given
+// there and at the constants, checked on signals that the bench does not
+// hold; none is fitted to a decay time.
+//
+// # Fusion
+//
+// FuseT60 takes the geometric mean where the two estimates agree within a
+// factor of 1.25, since scatter falls on both sides, and the shorter one
+// where they do not, since a source that fades prolongs a decay and never
+// shortens it. FusedBand.Confidence is the shorter over the longer decay
+// time, in [0, 1], and 0 where one or both are missing.
+//
 // # Deviations from the papers
+//
+// Wen, Habets and Naylor (2008) fit a line to the log energy of every STFT
+// bin over short spans, take the variance of the negative side of the
+// distribution of all slopes and map it to the T60 by a polynomial trained on
+// speech. (This paper was available here only as Eaton et al. describe it.)
+// The variance depends on how much of the recording is decay, hence on the
+// source; the position of the mode does not. So the mode replaces the
+// variance and the trained mapping, the energy is that of the octave band,
+// whose slopes scatter less than those of a bin, and the span follows the
+// T60. Eaton, Gaubitch and Naylor (2013) average the bins into Mel bands for
+// the same reason, and select slopes by the SNR against noise; here the bands
+// are octaves, and the noise is subtracted. Lim, Thomas and Tashev (2015)
+// read the decay as a one-sided blur of the spectrogram along time and fit
+// its modulation spectrum in frames selected for decay; it is the same model
+// of the energy, and nothing of its method is used.
 //
 // Ratnam, Jones, Wheeler, O'Brien, Lansing and Feng (2003) model the decay
 // as an exponentially damped Gaussian noise, estimate its decay rate by
