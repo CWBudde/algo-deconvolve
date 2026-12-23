@@ -11,6 +11,7 @@ import (
 	"github.com/cwbudde/algo-dsp/dsp/separate"
 	"github.com/cwbudde/algo-dsp/measure/music/features"
 	"github.com/cwbudde/algo-dsp/measure/music/onset"
+	"github.com/cwbudde/algo-linalg"
 )
 
 const (
@@ -54,12 +55,6 @@ const (
 	// onsetRMSGateDB is the frame RMS, in dB below the loudest frame, below
 	// which onset.Detect reports no onset.
 	onsetRMSGateDB = 40.0
-
-	// everyFrameSeconds and everyFrameHop are the window and the hop of the
-	// candidates when the selection is switched off (tests only): Ratnam
-	// et al. (2003) fit every window of the signal.
-	everyFrameSeconds = 0.5
-	everyFrameHop     = 0.25
 )
 
 // EstimateT60 estimates the reverberation time per octave band from one
@@ -132,12 +127,9 @@ func EstimateT60(x []float64, sampleRate int, opts T60Options) (*T60Estimate, er
 		return est, nil
 	}
 
-	var onsets []float64
-	if !cfg.opts.noHelpers {
-		onsets, err = findOnsets(x, fs)
-		if err != nil {
-			return nil, err
-		}
+	onsets, err := findOnsets(x, fs)
+	if err != nil {
+		return nil, err
 	}
 
 	est.Onsets = len(onsets)
@@ -412,12 +404,8 @@ func (a *bandAnalysis) run(out *BandT60) {
 		return
 	}
 
-	var cands []candidate
-	if a.cfg.opts.everyFrame {
-		cands = a.everyFrame()
-	} else {
-		cands, out.Rejected = a.selectRuns(smooth)
-	}
+	cands, rejected := a.selectRuns(smooth)
+	out.Rejected = rejected
 
 	if len(cands) == 0 {
 		out.Status = StatusNoDecay
@@ -576,7 +564,7 @@ func (a *bandAnalysis) selectRuns(smooth []float64) ([]candidate, int) {
 			continue
 		}
 
-		if !a.cfg.opts.keepConcave && a.concave(start, last) {
+		if a.concave(start, last) {
 			rejected++
 
 			continue
@@ -631,24 +619,10 @@ func (a *bandAnalysis) concave(first, last int) bool {
 	return -c*span*span/4 > concaveLimitDB
 }
 
-// everyFrame returns windows of everyFrameSeconds every everyFrameHop over
-// the whole band signal, without selection (tests only).
-func (a *bandAnalysis) everyFrame() []candidate {
-	w := int(everyFrameSeconds * a.fs)
-	h := int(everyFrameHop * a.fs)
-
-	var out []candidate
-	for from := 0; from+w <= len(a.x); from += h {
-		out = append(out, candidate{from: from, to: from + w})
-	}
-
-	return out
-}
-
 // parabolaCurvature returns c of the least-squares parabola a + b·t + c·t²
 // through the points, 0 if it is not determined.
 func parabolaCurvature(ts, ys []float64) float64 {
-	// Centre t for conditioning.
+	// Centre t for conditioning; c does not depend on the origin of t.
 	mean := 0.0
 	for _, t := range ts {
 		mean += t
@@ -656,42 +630,20 @@ func parabolaCurvature(ts, ys []float64) float64 {
 
 	mean /= float64(len(ts))
 
-	var (
-		s [5]float64 // Σ t^k, k = 0…4
-		r [3]float64 // Σ y·t^k, k = 0…2
-	)
+	const terms = 3
 
-	for i, t0 := range ts {
-		t := t0 - mean
-		p := 1.0
-
-		for k := range 5 {
-			s[k] += p
-			if k < 3 {
-				r[k] += ys[i] * p
-			}
-
-			p *= t
-		}
+	rows := make([]float64, 0, terms*len(ts))
+	for _, t := range ts {
+		d := t - mean
+		rows = append(rows, 1, d, d*d)
 	}
 
-	// Normal equations, solved by Cramer's rule.
-	m := [3][3]float64{{s[0], s[1], s[2]}, {s[1], s[2], s[3]}, {s[2], s[3], s[4]}}
-
-	det := det3(m)
-	if det == 0 || math.IsNaN(det) {
+	coeffs, err := linalg.SolveLeastSquares(rows, len(ts), terms, ys)
+	if err != nil {
 		return 0
 	}
 
-	m[0][2], m[1][2], m[2][2] = r[0], r[1], r[2]
-
-	return det3(m) / det
-}
-
-func det3(m [3][3]float64) float64 {
-	return m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1]) -
-		m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0]) +
-		m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0])
+	return coeffs[2]
 }
 
 func dB(ratio float64) float64 {

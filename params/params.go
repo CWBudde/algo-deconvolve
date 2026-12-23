@@ -191,13 +191,6 @@ type T60Options struct {
 	// measure/ir.FitDecayFunction) and reports their aggregated decay times
 	// in BandT60.EarlyT60 and LateT60. T60 is not affected.
 	TwoSlope bool
-
-	// Unexported switches for the tests that remove one property of the
-	// method to show that a test depends on it.
-	noNoiseTerm bool // fit without the noise term
-	everyFrame  bool // fixed windows over the whole signal, no selection
-	noHelpers   bool // no onsets, no HPSS
-	keepConcave bool // keep candidates whose decay curve is concave
 }
 
 // config holds validated options.
@@ -211,7 +204,6 @@ type config struct {
 	groupWidth float64
 	quantile   float64
 	twoSlope   bool
-	opts       T60Options
 }
 
 func (o T60Options) resolve() (config, error) {
@@ -225,7 +217,6 @@ func (o T60Options) resolve() (config, error) {
 		groupWidth: orDefault(o.GroupWidth, DefaultGroupWidth),
 		quantile:   orDefault(o.LowQuantile, DefaultLowQuantile),
 		twoSlope:   o.TwoSlope,
-		opts:       o,
 	}
 
 	if cfg.minDecays == 0 {

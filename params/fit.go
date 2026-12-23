@@ -46,14 +46,9 @@ func (a *bandAnalysis) fit(c candidate) (float64, bool) {
 		return a.fitCurve(c)
 	}
 
-	noise := a.noise
-	if a.cfg.opts.noNoiseTerm {
-		noise = 0
-	}
-
 	stride := max(1, int(a.fs/(strideOversampling*a.high)))
 
-	return fitLikelihood(a.x[c.from:c.to], stride, a.fs, noise, a.energy, c.from/a.sub, a.sub)
+	return fitLikelihood(a.x[c.from:c.to], stride, a.fs, a.noise, a.energy, c.from/a.sub, a.sub)
 }
 
 // fitLikelihood returns the T60 in seconds that maximises the likelihood of
