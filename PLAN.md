@@ -197,6 +197,13 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       too slowly, or its low reading on stationary noise moves the `T60` or
       `DRR` estimate.
       **Refs:** Cohen 2003.
+      (2026-12-21) — evidence from 2.1 (algo-deconvolve#11), not started. On
+      `Grid` the floor of minimum statistics reads 0.17 and 0.41 of the true
+      noise power in the 63 and 125 Hz bands, as the session measured, and
+      with the true power the median `T60` error there falls by 3.5 and 4.3
+      points. So the second half of the condition is met, the low reading on
+      stationary noise in narrow bands; the first is not, nothing in 2.1
+      shows a floor that rises too fast for the tracker.
 - [x] 0.10 `algo-acoustics` — The ray tracer decays faster than Sabine or
       Eyring predict. Found while building 1.1, in a shoebox of 6 × 4.5 × 2.8 m
       with uniform walls: at an absorption of 0.05 the energy histogram of
@@ -679,6 +686,80 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       `dsp/signal.EnvelopeFollower`; 0.1 for the fit, 0.2 for the noise floor.
       **Done when:** median per-band `T60` error ≤ 10 % on the sparse scenarios and
       the sustained ones are reported separately.
+      (2026-12-21) — decided, for what the "Done when" leaves open. Sparse
+      are the five dry kinds of `Grid` other than the sustained chords. A
+      band of a scenario counts where the source excites it, since no blind
+      method reads a decay where `s` has no energy (research §1.2); the
+      rest is reported as not identifiable. The target holds from 30 dB SNR
+      on; 10 and 20 dB are measured and pinned. Set by me within that: a
+      band is excited when the band of 1.6 (`metrics.ExcitedBand` of the
+      true `s`) covers at least half of the octave band in Hz; the truth is
+      the `T60` that `metrics.Measure` reads from the true response; and a
+      counted cell without an estimate enters the median as +Inf.
+      (2026-12-21) — partial: the estimator exists and the target is missed
+      in three bands, so the box stays open (algo-deconvolve#11).
+      `params.EstimateT60` reads one channel and returns per octave band the
+      `T60`, the spread of the decays behind it, their number and a status
+      that says why a band has none. Per band: sub-frame energies of 10 ms,
+      smoothed; the noise floor as the lowest value of the minimum
+      statistics tracker (0.2); candidate decays that start at a local
+      maximum, stay below it and end at the next onset of the signal or of
+      its HPSS percussive part, fitted from the mixing time (50 ms) on if
+      they fall by 10 dB; a maximum-likelihood fit of a damped Gaussian
+      noise with that floor as its noise term (after Ratnam 2003); and as
+      the band's value the first mode, from the short end, of a kernel
+      density of the candidates' decay times (after Kendrick 2008). Decays
+      that are concave in dB, as a source still fading makes them, are
+      rejected. Two slopes are an option by the fit of 0.1.
+      Measured by me on the branch (`TestParamsT60Criterion` on `Grid`):
+      the median of the |error| from 63 Hz to 8 kHz is 15.1 / 13.5 / 10.9 /
+      7.7 / 5.0 / 4.2 / 4.1 / 3.4 %, with 21 of 88, 21 of 110, 16 of 110,
+      14 of 110, 10 of 110, 10 of 110, 15 of 88 and 1 of 22 counted cells
+      without an estimate. So the target is missed at 63, 125 and 250 Hz
+      and held from 500 Hz up; the test pins this and says so. The signed
+      medians are within +2.6 %, so the misses are scatter and gaps, not a
+      bias. No cell lacks a truth; 132 cells are not identifiable. The
+      sustained chords get no estimate in any of their 132 counted cells.
+      The rows of the two other baselines are unchanged (276 rows, same
+      SHA-256). Where it is lost, from the same log and the session's
+      probes: (1) sources that decay on their own: the plucked tones read
+      +34 / +82 / +88 / +51 % long at 63 to 500 Hz, the decay of their
+      partials, while the impulse train and the chirps have medians within 6 % in
+      every band; (2) the halls: with two events per second a decay of 2 s
+      shows about 15 dB before the next event, and 7 of 12 to 15 cells per
+      band have no estimate from 63 to 250 Hz; (3) the noise floor, which
+      reads 0.17 and 0.41 of the true noise power at 63 and 125 Hz: with
+      the true power handed in, a probe of the session reads 11.6 / 9.2 /
+      13.4 % in the three low bands, so the floor is one limit there and
+      not the only one (the evidence 0.9 asks for; a tracker that rises
+      faster would not help, the low reading of a narrow band does the
+      harm). Against tuning to the bench: a second set of 72 tails that
+      `Grid` does not hold (`TestParamsT60Guard`; 0.45, 0.9, 1.6 s and a
+      tilted profile, three seed groups) reads 11.6 / 11.3 / 6.0 / 11.6 /
+      3.5 / 2.4 / 3.8 / 0.2 % pooled, with up to 17 points between the seed
+      groups in the low bands, so it misses at 500 Hz too and a few dozen
+      cells do not pin a median to a point. A probe of mine with gated
+      noise bursts of random length and level on synthesised tails (0.5 s,
+      1 s and a tilted one, at 40 and 25 dB SNR, 12 recordings) reads
+      within 3.9 % from 500 Hz up, and from −3.6 to +57.8 % at 63 Hz, up to
+      +28.6 % at 125 Hz and +20.3 % at 250 Hz. On the dry control the
+      estimator reads the decay of the source as a room (0.41 s for the
+      soft notes, 0.36 to 1.33 s for the plucked tones), which 2.5 has to
+      handle. Removing the noise term fails five tests of the package
+      (tried by me). The session measured 0.25 s for 10 s of audio at
+      48 kHz on one core, 40 % of it in the HPSS. What remains: the three
+      low bands, and how to go on is a decision (a second estimator by 2.2
+      and a fusion, a better floor by 0.9, or a target that sets aside the
+      sources that decay on their own). Smaller: a third copy of the
+      octave-band definition next to `metrics` and `synth`; and the upstream
+      candidates named in the pull request (a fixed noise power for
+      `FitDecayFunction`, a free-decay detector, a relative gate for
+      `onset.Detect`).
+      (2026-12-22) — decided: 2.2 comes next. The 10 % target is measured
+      again per band on the fused estimate of 2.2, and this box stays open
+      until then. Not chosen: 0.9 first, since the true noise power alone
+      did not reach the target in the probe above; or a target that sets
+      the plucked tones aside.
 - [ ] 2.2 `params` — Blind `T60(f)` by spectral decay distributions, as an
       independent second estimator without segment detection; the disagreement
       with 2.1 is exported as a confidence value.
@@ -686,6 +767,14 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       **Reuse:** `dsp/stft`, `algo-vecmath.Power`.
       **Done when:** the fused estimate is no worse than the better of 2.1 and 2.2
       on every scenario class.
+      (2026-12-22) — decided, for what the "Done when" leaves open. The
+      classes are the tails, the rooms and the halls of `Grid`, with the
+      sparse kinds, the bands that count and the SNR from 30 dB on as decided
+      at 2.1. Each class has one median of the |error|, pooled over its
+      counted bands, and a missing estimate enters it as +Inf. The fused
+      median may be at most 1 percentage point above that of the better
+      single estimator, because the medians of 2.1 moved by up to 17 points
+      between seed groups. The values per band are reported and pinned.
 - [ ] 2.3 `params` — Blind `DRR` and pre-delay, each with an interval, not a
       point. Stereo input adds the inter-channel coherence estimate.
       **Refs:** Eaton 2016; Mack 2020 (the learned reference; states how hard the

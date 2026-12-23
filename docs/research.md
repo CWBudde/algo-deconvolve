@@ -852,6 +852,7 @@ Theory and models
 - M. R. Schroeder, "New method of measuring reverberation time," _JASA_ 37, 1965.
 - A. Lundeby et al., "Uncertainties of measurements in room acoustics," _Acustica_ 81, 1995.
 - R. Martin, "Noise power spectral density estimation based on optimal smoothing and minimum statistics," _IEEE TSAP_ 9(5), 2001.
+- B. W. Silverman, _Density Estimation for Statistics and Data Analysis_, Chapman & Hall, 1986 (section 3.4: the rule of thumb for the bandwidth of a kernel density, used by `params` to group decay times).
 - I. Cohen, "Noise spectrum estimation in adverse environments: Improved minima controlled recursive averaging," _IEEE TSAP_ 11(5), 2003.
 - C. Févotte, J. Idier, "Algorithms for nonnegative matrix factorization with the β-divergence," _Neural Computation_ 23(9), 2011.
 - P. Smaragdis, "Non-negative matrix factor deconvolution; extraction of multiple sound sources from monophonic inputs," ICA 2004.
@@ -860,14 +861,14 @@ Theory and models
 
 Parametric and statistical estimation
 
-- R. Ratnam et al., "Blind estimation of reverberation time," _JASA_ 114(5), 2003. [v] https://www.ee.columbia.edu/~dpwe/papers/Ratnam03-reverb.pdf
+- R. Ratnam, D. L. Jones, B. C. Wheeler, W. D. O'Brien Jr., C. R. Lansing, A. S. Feng, "Blind estimation of reverberation time," _JASA_ 114(5), 2877–2892, 2003. [v] https://www.ee.columbia.edu/~dpwe/papers/Ratnam03-reverb.pdf
 - H. W. Löllmann, E. Yilmaz, M. Jeub, P. Vary, "An improved algorithm for blind reverberation time estimation," IWAENC 2010. [v] https://www.iks.rwth-aachen.de/publikationen/publications-detail//loellmann10a · MATLAB reference: https://mathworks.com/matlabcentral/fileexchange/35740-blind-reverberation-time-estimation
 - J. Y. C. Wen, E. A. P. Habets, P. A. Naylor, "Blind estimation of reverberation time based on the distribution of signal decay rates," ICASSP 2008, 329–332. [v] https://cris.fau.de/publications/212147359
 - J. Eaton, N. D. Gaubitch, P. A. Naylor, "Noise-robust reverberation time estimation using spectral decay distributions with reduced computational cost," ICASSP 2013, 161–165. [v] https://www.commsp.ee.ic.ac.uk/~ndg/papers/Eaton2013.pdf
 - F. Lim, M. R. P. Thomas, I. J. Tashev, blur-kernel approach to blind reverberation time estimation, ICASSP 2015 [v] https://microsoft.com/en-us/research/wp-content/uploads/2015/04/Lim2015.pdf (exact title to be taken from the PDF); follow-up "Acoustic blur kernel with sliding window for blind estimation of reverberation time." [v] https://microsoft.com/en-us/research/wp-content/uploads/2017/04/Acoustic-Blur-Kernel-with-Sliding-Window-for-Blind-Estimation-of-Reverberation-Time-1.pdf
 - J. Eaton, N. D. Gaubitch, A. H. Moore, P. A. Naylor, "Estimation of room acoustic parameters: The ACE Challenge," _IEEE/ACM TASLP_ 24(10), 2016. [v] results report: https://arxiv.org/abs/1606.03365 · https://www.imperial.ac.uk/a-z-research/speech-audio-processing/projects/ace-challenge/
-- P. Kendrick, T. J. Cox, F. F. Li, Y. Zhang, J. A. Chambers, "Monaural room acoustic parameters from music and speech," _JASA_ 124(1), 2008, doi 10.1121/1.2931960. [v] https://salford-repository.worktribe.com/output/1465753/monaural-room-acoustic-parameters-from-music-and-speech
-- P. Kendrick et al., "Blind estimation of reverberation parameters for non-diffuse rooms," _Acta Acustica united with Acustica_, 2007. [v] https://salford-repository.worktribe.com/output/1473896/blind-estimation-of-reverberation-parameters-for-non-diffuse-rooms
+- P. Kendrick, T. J. Cox, F. F. Li, Y. Zhang, J. A. Chambers, "Monaural room acoustic parameters from music and speech," _JASA_ 124(1), 278–287, 2008, doi 10.1121/1.2931960. [v] https://salford-repository.worktribe.com/output/1465753/monaural-room-acoustic-parameters-from-music-and-speech
+- P. Kendrick, F. F. Li, T. J. Cox, Y. Zhang, J. A. Chambers, "Blind estimation of reverberation parameters for non-diffuse rooms," _Acta Acustica united with Acustica_ 93(5), 760–770, 2007. [v] https://salford-repository.worktribe.com/output/1473896/blind-estimation-of-reverberation-parameters-for-non-diffuse-rooms
 - P. Götz, C. Tuna, A. Walther, E. A. P. Habets, "Blind reverberation time estimation in dynamic acoustic conditions," ICASSP 2022, 581–585. [v] https://arxiv.org/abs/2202.11790
 - "BERP: A blind estimator of room acoustic and physical parameters," 2024. [v] https://arxiv.org/abs/2405.04476
 - W. Mack, S. Deng, E. A. P. Habets, "Single-channel blind direct-to-reverberation ratio estimation using masking," Interspeech 2020. [v] https://www.isca-archive.org/interspeech_2020/mack20_interspeech.html

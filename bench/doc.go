@@ -64,6 +64,10 @@
 // those of a generic synthesised tail. A synthesised tail shares no sample
 // with the true one, so its NPM is no better than the floor's.
 //
+// TestParamsT60Criterion and TestParamsT60Guard score the blind T60 estimator
+// of package params (PLAN item 2.1) on Grid and on a second set of 72 tails
+// that Grid does not hold.
+//
 // # Module
 //
 // The package is a module of its own, so that algo-acoustics does not become a
