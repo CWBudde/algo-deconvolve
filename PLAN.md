@@ -760,7 +760,18 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       until then. Not chosen: 0.9 first, since the true noise power alone
       did not reach the target in the probe above; or a target that sets
       the plucked tones aside.
-- [ ] 2.2 `params` — Blind `T60(f)` by spectral decay distributions, as an
+      (2026-12-23) — partial: measured again on the fused estimate of 2.2
+      (algo-deconvolve#12), and one band still misses. From 63 Hz to 8 kHz
+      the median of the |error| on `Grid` is 6.2 / 9.8 / 11.8 / 7.8 / 5.4 /
+      6.4 / 3.6 / 0.7 %, with 0 / 0 / 7 / 6 / 4 / 1 / 0 / 0 counted cells
+      without an estimate. So 63 and 125 Hz now hold, 125 Hz by 0.2 points
+      only, and 250 Hz misses by 1.8 points. On the second set of 72 tails
+      every band is below 10 % (7.3 % at most). What remains: 250 Hz, and
+      whether to accept it or to go on is a decision. Two other fusion
+      rules would bring 250 Hz below 10 % on `Grid` (the session: always
+      the shorter 9.9 %, weighted by the spreads 8.7 %), but choosing one
+      for that number would tune to the bench.
+- [x] 2.2 `params` — Blind `T60(f)` by spectral decay distributions, as an
       independent second estimator without segment detection; the disagreement
       with 2.1 is exported as a confidence value.
       **Refs:** Wen 2008; Eaton 2013; Lim 2015 (blur-kernel view of the same idea).
@@ -775,6 +786,40 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       median may be at most 1 percentage point above that of the better
       single estimator, because the medians of 2.1 moved by up to 17 points
       between seed groups. The values per band are reported and pinned.
+      (2026-12-23) — done, the criterion holds in all three classes
+      (algo-deconvolve#12). `params.EstimateT60Distribution` takes the
+      energy per octave band from an STFT (85 ms frames at 48 kHz) above a
+      minimum-statistics floor and reads the `T60` as the mode of the
+      slopes of its logarithm, falling slopes counted against rising ones,
+      over spans that hold a fall of about 15 dB. The mode is the decay rate
+      by the model itself, so no mapping is trained, unlike in Wen 2008 and
+      Eaton 2013. `params.FuseT60` takes the geometric mean where the two
+      agree within a factor of 1.25, else the shorter one, and the one that
+      exists where the other is missing. The confidence is the shorter over
+      the longer decay time, 0 where one is missing;
+      `params.EstimateT60Fused` does all of it in one call. Recounted by me
+      from the raw cells of `Grid`, as 2.1 / 2.2 / fused: tails 4.21 / 5.19 /
+      3.45 %, rooms 10.88 / 15.04 / 10.57 %, halls 21.32 / 9.15 / 8.67 %
+      (`TestParamsT60Fused` pins them), so the fused median is below the
+      better single one in every class and the tolerance is not used. Per
+      band it is not always: at 250 Hz and from 500 Hz to 2 kHz the fused
+      estimate is up to 2.2 points worse than 2.1 alone. The figures of 2.1
+      and of the baselines are unchanged. On the second set of tails: 5.59 /
+      5.53 / 4.82 % (`TestParamsT60FusedGuard`). A probe of mine with gated
+      noise on four synthesised tails at 44.1 and 48 kHz, 40 and 30 dB SNR
+      (32 recordings), reads within 5.9 % fused in every band (median), at
+      most 25 % off at 63 Hz and 12 % above. Taking out the rising slopes,
+      the noise subtraction or the least fall, or fusing to the longer
+      decay, fails tests of the package (tried by me). The confidence
+      orders the errors (medians of 17.9 / 8.4 / 1.3 % from the least to the
+      most confident third), but it does not see a source that decays on
+      its own: both then agree on the wrong decay, with errors up to 311 % in the most
+      confident third, and the dry soft notes read 0.41 to 0.43 s at 0.96 to
+      1.00 above 63 Hz. 2.5 needs a check of its own for that. The sustained
+      chords get an estimate in 56 of 132 cells, many of them wrong, all
+      with confidence 0. Decays above 5 s are out of reach. Not in the
+      repository: the development set and the comparison of alternatives (in
+      the pull request).
 - [ ] 2.3 `params` — Blind `DRR` and pre-delay, each with an interval, not a
       point. Stereo input adds the inter-channel coherence estimate.
       **Refs:** Eaton 2016; Mack 2020 (the learned reference; states how hard the
