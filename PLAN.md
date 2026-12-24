@@ -884,6 +884,11 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       limit, so 2.5 has to treat the `DRR` of a mono recording with caution.
       Not chosen: judging one and two channels apart, or going on with the
       rooms of one channel.
+      (2026-12-24) — after the review the three noise floors of
+      `EstimateRoom` come from `restoration.MinimumStatistics` too, and the
+      interval factor for one channel is 4.55 instead of 4.5, derived on the
+      development set. Measured again, tails / rooms: 1.49 / 2.59 dB, 93.3 /
+      91.1 %, 10.98 / 10.99 dB; the same parts are held and missed.
 - [x] 2.4 `synth` — IR synthesis from parameters: unit direct path at
       `PreDelay`, generic sparse early part, band-filtered Polack tail or
       velvet-noise tail, crossfade at the mixing time; mono and decorrelated
