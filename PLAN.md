@@ -855,6 +855,29 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       As at 2.1, the sparse kinds count from 30 dB SNR on, and a missing
       estimate counts as an infinite error and as outside the interval; the
       sustained chords and lower SNR are reported.
+      (2026-12-24) — partial: the estimator exists, and two parts of the
+      criterion are missed (algo-deconvolve#13). `params.EstimateRoom` takes
+      one or two channels and returns the fused `T60`, the `DRR`, the gap and
+      the delay between the channels. The `DRR` comes from an energy model
+      of the events between onsets (after Habets 2009), for two channels
+      also from their coherence; nothing is trained, two factors of the
+      interval are calibrated on a development set. On the sweep (90 cells
+      per class; recounted by me from the raw values), tails / rooms: median
+      error 1.47 / 2.59 dB (at most 3: held); half the best constant guess
+      2.57 / 2.54 dB (held / missed by 0.05 dB); true `DRR` in the interval
+      93.3 / 91.1 % (held); median width 10.97 dB in both (at most 10:
+      missed); true gap in its interval 100 % (held, but the interval is the
+      prior of 1 to 16 ms in all but 12 of 180 recordings).
+      The miss of the rooms is within the scatter of the seeds: with every
+      seed new I read 2.11 of 2.63 dB, and 92.2 % covered. The width is not:
+      10.95 to 11.02 dB there too. The pooled figures hide that one channel
+      is much weaker than two: on the sweep 2.29 / 3.44 dB with intervals of
+      14 dB, against 1.07 / 1.94 dB with 10.8 dB. On 40 random rooms of mine
+      one channel reads 4.07 dB and its interval holds 77 % (46 of 60), two
+      channels 1.47 dB and 93 %. Below a true `DRR` of −10 dB rooms read
+      about 3.5 dB high.
+      What remains is a decision: accept the two misses, judge one and two
+      channels apart, or go on with the rooms of one channel.
 - [x] 2.4 `synth` — IR synthesis from parameters: unit direct path at
       `PreDelay`, generic sparse early part, band-filtered Polack tail or
       velvet-noise tail, crossfade at the mixing time; mono and decorrelated
