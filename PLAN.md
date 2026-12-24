@@ -825,7 +825,7 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       with confidence 0. Decays above 5 s are out of reach. Not in the
       repository: the development set and the comparison of alternatives (in
       the pull request).
-- [ ] 2.3 `params` — Blind `DRR` and pre-delay, each with an interval, not a
+- [x] 2.3 `params` — Blind `DRR` and pre-delay, each with an interval, not a
       point. Stereo input adds the inter-channel coherence estimate.
       **Refs:** Eaton 2016; Mack 2020 (the learned reference; states how hard the
       monaural case is); Braun 2018 (coherence-based estimators and where they
@@ -878,6 +878,12 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       about 3.5 dB high.
       What remains is a decision: accept the two misses, judge one and two
       channels apart, or go on with the rooms of one channel.
+      (2026-12-24) — closed by decision: both misses are accepted as
+      deviations, the 0.05 dB in the rooms and the median width of 10.97 dB
+      instead of 10. The weakness of one channel in a room stays as a known
+      limit, so 2.5 has to treat the `DRR` of a mono recording with caution.
+      Not chosen: judging one and two channels apart, or going on with the
+      rooms of one channel.
 - [x] 2.4 `synth` — IR synthesis from parameters: unit direct path at
       `PreDelay`, generic sparse early part, band-filtered Polack tail or
       velvet-noise tail, crossfade at the mixing time; mono and decorrelated
