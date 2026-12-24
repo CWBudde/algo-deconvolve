@@ -47,6 +47,12 @@ const (
 	// gave a decay time, or the fitted decay times hold no group of
 	// MinDecays consistent ones.
 	StatusFitFailed
+	// StatusSourceDecay means the decays of the recording are too smooth to
+	// be those of a room: single frequencies fall along a straight line in
+	// dB, as the partials of a plucked string or of a note with a long
+	// release do. EstimateRoom gives it where it has no DRR for that reason;
+	// no estimator of the T60 does.
+	StatusSourceDecay
 )
 
 // String returns a short name of the status.
@@ -62,6 +68,8 @@ func (s Status) String() string {
 		return "no free decay"
 	case StatusFitFailed:
 		return "fit failed"
+	case StatusSourceDecay:
+		return "the source itself decays"
 	default:
 		return fmt.Sprintf("Status(%d)", int(s))
 	}
