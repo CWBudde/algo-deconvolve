@@ -315,6 +315,9 @@ func eventCurves(p []float64, onsets []int, t60, width, dt float64) []curve {
 	kernel := newDecayKernel(beta, dt)
 	floor := lowestMean(p)
 
+	// Events of one length share the binned shapes.
+	sets := map[int]*shapeSet{}
+
 	var out []curve
 
 	for e, onset := range onsets {
@@ -352,8 +355,12 @@ func eventCurves(p []float64, onsets []int, t60, width, dt float64) []curve {
 			}
 		}
 
+		if sets[n] == nil {
+			sets[n] = newShapeSet(n, kernel)
+		}
+
 		f := newEventFit(p[start:start+n], left, floor, width, kernel)
-		out = append(out, f.run(kernel))
+		out = append(out, f.run(sets[n]))
 	}
 
 	return out
@@ -384,9 +391,7 @@ func eventStart(p []float64, onset int) (int, bool) {
 
 // eventFit is the fit of one event.
 type eventFit struct {
-	frames int
-	limits []int // of the bins
-	base   []float64
+	base []float64
 	// ratio is base over the observed energy and inv one over that energy,
 	// per bin.
 	ratio, inv    []float64
@@ -394,14 +399,15 @@ type eventFit struct {
 }
 
 func newEventFit(y []float64, left, floor, width float64, kernel decayKernel) *eventFit {
-	f := &eventFit{frames: len(y), limits: eventBins(len(y))}
-	bins := len(f.limits) - 1
+	f := &eventFit{}
+	limits := eventBins(len(y))
+	bins := len(limits) - 1
 	observed := make([]float64, bins)
 	f.base = make([]float64, bins)
 	loudest := 0.0
 
 	for j := range observed {
-		for i := f.limits[j]; i < f.limits[j+1]; i++ {
+		for i := limits[j]; i < limits[j+1]; i++ {
 			left *= kernel.decay
 			// Digital silence has no logarithm; 200 dB below the peak of the
 			// recording keeps it finite.
@@ -413,7 +419,7 @@ func newEventFit(y []float64, left, floor, width float64, kernel decayKernel) *e
 	}
 
 	for j, v := range observed {
-		length := float64(f.limits[j+1] - f.limits[j])
+		length := float64(limits[j+1] - limits[j])
 		// The floor is known to about 70 %: it reads low, and noise
 		// fluctuates.
 		noise := 0.7 * floor * length / v
@@ -433,16 +439,38 @@ func newEventFit(y []float64, left, floor, width float64, kernel decayKernel) *e
 	return f
 }
 
-// binned sums s over the bins.
-func (f *eventFit) binned(out, s []float64) {
-	for j := range out {
-		sum := 0.0
-		for _, v := range s[f.limits[j]:f.limits[j+1]] {
-			sum += v
+// shapeSet holds the source shapes of events of one length, summed over the
+// bins of the comparison: the direct energy, the reverberation of a unit
+// ratio, and the cost of each shape.
+type shapeSet struct {
+	direct, reverberant [][]float64
+	costs               []float64
+}
+
+func newShapeSet(frames int, kernel decayKernel) *shapeSet {
+	limits := eventBins(frames)
+	tail := make([]float64, frames)
+	shapes, costs := sourceShapes(frames, kernel.dt)
+	set := &shapeSet{costs: costs}
+
+	binned := func(s []float64) []float64 {
+		out := make([]float64, len(limits)-1)
+		for j := range out {
+			for _, v := range s[limits[j]:limits[j+1]] {
+				out[j] += v
+			}
 		}
 
-		out[j] = sum
+		return out
 	}
+
+	for _, shape := range shapes {
+		kernel.apply(tail, shape)
+		set.direct = append(set.direct, binned(shape))
+		set.reverberant = append(set.reverberant, binned(tail))
+	}
+
+	return set
 }
 
 // logRatio returns ln x. Near 1 it uses the series of the inverse hyperbolic
@@ -460,7 +488,7 @@ func logRatio(x float64) float64 {
 }
 
 // run returns the least cost over the source shapes for every ratio.
-func (f *eventFit) run(kernel decayKernel) curve {
+func (f *eventFit) run(set *shapeSet) curve {
 	// Larger than any cost the bounded deviations can reach.
 	const none = 1e6
 
@@ -469,20 +497,13 @@ func (f *eventFit) run(kernel decayKernel) curve {
 		best[g] = none
 	}
 
-	bins := len(f.inv)
-	direct, reverberant := make([]float64, bins), make([]float64, bins)
-	tail := make([]float64, f.frames)
-
 	var ratios [ratioCount]float64
 	for g := range ratios {
 		ratios[g] = math.Pow(10, -ratioAt(g)/10)
 	}
 
-	shapes, costs := sourceShapes(f.frames, kernel.dt)
-	for s, shape := range shapes {
-		kernel.apply(tail, shape)
-		f.binned(direct, shape)
-		f.binned(reverberant, tail)
+	for s, start := range set.costs {
+		direct, reverberant := set.direct[s], set.reverberant[s]
 
 		for g, r := range ratios {
 			// The level by weighted least squares of the energy relative
@@ -500,7 +521,7 @@ func (f *eventFit) run(kernel decayKernel) curve {
 			}
 
 			level := num / den
-			cost := costs[s]
+			cost := start
 
 			for j, w := range f.weight {
 				z := logRatio((f.base[j] + level*(direct[j]+r*reverberant[j])) * f.inv[j])

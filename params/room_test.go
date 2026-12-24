@@ -732,7 +732,7 @@ func TestRoomFrameDrift(t *testing.T) {
 
 	t.Logf("%d onsets in %d frames; events found at their start: %d in the first half, %d in the second", len(onsets), len(p), early, late)
 
-	if !(late >= early*9/10) {
+	if late < early*9/10 {
 		t.Errorf("the second half finds %d events, the first %d", late, early)
 	}
 

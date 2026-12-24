@@ -182,7 +182,8 @@ func drrDevelopment() []drrCondition {
 	return append(out, drrRooms([]drrRoom{
 		{
 			[3]float64{7.3, 5.2, 3.1},
-			[]float64{0.078, 0.091, 0.104, 0.13, 0.143, 0.156, 0.169, 0.182}, 0.3,
+			[]float64{0.078, 0.091, 0.104, 0.13, 0.143, 0.156, 0.169, 0.182},
+			0.3,
 			[3]float64{2.1, 1.7, 1.45},
 			[]drrPlace{
 				{-11, [3]float64{4.628, 3.17, 1.744}, [2][3]float64{{4.04, 4.016, 1.754}, {4.04, 4.236, 1.754}}},
@@ -191,7 +192,8 @@ func drrDevelopment() []drrCondition {
 		},
 		{
 			[3]float64{4.1, 3.3, 2.6},
-			[]float64{0.132, 0.154, 0.176, 0.22, 0.242, 0.264, 0.286, 0.308}, 0.2,
+			[]float64{0.132, 0.154, 0.176, 0.22, 0.242, 0.264, 0.286, 0.308},
+			0.2,
 			[3]float64{1.1, 0.9, 1.2},
 			[]drrPlace{
 				{-3.6, [3]float64{2.013, 1.573, 1.314}, [2][3]float64{{1.725, 1.837, 1.313}, {1.625, 1.957, 1.313}}},
@@ -200,7 +202,8 @@ func drrDevelopment() []drrCondition {
 		},
 		{
 			[3]float64{12.5, 8.4, 4.6},
-			[]float64{0.16}, 0.5,
+			[]float64{0.16},
+			0.5,
 			[3]float64{3.2, 3.5, 1.6},
 			[]drrPlace{
 				{-8.4, [3]float64{7.054, 5.092, 1.684}, [2][3]float64{{6.23, 6.26, 1.682}, {6.23, 6.71, 1.682}}},
@@ -209,7 +212,8 @@ func drrDevelopment() []drrCondition {
 		},
 		{
 			[3]float64{5.4, 4.9, 2.4},
-			[]float64{0.192, 0.224, 0.256, 0.32, 0.352, 0.384, 0.416, 0.448}, 0.1,
+			[]float64{0.192, 0.224, 0.256, 0.32, 0.352, 0.384, 0.416, 0.448},
+			0.1,
 			[3]float64{1.4, 3.6, 1.1},
 			[]drrPlace{
 				{-6.2, [3]float64{4.673, 0.764, 1.536}, [2][3]float64{{4.673, 0.764, 1.536}, {4.843, 0.764, 1.536}}},
@@ -218,7 +222,8 @@ func drrDevelopment() []drrCondition {
 		},
 		{
 			[3]float64{18, 11, 7},
-			[]float64{0.14}, 0.4,
+			[]float64{0.14},
+			0.4,
 			[3]float64{5, 4, 1.7},
 			[]drrPlace{
 				{-1.2, [3]float64{6.829, 4.874, 1.7}, [2][3]float64{{6.406, 5.427, 1.7}, {6.506, 5.097, 1.7}}},
@@ -250,7 +255,8 @@ func drrSweep() []drrCondition {
 	return append(out, drrRooms([]drrRoom{
 		{
 			[3]float64{6.6, 5.7, 2.9},
-			[]float64{0.09, 0.105, 0.12, 0.15, 0.165, 0.18, 0.195, 0.21}, 0.25,
+			[]float64{0.09, 0.105, 0.12, 0.15, 0.165, 0.18, 0.195, 0.21},
+			0.25,
 			[3]float64{1.7, 2.2, 1.35},
 			[]drrPlace{
 				{-10, [3]float64{4.473, 3.494, 1.658}, [2][3]float64{{3.876, 4.369, 1.659}, {3.876, 4.669, 1.659}}},
@@ -260,7 +266,8 @@ func drrSweep() []drrCondition {
 		},
 		{
 			[3]float64{9.2, 6.3, 3.7},
-			[]float64{0.13}, 0.35,
+			[]float64{0.13},
+			0.35,
 			[3]float64{2.6, 2.1, 1.5},
 			[]drrPlace{
 				{-7.5, [3]float64{4.498, 3.524, 1.619}, [2][3]float64{{3.811, 3.948, 1.611}, {4.011, 3.948, 1.611}}},
@@ -270,7 +277,8 @@ func drrSweep() []drrCondition {
 		},
 		{
 			[3]float64{15, 9.5, 5.5},
-			[]float64{0.19}, 0.45,
+			[]float64{0.19},
+			0.45,
 			[3]float64{4.4, 5.8, 1.6},
 			[]drrPlace{
 				{-5, [3]float64{7.374, 4.212, 1.668}, [2][3]float64{{8.009, 5.279, 1.673}, {8.009, 5.779, 1.673}}},
@@ -410,12 +418,19 @@ func drrCells(t *testing.T, conditions []drrCondition, sources []drrSource) []dr
 func drrCellOf(c *Case) (drrCell, error) {
 	cell := drrCell{Channels: len(c.Y)}
 
-	split, err := (TrivialSplit{}).Estimate(c)
-	if err != nil {
-		return cell, err
+	// DRRBand.True depends on S, H and PreDelay alone, so the scorer gets an
+	// estimate and an observation of one sample: the scores of ŝ and of the
+	// re-synthesis, which are not read, then cost nothing.
+	truth := c.Truth()
+	truth.Y = make([][]float64, len(c.Y))
+	unit := &metrics.Estimate{S: []float64{1}, PreDelay: make([]int, len(c.Y))}
+
+	for ch := range truth.Y {
+		truth.Y[ch] = []float64{1}
+		unit.H = append(unit.H, []float64{1})
 	}
 
-	report, err := metrics.Score(c.Truth(), split, metrics.Options{})
+	report, err := metrics.Score(truth, unit, metrics.Options{})
 	if err != nil {
 		return cell, err
 	}
