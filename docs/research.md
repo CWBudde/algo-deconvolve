@@ -874,6 +874,9 @@ Parametric and statistical estimation
 - W. Mack, S. Deng, E. A. P. Habets, "Single-channel blind direct-to-reverberation ratio estimation using masking," Interspeech 2020. [v] https://www.isca-archive.org/interspeech_2020/mack20_interspeech.html
 - K. Lebart, J.-M. Boucher, P. N. Denbigh, "A new method based on spectral subtraction for speech dereverberation," _Acta Acustica_ 87, 2001.
 - E. A. P. Habets, "Speech dereverberation using statistical reverberation models," in _Speech Dereverberation_, Springer, 2010.
+- E. A. P. Habets, S. Gannot, I. Cohen, "Late reverberant spectral variance estimation based on a statistical model," _IEEE SPL_ 16(9), 770–773, 2009, doi 10.1109/LSP.2009.2024791 (the energy model with the direct path that `params` solves for the `DRR`). [v] https://webee.technion.ac.il/Sites/People/IsraelCohen/Publications/SPL_Sep2009.pdf
+- M. Jeub, C. Nelke, C. Beaugeant, P. Vary, "Blind estimation of the coherent-to-diffuse energy ratio from noisy speech signals," EUSIPCO 2011, 1347–1351. [v] https://www.iks.rwth-aachen.de/fileadmin/publications/jeub11d.pdf
+- A. Schwarz, W. Kellermann, "Coherent-to-diffuse power ratio estimation for dereverberation," _IEEE/ACM TASLP_ 23(6), 1006–1018, 2015. [v] https://arxiv.org/abs/1502.03784
 - S. Braun, B. Schwartz, S. Gannot, E. A. P. Habets, "Late reverberation PSD estimation for single-channel dereverberation using relative convolutive transfer functions," IWAENC 2016. [v] https://www.microsoft.com/en-us/research/?p=502652
 - S. Braun, A. Kuklasiński, O. Schwartz, O. Thiergart, E. A. P. Habets, S. Gannot, S. Doclo, J. Jensen, "Evaluation and comparison of late reverberation power spectral density estimators," _IEEE/ACM TASLP_, 2018. [v] https://www.microsoft.com/en-us/research/?p=502616
 - M. Karjalainen, P. Antsalo, A. Mäkivirta, T. Peltonen, V. Välimäki, "Estimation of modal decay parameters from noisy response measurements," _JAES_ 50(11), 2002.
