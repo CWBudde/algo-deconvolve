@@ -75,6 +75,29 @@ func (c *coherence) heard(b int) bool {
 	return c.density[b] > slices.Max(c.density)*math.Pow(10, -coherenceRangeDB/10)
 }
 
+// timedBands marks the bands that tell the delay between the channels: those
+// that are heard, without the two lowest octaves, which turn too slowly
+// over the lags searched, unless nothing else is heard.
+func (c *coherence) timedBands() []bool {
+	const slow = 2
+
+	out := make([]bool, len(c.density))
+	found := false
+
+	for b := range out {
+		out[b] = b >= slow && c.heard(b)
+		found = found || out[b]
+	}
+
+	if !found {
+		for b := range out {
+			out[b] = c.heard(b)
+		}
+	}
+
+	return out
+}
+
 // median returns the median coherence of the bands that are heard and lie
 // above coherentAboveHz, or of all that are heard if none lies there (at a
 // low sample rate); NaN if there is none.
@@ -173,6 +196,9 @@ func coherenceNear(a, b []float64, fs float64, edges []float64) (*coherence, err
 		}
 	}
 
+	c := &coherence{edges: edges, density: density}
+	timed := c.timedBands()
+
 	at := func(lag float64) ([]float64, float64) {
 		values := make([]float64, bands)
 
@@ -183,16 +209,17 @@ func coherenceNear(a, b []float64, fs float64, edges []float64) (*coherence, err
 			}
 		}
 
-		// The two lowest octaves turn too slowly over the lag to tell it.
 		sum := 0.0
-		for _, v := range values[min(2, bands-1):] {
-			sum += v
+
+		for i, v := range values {
+			if timed[i] {
+				sum += v
+			}
 		}
 
 		return values, sum
 	}
 
-	c := &coherence{edges: edges, density: density}
 	sign := 1.0
 	steps := int(math.Round(maxDelaySeconds / delayStepSeconds))
 	sums := make([]float64, 2*steps+1)

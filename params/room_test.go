@@ -117,10 +117,20 @@ func checkRoom(t *testing.T, est *RoomEstimate, channels int) {
 	}
 
 	intervals := map[string]Interval{"DRR": est.DRR, "EnergyRatio": est.EnergyRatio, "Gap": est.Gap}
-	if channels == 2 {
+
+	// A channel without a T60 is left out, and with it the delay.
+	heard := 0
+
+	for _, e := range est.T60 {
+		if _, ok := fillMissing(e.T60s()); ok {
+			heard++
+		}
+	}
+
+	if heard == 2 && est.Status == StatusOK {
 		intervals["ChannelDelay"] = est.ChannelDelay
 	} else if !math.IsNaN(est.ChannelDelay.Value) {
-		t.Errorf("one channel has a delay of %v s between channels", est.ChannelDelay.Value)
+		t.Errorf("a delay of %v s without two channels or an estimate", est.ChannelDelay.Value)
 	}
 
 	for name, i := range intervals {
@@ -515,8 +525,8 @@ func TestRoomErrors(t *testing.T) {
 	}
 }
 
-// TestRoomShort checks that a recording of a few frames gives no estimate and
-// no panic, at every sample rate that has a band.
+// TestRoomShort checks that a recording of a few frames gives no panic and
+// ordered intervals or none, at every sample rate that has a band.
 func TestRoomShort(t *testing.T) {
 	t.Parallel()
 
@@ -580,6 +590,11 @@ func TestRoomChannelCases(t *testing.T) {
 		return out
 	}
 	inverted := func(v float64) float64 { return -v }
+	constant := make([]float64, len(s))
+	for i := range constant {
+		constant[i] = 0.1 // its mean is rounded
+	}
+
 	late := append(make([]float64, 60), pair[0][:len(s)-60]...)
 	silent := make([]float64, len(s))
 
@@ -594,6 +609,9 @@ func TestRoomChannelCases(t *testing.T) {
 		{"offset of 0.3", [][]float64{changed(pair[0], func(v float64) float64 { return v + 0.3 }), pair[1]}, want, 0.3},
 		{"channel 1 silent", [][]float64{pair[0], silent}, mono, 1e-9},
 		{"channel 0 silent", [][]float64{silent, pair[0]}, mono, 1e-9},
+		{"channel 1 constant", [][]float64{pair[0], constant}, mono, 1e-9},
+		{"channel 0 constant", [][]float64{constant, pair[0]}, mono, 1e-9},
+		{"channel 1 noise only", [][]float64{pair[0], changed(gaussian(len(s), 60), func(v float64) float64 { return 1e-3 * v })}, mono, 1e-9},
 		{"inverted copy", [][]float64{pair[0], changed(pair[0], inverted)}, mono, 0.01},
 		{"copy 1.25 ms late", [][]float64{pair[0], late}, mono, 0.1},
 	} {
@@ -609,13 +627,50 @@ func TestRoomChannelCases(t *testing.T) {
 			t.Errorf("%s: %v, DRR %+v, want %+v", tc.name, est.Status, est.DRR, tc.want.DRR)
 		}
 
-		if quiet := tc.name == "channel 1 silent" || tc.name == "channel 0 silent"; quiet != math.IsNaN(est.ChannelDelay.Value) {
+		// One channel is left: the plain one alone, or the one with a sound.
+		alone := tc.tol == 1e-9
+		if alone != math.IsNaN(est.ChannelDelay.Value) {
 			t.Errorf("%s: delay %v s", tc.name, est.ChannelDelay.Value)
 		}
 	}
 
 	if !(math.Abs(want.DRR.Value-3) <= 1) {
 		t.Errorf("the plain pair reads %.2f dB, want 3 dB", want.DRR.Value)
+	}
+}
+
+// TestRoomCommonNoise checks a band-limited source in a delayed pair whose
+// channels share their noise: the bands that hold the noise only must not
+// tell the delay.
+func TestRoomCommonNoise(t *testing.T) {
+	t.Parallel()
+
+	const lag = 48
+
+	s := gates(8, 26)
+
+	bands := octaves(testRate).ProcessBlock(s)
+	for i := range s {
+		s[i] = bands[2][i] + bands[3][i] + bands[4][i]
+	}
+
+	h := tailOf(t, 0.6, 3, 2, 50)
+	h[1] = append(make([]float64, lag), h[1][:len(h[1])-lag]...)
+
+	y := [][]float64{convolve(t, s, h[0])[:len(s)], convolve(t, s, h[1])[:len(s)]}
+	addNoise(y[0], 30, 61)
+	addNoise(y[1], 30, 61)
+
+	est := roomOf(t, y)
+	t.Logf("common noise: %v, energy ratio %.2f dB [%.2f, %.2f], delay %.3f ms", est.Status,
+		est.EnergyRatio.Value, est.EnergyRatio.Low, est.EnergyRatio.High, 1000*est.ChannelDelay.Value)
+
+	if !(math.Abs(est.ChannelDelay.Value-float64(lag)/testRate) <= 1.0/testRate) {
+		t.Errorf("delay %v s, want %v s", est.ChannelDelay.Value, float64(lag)/testRate)
+	}
+
+	if !est.EnergyRatio.Contains(3) {
+		t.Errorf("energy ratio %+v, want 3 dB inside", est.EnergyRatio)
 	}
 }
 

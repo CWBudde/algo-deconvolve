@@ -507,7 +507,7 @@ const (
 	spreadFloorMono   = 0.9
 	widthFactorMono   = 4.5
 	spreadFloorStereo = 2.5
-	widthFactorStereo = 1.85
+	widthFactorStereo = 2.05
 
 	// maxRatioDB is the ratio from which on the reverberation is not told
 	// from none: the grid of the event model ends at 24 dB.

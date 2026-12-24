@@ -93,7 +93,7 @@ type RoomEstimate struct {
 	// ChannelDelay is, for two channels, the delay in seconds of the direct
 	// sound in channel 1 relative to channel 0, negative if channel 1 is the
 	// earlier one. It is NaN for one channel, if one of two is
-	// silent, and without an estimate of the DRR. Only delays up to 1.7 ms
+	// silent or holds noise only, and without an estimate of the DRR. Only delays up to 1.7 ms
 	// (microphones 0.57 m apart) are searched. With a longer one the channels
 	// have nothing in common at any lag searched, and the pair reads as
 	// strongly reverberant.
@@ -185,7 +185,10 @@ func EstimateRoom(y [][]float64, sampleRate int, opts T60Options) (*RoomEstimate
 }
 
 // prepare returns the channels that hold a sound, with their mean taken off and
-// scaled by one factor to a peak of 1, and their T60 estimates. The scale
+// scaled by one factor to a peak of 1, and their T60 estimates. A channel is
+// left out if it is constant, or if no band of it has a T60 while the other
+// channel has one: it then holds noise only, and next to a channel with the
+// recording it would read as reverberation. The scale
 // matters to features.Extract, whose spectral flux is that of
 // ln(1 + magnitude); the mean would make a step at the ends of a recording.
 func prepare(y [][]float64, t60s []*FusedT60) ([][]float64, []*FusedT60) {
@@ -206,7 +209,9 @@ func prepare(y [][]float64, t60s []*FusedT60) ([][]float64, []*FusedT60) {
 			z[i] = v - mean
 		}
 
-		if peak := vecmath.MaxAbs(z); peak > 0 {
+		// What is left of a constant is the rounding of its mean.
+		peak := vecmath.MaxAbs(z)
+		if _, decays := fillMissing(t60s[c].T60s()); decays && peak > 1e-9*vecmath.MaxAbs(x) {
 			out, of, peaks = append(out, z), append(of, t60s[c]), append(peaks, peak)
 		}
 	}

@@ -165,11 +165,13 @@
 //     from −20 to 24 dB the cost is the least over the shapes. A frame counts
 //     by its energy: in the logarithm alone, the end of a decay, where rooms
 //     leave the exponential, outweighs the direct sound.
-//  2. Pooling. The costs of the events are bounded and added. The ratio of a
+//  2. Pooling. The costs of the events are bounded, added and scaled by 0.3,
+//     since the events of one response are not independent. The ratio of a
 //     band is a level common to all bands, plus what its T60 adds (a tail
 //     that starts white holds energy in proportion to its T60, the
 //     colouration convention of docs/research.md §1.2), plus a deviation of
-//     2 dB. The common level has a prior of 0 ± 8 dB.
+//     2 dB (10 dB above the octave bands, where a response often ends). The
+//     common level has a prior of 0 ± 8 dB.
 //  3. Coherence. Two channels hold the same direct sound, but for a delay and a
 //     level, and reverberation that differs. The coherence of the two, summed
 //     over time and over the bins of a band at the delay that makes it
@@ -196,9 +198,10 @@
 // one channel. The coherence loses its hold at a high DRR (Braun et al. 2018):
 // near 1 the ratio follows from a small difference, so with the cap at 20 dB.
 //
-// A recording has no DRR (NaN with a Status) if no band has a T60 that both
-// estimators find and fewer than half of the bands have any (steady sounds,
-// dry clicks and stopped notes); if the levels at single frequencies fall along
+// A recording has no DRR (NaN with a Status) if there is no onset; if no band
+// that it excites over a third of its width has a T60 that both estimators
+// find, and not more than half of the bands have one from either (steady
+// sounds, dry clicks and stopped notes); if the levels at single frequencies fall along
 // straight lines, which partials of an instrument do and a room does not
 // (sourceDecays; dry plucked tones and faded notes, whose T60 both estimators
 // read with high confidence); or if the ratio comes out above 20 dB.
