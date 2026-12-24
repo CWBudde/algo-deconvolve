@@ -675,7 +675,7 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
 
 ## Phase 2: Parametric layer (§5.1)
 
-- [ ] 2.1 `params` — Blind `T60(f)` by ML decay fit, per octave band:
+- [x] 2.1 `params` — Blind `T60(f)` by ML decay fit, per octave band:
       pre-selection of candidate free decays (runs of falling sub-frame energy,
       helped by onset positions and the HPSS percussive part), ML fit with a
       noise term, aggregation that favours the **shortest** consistent decays,
@@ -771,6 +771,10 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       rules would bring 250 Hz below 10 % on `Grid` (the session: always
       the shorter 9.9 %, weighted by the spreads 8.7 %), but choosing one
       for that number would tune to the bench.
+      (2026-12-24) — closed by decision: the 11.8 % at 250 Hz are accepted
+      as a deviation from the 10 % target, which the other seven bands meet.
+      On the second set of tails 250 Hz reads 6.0 %. Not chosen: a better
+      noise floor by 0.9 first, or leaving the box open until 8.2.
 - [x] 2.2 `params` — Blind `T60(f)` by spectral decay distributions, as an
       independent second estimator without segment detection; the disagreement
       with 2.1 is exported as a confidence value.
@@ -813,9 +817,10 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       decay, fails tests of the package (tried by me). The confidence
       orders the errors (medians of 17.9 / 8.4 / 1.3 % from the least to the
       most confident third), but it does not see a source that decays on
-      its own: both then agree on the wrong decay, with errors up to 311 % in the most
-      confident third, and the dry soft notes read 0.41 to 0.43 s at 0.96 to
-      1.00 above 63 Hz. 2.5 needs a check of its own for that. The sustained
+      its own: both then agree on the wrong decay, with errors up to 311 %
+      in the most confident third, and the dry soft notes read 0.41 to
+      0.43 s at 0.96 to 1.00 above 63 Hz. 2.5 needs a check of its own for
+      that. The sustained
       chords get an estimate in 56 of 132 cells, many of them wrong, all
       with confidence 0. Decays above 5 s are out of reach. Not in the
       repository: the development set and the comparison of alternatives (in
@@ -827,6 +832,29 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       fail).
       **Done when:** `DRR` error ≤ 3 dB median on synthetic scenarios, and the true
       value lies inside the reported interval in 90 % of the cases.
+      (2026-12-24) — decided, for what the "Done when" leaves open. As
+      written it proves little: on the sparse scenarios of `Grid` the
+      constant guess of −2.5 dB has a median error of 2.65 dB, since 10 of
+      the 13 tails sit at 0 dB, and a fixed interval of about 19 dB covers
+      90 % of the true values (measured by me). So:
+      (a) The `DRR` is the one in the band that `s` excites
+      (`ChannelReport.DRRBand`, 1.6), since no blind method hears the rest.
+      (b) It is judged on a new set that spreads the `DRR` evenly from about
+      −10 to +10 dB, for tails and for rooms, mono and stereo. In each of
+      the two classes the median error is at most 3 dB and at most half that
+      of the best constant guess for the class. `Grid` stays as it is and is
+      reported.
+      (c) In each class the interval holds the true `DRR` in 90 % of the
+      cases, and its median width is at most 10 dB.
+      (d) The pre-delay is the gap between the direct sound and the first
+      reflection or the start of the tail (1.4 to 6.5 ms on `Grid`), not
+      `IR.PreDelay`, which is the travel time to the microphone and cannot
+      be known blindly (research §1.2). Its interval holds the true gap in
+      90 % of the cases; its error and width are reported without a limit.
+      Stereo adds the delay between the channels.
+      As at 2.1, the sparse kinds count from 30 dB SNR on, and a missing
+      estimate counts as an infinite error and as outside the interval; the
+      sustained chords and lower SNR are reported.
 - [x] 2.4 `synth` — IR synthesis from parameters: unit direct path at
       `PreDelay`, generic sparse early part, band-filtered Polack tail or
       velvet-noise tail, crossfade at the mixing time; mono and decorrelated
