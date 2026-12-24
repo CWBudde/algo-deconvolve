@@ -13,7 +13,10 @@ other dry signal into the same space.
 > (Ratnam 2003, Löllmann 2010, Kendrick 2008) and, independently, from the
 > distribution of the slopes of its energy (Wen 2008, Eaton 2013), and fuses
 > the two with a confidence value from their agreement
-> (`params.EstimateT60Fused`). It does not split the recording yet. The synthesis of the parametric layer exists as well:
+> (`params.EstimateT60Fused`). `params.EstimateRoom` adds the `DRR`, the gap
+> before the first reflection and the delay between two channels, each with
+> an interval (Habets 2009; for stereo also the coherence, Jeub 2011). It does
+> not split the recording yet. The synthesis of the parametric layer exists as well:
 > [synth/](synth/doc.go) synthesises
 > an impulse response from a `T60` per octave band, a `DRR` and a pre-delay
 > (band-filtered noise or velvet noise, a generic sparse early part, mono or
