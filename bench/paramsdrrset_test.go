@@ -19,9 +19,11 @@ import (
 // recording. The development set served to choose the method and to calibrate
 // the intervals (paramsdrrdev_test.go); the sweep measures the result
 // (paramsdrr_test.go) and was run only after every parameter was fixed. The
-// two share no seed, no T60 (of a flat tail, and no tilted profile), no room
-// and no step of the DRR with each other, with Grid or with the guard set of
-// item 2.1. (Single bands of the tilted profiles do share values.)
+// development set shares no seed, no T60 of a flat tail, no tilted profile, no
+// room and no step of the DRR with the sweep, with Grid or with the guard set of
+// item 2.1; single bands of the tilted profiles do share values. The sweep
+// shares no seed, no flat T60 and no room with Grid and the guard set; its
+// steps include those of Grid.
 
 // drrCondition is one impulse response of a set.
 type drrCondition struct {
