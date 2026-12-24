@@ -3,8 +3,10 @@
 // holds two independent estimators of the reverberation time per octave band,
 // EstimateT60 from the free decays (PLAN item 2.1) and EstimateT60Distribution
 // from the slopes of the energy (item 2.2), and their fusion with a
-// confidence value, EstimateT60Fused, which is the one to call for a T60. The
-// DRR and the pre-delay follow (item 2.3).
+// confidence value, EstimateT60Fused, which is the one to call for a T60.
+// EstimateRoom adds the direct-to-reverberant ratio (DRR), the gap before the
+// first reflection and, for two channels, the delay between them, each with an
+// interval (item 2.3); it is the one call for all of them.
 //
 // No function of this package returns an impulse response, so the
 // normalisation of docs/research.md §3 does not arise here. The T60 it
@@ -138,7 +140,116 @@
 // shortens it. FusedBand.Confidence is the shorter over the longer decay
 // time, in [0, 1], and 0 where one or both are missing.
 //
-// # Deviations from the papers
+// # Method of EstimateRoom
+//
+// The energy of the reverberation follows from the energy of the source, the
+// T60 and the DRR (Habets, Gannot and Cohen 2009). With the energy s(t) of
+// the direct sound in a band and the decay rate β = ln(10⁶)/T60, the
+// recording holds
+//
+//	P(t) = s(t) + (s * ρ)(t)/D + N,  ρ(t) = β·exp(−β·(t − gap)) for t > gap
+//
+// where D is the ratio of the energies of the direct sound and the
+// reverberation, since ρ has the energy 1. The paper uses the relation to
+// predict the late energy from a known DRR; here it is solved for D. With an
+// unknown s it does not determine D: a source that fades like a room explains
+// any recording without one. What decides is that a source starts and stops
+// faster than a room: after an onset the energy of a held sound builds up by
+// the factor 1 + 1/D, and when the source stops it drops to the part 1/(1 + D)
+// and decays from there.
+//
+//  1. Events. In frames of 10 ms, per octave band and above the highest one,
+//     the energy between two onsets (onset.Detect) is fitted with the model
+//     for a source that starts at once, is held for a time, may fall while it
+//     is held, and stops at once or with a release. For every D on a grid
+//     from −20 to 24 dB the cost is the least over the shapes. A frame counts
+//     by its energy: in the logarithm alone, the end of a decay, where rooms
+//     leave the exponential, outweighs the direct sound.
+//  2. Pooling. The costs of the events are bounded and added. The ratio of a
+//     band is a level common to all bands, plus what its T60 adds (a tail
+//     that starts white holds energy in proportion to its T60, the
+//     colouration convention of docs/research.md §1.2), plus a deviation of
+//     2 dB. The common level has a prior of 0 ± 8 dB.
+//  3. Coherence. Two channels hold the same direct sound, but for a delay and a
+//     level, and reverberation that differs. The coherence of the two, summed
+//     over time and over the bins of a band at the delay that makes it
+//     largest, is then Γ = 1/√((1 + 1/D₀)(1 + 1/D₁)), so 1/D = 1/Γ − 1 for a
+//     pair of equal ratios (Jeub et al. 2011; Schwarz and Kellermann 2015). It
+//     enters step 2 as one more cost, with a standard deviation of 1 dB from
+//     700 Hz on and 4 dB below. It needs no onset, no decay and no T60.
+//  4. Band. Over a whole recording the reverberation only multiplies the
+//     spectrum of the source by 1 + 1/D per band. Divided by that, the
+//     spectrum of the recording gives the band that the source excites, by
+//     metrics.ExcitedBand.
+//  5. Reading. The ratios of the bands are averaged as energies, by the
+//     excited width in Hz. That is EnergyRatio. The score DRRBand reads the
+//     same response lower, because a direct path limited to a band rings and
+//     its window opens at the centre of the pulse; that loss follows from the
+//     band alone and is applied to give DRR.
+//
+// What the coherence assumes about the microphones, whose spacing is not
+// known: that the reverberation is incoherent from 700 Hz on, which holds
+// for a diffuse field from a spacing of about 0.25 m on, and for two tails of
+// an artificial reverberation at any frequency. Closer microphones read a
+// DRR that is too high. A pair and a stereo tail are not told apart. Two
+// channels with a coherence above 0.99 count as copies of one and are read as
+// one channel. The coherence loses its hold at a high DRR (Braun et al. 2018):
+// near 1 the ratio follows from a small difference, so with the cap at 20 dB.
+//
+// A recording has no DRR (NaN with a Status) if no band has a T60 that both
+// estimators find and fewer than half of the bands have any (steady sounds,
+// dry clicks and stopped notes); if the levels at single frequencies fall along
+// straight lines, which partials of an instrument do and a room does not
+// (sourceDecays; dry plucked tones and faded notes, whose T60 both estimators
+// read with high confidence); or if the ratio comes out above 20 dB.
+//
+// Gap. The autocorrelations of the events, whitened, are averaged: the response
+// is the same in each, the source is not. The first lag that stands out is a
+// reflection, and the gap is not longer than that. This needs a broadband
+// source that is not periodic, a ratio above 0 dB and a reflection of a tenth
+// of the direct sound. In all other recordings nothing narrows the gap, and
+// the interval is the range of plausible rooms (RoomEstimate.GapHeard).
+//
+// # Intervals
+//
+// The intervals are meant to hold the true value in 90 % of the cases.
+//
+//   - DRR and EnergyRatio: ± factor·√(floor² + Spread²) around the energy
+//     ratio, with a floor and a factor of their own for one and for two
+//     channels. Spread, the part that comes from the recording, is the
+//     standard deviation of the common level of step 2. It does not know how
+//     far a room is from the model. That part is calibrated: the factor is
+//     the 90 % quantile (split conformal) of the errors over the tails or
+//     the rooms of a development set of bench, whichever is larger
+//     (TestParamsDRRCalibration), so it is right for recordings like those. A
+//     median interval is 14 dB wide for one channel and 10 dB for two, of
+//     which the Spread alone, at ±1.6 of it, would explain 4 and 3 dB.
+//   - Gap: 1 to 16 ms, the range of plausible rooms and not of this one. Only
+//     the upper end can come from the recording.
+//   - ChannelDelay: the lags at which the coherence reaches 85 % of its
+//     largest value. This is not calibrated; it held the true delay of about
+//     four in five pairs of the bench. A periodic source leaves several lags.
+//
+// # Deviations of EstimateRoom from the papers
+//
+// Habets, Gannot and Cohen (2009) derive an estimator of the late spectral
+// variance per STFT bin and frame from the T60 and the DRR, which they take as
+// given. Here the DRR is the unknown, the energy is that of octave bands, and
+// the source is a set of shapes. Jeub, Nelke, Beaugeant and Vary (2011) and
+// Schwarz and Kellermann (2015) estimate the coherent-to-diffuse ratio per bin
+// and frame, with the coherence sinc(2πfd/c) of a diffuse field for the known
+// spacing d. Here the spacing is not known, the diffuse coherence is taken as 0
+// and the low bands are trusted less, and one value is formed over the whole
+// recording, because the sum over many bins is what makes the reflections of
+// one response cancel. The bias of the coherence estimators at high ratios is
+// described by Braun et al. (2018), a paper that was available here only as
+// its abstract. The task and its difficulty for one channel are those of the ACE
+// challenge (Eaton et al. 2016), whose best single-channel methods were
+// trained, and of Mack, Deng and Habets (2020), who train a network that
+// estimates masks of the direct and the reverberant part; nothing of that is
+// used here.
+//
+// # Deviations of the T60 estimators from the papers
 //
 // Wen, Habets and Naylor (2008) fit a line to the log energy of every STFT
 // bin over short spans, take the variance of the negative side of the
@@ -200,4 +311,15 @@
 // power in the tests), and it takes a stationary signal without pauses for
 // noise, so a steady tone or legato playing gives StatusNoEnergy in the
 // bands it fills.
+//
+// EstimateRoom inherits these limits, since it takes the T60 as known. Its own:
+// one channel holds little about the DRR, with a median error of 2.3 dB on the
+// tails and 3.4 dB in the rooms of the sweep of bench, against 1.2 and 1.7 dB
+// for two. Reflections within the first 10 ms merge with the direct sound, so
+// the DRR of rooms reads about 1 dB high, and more where it is below −7 dB. A
+// noise that fades out cannot be told from noise in a room, in one channel. A
+// room whose DRR is above about 8 dB can pass for dry if the source decays on
+// its own. A delay between the channels beyond 1.7 ms makes the pair read as
+// strongly reverberant. The result depends slightly on the level of the
+// recording (0.02 dB for a factor of 1000), because EstimateT60 does.
 package params
