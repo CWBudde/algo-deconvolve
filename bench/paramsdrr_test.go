@@ -30,23 +30,26 @@ import (
 // and 45 pairs), no estimate missing:
 //
 //	            tails                rooms
-//	(a)  1.47 dB, held        2.59 dB, held
-//	(b)  1.47 of 2.57, held   2.59 of 2.54, MISSED
+//	(a)  1.49 dB, held        2.59 dB, held
+//	(b)  1.49 of 2.57, held   2.59 of 2.54, MISSED
 //	(c)  93.3 %, held         91.1 % (82 of 90), held
-//	(d)  10.97 dB, MISSED     10.97 dB, MISSED
+//	(d)  10.98 dB, MISSED     10.99 dB, MISSED
 //	(e)  100 %, held          100 %, held
 //
 // The two kinds of recording differ more than the classes: one channel reads
-// within 2.3 dB (tails) and 3.4 dB (rooms) in the median with intervals of
+// within 2.3 dB (tails) and 3.5 dB (rooms) in the median with intervals of
 // 14 dB, a pair within 1.1 and 1.9 dB with intervals of 10.8 dB. The width is
 // that which the development set needs for a coverage of 90 % in either class:
 // (d) is given up for (c). The missed parts are pinned to what is measured and
 // not held to the target.
 //
-// This is the second measurement. In the first, before a review found two
+// This is the third measurement. In the first, before a review found two
 // faults in the handling of the two channels, the same parts were held and
 // missed: 1.50 and 2.57 dB for (a), 93.3 and 90.0 % for (c), 10.14 and
-// 10.07 dB for (d). Nothing was changed because of either.
+// 10.07 dB for (d). After the second (1.47 and 2.59 dB, 93.3 and 91.1 %, twice
+// 10.97 dB) the noise floors were moved to restoration.MinimumStatistics of
+// algo-dsp and the interval factor for one channel derived again on the
+// development set. Nothing was changed because of a figure of the sweep.
 
 // drrLowSteps are the steps of the DRR that are also measured at 10 and 20 dB
 // SNR, without a criterion.
@@ -150,7 +153,7 @@ func selectDRR(cells []drrCell, sel func(drrCell) bool) []drrCell {
 
 // TestParamsDRRCriterion scores params.EstimateRoom on the sweep by the rules at
 // the top of this file. Two parts of the criterion are MISSED: (b) for the
-// rooms, by 0.05 dB, and (d) for both classes, by 0.97 dB.
+// rooms, by 0.05 dB, and (d) for both classes, by 1.0 dB.
 func TestParamsDRRCriterion(t *testing.T) {
 	t.Parallel()
 
@@ -235,37 +238,37 @@ type drrPin struct {
 // the sustained chords.
 var drrPins = map[string][]drrPin{
 	"tails": {
-		{0, 1.47, 5.14, 0.933, 10.97, 1},
-		{0, 2.29, 5.05, 0.889, 14.21, 1},
+		{0, 1.49, 5.14, 0.933, 10.98, 1},
+		{0, 2.30, 5.05, 0.889, 14.37, 1},
 		{0, 1.07, 4.64, 0.978, 10.81, 1},
 	},
 	"rooms": {
-		{0, 2.59, 5.07, 0.911, 10.97, 1},
-		{0, 3.44, 5.07, 0.933, 14.07, 1},
-		{0, 1.94, 4.59, 0.889, 10.71, 1},
+		{0, 2.59, 5.07, 0.911, 10.99, 1},
+		{0, 3.47, 5.07, 0.933, 14.23, 1},
+		{0, 1.90, 4.59, 0.889, 10.72, 1},
 	},
 	"other tails": {
-		{3, 2.07, 5.00, 0.75, 10.81, 0.85},
-		{0, 2.29, 5.00, 1, 11.00, 1},
-		{5, 4.27, 5.25, 0.667, 19.20, 0.722},
+		{3, 2.19, 5.00, 0.75, 10.82, 0.85},
+		{0, 1.81, 5.00, 1, 11.05, 1},
+		{5, 4.26, 5.25, 0.667, 19.41, 0.722},
 	},
 	"other rooms": {
-		{2, 1.91, 3.90, 0.90, 10.85, 0.90},
-		{0, 2.88, 3.34, 0.95, 11.12, 1},
-		{6, 3.97, 4.67, 0.611, 11.01, 0.667},
+		{2, 1.94, 3.90, 0.90, 10.92, 0.90},
+		{0, 2.77, 3.34, 0.95, 11.17, 1},
+		{6, 3.96, 4.67, 0.611, 11.01, 0.667},
 	},
 	"Grid tails": {
-		{1, 1.49, 0.52, 0.909, 14.50, 0.982},
-		{1, 1.49, 0.52, 0.909, 14.50, 0.982},
+		{1, 1.57, 0.52, 0.909, 14.69, 0.982},
+		{1, 1.57, 0.52, 0.909, 14.69, 0.982},
 	},
 	"Grid rooms": {
-		{2, 3.15, 4.84, 0.733, 11.92, 0.933},
-		{2, 3.47, 6.30, 0.75, 14.46, 0.90},
+		{2, 3.21, 4.84, 0.733, 12.23, 0.933},
+		{2, 3.62, 6.30, 0.75, 14.32, 0.90},
 		{0, 2.72, 3.14, 0.70, 10.70, 1},
 	},
 	"Grid halls": {
-		{0, 3.08, 2.22, 0.80, 16.09, 1},
-		{0, 3.08, 2.22, 0.80, 16.09, 1},
+		{0, 3.17, 2.22, 0.80, 16.97, 1},
+		{0, 3.17, 2.22, 0.80, 16.97, 1},
 	},
 }
 

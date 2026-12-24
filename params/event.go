@@ -271,31 +271,9 @@ func (k decayKernel) apply(out, s []float64) {
 	}
 }
 
-// lowestMean returns the lowest mean of p over ten frames, without the first
-// and the last fifth of a second: the noise floor of a band.
-func lowestMean(p []float64) float64 {
-	const length, edge = 10, 20
-
-	lowest := math.Inf(1)
-
-	for i := edge; i+length < len(p)-edge; i++ {
-		sum := 0.0
-		for _, v := range p[i : i+length] {
-			sum += v
-		}
-
-		lowest = math.Min(lowest, sum/length)
-	}
-
-	if math.IsInf(lowest, 1) {
-		return 0
-	}
-
-	return lowest
-}
-
-// eventCurves fits the event model to the frame energies p of one band and
-// returns one cost curve per event that the band holds. onsets are the
+// eventCurves fits the event model to the frame energies p of one band with
+// the noise power floor (noiseFloor) and returns one cost curve per event that
+// the band holds. onsets are the
 // onsets in frames, t60 the reverberation time of the band in seconds, width
 // its bandwidth in Hz and dt the length of a frame in seconds.
 //
@@ -310,10 +288,9 @@ func lowestMean(p []float64) float64 {
 // over the shapes S and the level A. Each bin counts by its variance and by
 // the energy it holds, relative to the loudest, because the ratio is one of
 // energies.
-func eventCurves(p []float64, onsets []int, t60, width, dt float64) []curve {
+func eventCurves(p []float64, floor float64, onsets []int, t60, width, dt float64) []curve {
 	beta := ln10e6 / t60
 	kernel := newDecayKernel(beta, dt)
-	floor := lowestMean(p)
 
 	// Events of one length share the binned shapes.
 	sets := map[int]*shapeSet{}
@@ -540,25 +517,26 @@ func (f *eventFit) run(set *shapeSet) curve {
 }
 
 // channelCurves returns the cost curves of the events of one channel per band
-// of frameEnergies. t60 holds one reverberation time per octave band. Above
+// of frameEnergies. floors holds the noise power of every band and t60 one
+// reverberation time per octave band. Above
 // the highest octave band no T60 is estimated; there the cost is averaged
 // over three values, that of the octave below times 1, 0.4 and 0.15, since the
 // air and the walls shorten the decay with the frequency. The result is
 // [band][candidate][event].
-func channelCurves(energies [][]float64, edges []float64, onsets []int, t60 []float64, dt float64) [][][]curve {
+func channelCurves(energies [][]float64, floors, edges []float64, onsets []int, t60 []float64, dt float64) [][][]curve {
 	out := make([][][]curve, len(energies))
 
 	for b, p := range energies {
 		width := edges[b+1] - edges[b]
 
 		if b < len(t60) {
-			out[b] = [][]curve{eventCurves(p, onsets, t60[b], width, dt)}
+			out[b] = [][]curve{eventCurves(p, floors[b], onsets, t60[b], width, dt)}
 
 			continue
 		}
 
 		for _, share := range []float64{1, 0.4, 0.15} {
-			out[b] = append(out[b], eventCurves(p, onsets, share*t60[len(t60)-1], width, dt))
+			out[b] = append(out[b], eventCurves(p, floors[b], onsets, share*t60[len(t60)-1], width, dt))
 		}
 	}
 

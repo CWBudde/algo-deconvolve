@@ -820,7 +820,12 @@ func TestRoomFrameDrift(t *testing.T) {
 		t.Errorf("the second half finds %d events, the first %d", late, early)
 	}
 
-	curves := eventCurves(p, onsets, 0.5, edges[6]-edges[5], frameTime(rate))
+	floors, err := noiseFloor(energies, frameTime(rate))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	curves := eventCurves(p, floors[5], onsets, 0.5, edges[6]-edges[5], frameTime(rate))
 	if len(curves) < half {
 		t.Errorf("%d events of %d onsets", len(curves), len(onsets))
 	}
@@ -920,7 +925,7 @@ func TestEventCurves(t *testing.T) {
 			p[i] = 1e-9 + s[i] + p[i]*math.Pow(10, -ratio/10)
 		}
 
-		curves := eventCurves(p, []int{20, 90, 180}, t60, 700, dt)
+		curves := eventCurves(p, 1e-9, []int{20, 90, 180}, t60, 700, dt)
 		if len(curves) != 3 {
 			t.Fatalf("%d curves for 3 events", len(curves))
 		}

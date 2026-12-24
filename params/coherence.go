@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/cwbudde/algo-dsp/dsp/stft"
+	"github.com/cwbudde/algo-vecmath"
 )
 
 const (
@@ -123,8 +124,8 @@ func (c *coherence) median() float64 {
 
 // measureCoherence measures the cross spectrum of the channels a and b over
 // the whole recording, summed over the frames and over the bins of a band.
-// The stationary noise, the lowest mean over 16 frames per bin, is taken off
-// the powers. The channels are first shifted against each other by the
+// The stationary noise per bin, by minimum statistics, is taken off the
+// powers. The channels are first shifted against each other by the
 // delay found, since frames that hold different stretches of the sound
 // would lose coherence, and measured again. Where the correlation is larger
 // with one channel inverted, that is taken as the wiring and not as
@@ -164,7 +165,7 @@ func coherenceNear(a, b []float64, fs float64, edges []float64) (*coherence, err
 		nfft *= 2
 	}
 
-	cross, powers, err := crossSpectrum(a, b, nfft)
+	cross, powers, err := crossSpectrum(a, b, fs, nfft)
 	if err != nil {
 		return nil, err
 	}
@@ -262,27 +263,33 @@ func coherenceNear(a, b []float64, fs float64, edges []float64) (*coherence, err
 
 // crossSpectrum returns the sum over the frames of conj(a)·b, whose phase
 // falls with the frequency if b is late, and of the two powers above their
-// stationary noise.
-func crossSpectrum(a, b []float64, nfft int) ([]complex128, [2][]float64, error) {
-	const mean = 16
-
+// stationary noise (noiseFloor), per bin.
+func crossSpectrum(a, b []float64, fs float64, nfft int) ([]complex128, [2][]float64, error) {
 	var powers [2][]float64
 
-	t, err := stft.New(nfft, nfft/2, stft.WithCenter(stft.PadNone))
+	hop := nfft / 2
+
+	t, err := stft.New(nfft, hop, stft.WithCenter(stft.PadNone))
 	if err != nil {
 		return nil, powers, fmt.Errorf("params: cross spectrum: %w", err)
 	}
 
 	bins, frames := t.Bins(), t.FrameCount(len(a))
 	cross := make([]complex128, bins)
+
+	if frames == 0 {
+		return cross, [2][]float64{make([]float64, bins), make([]float64, bins)}, nil
+	}
+
 	spectra := [2][]complex128{make([]complex128, bins), make([]complex128, bins)}
 
-	var floors, running [2][]float64
+	// The power of every bin over the frames.
+	var tracks [2][][]float64
 
-	for c := range powers {
-		powers[c], floors[c], running[c] = make([]float64, bins), make([]float64, bins), make([]float64, bins)
-		for k := range floors[c] {
-			floors[c][k] = math.Inf(1)
+	for c := range tracks {
+		tracks[c] = make([][]float64, bins)
+		for k := range tracks[c] {
+			tracks[c][k] = make([]float64, frames)
 		}
 	}
 
@@ -294,17 +301,7 @@ func crossSpectrum(a, b []float64, nfft int) ([]complex128, [2][]float64, error)
 			}
 
 			for k, v := range spectra[c] {
-				p := real(v)*real(v) + imag(v)*imag(v)
-				powers[c][k] += p
-				running[c][k] += p / mean
-			}
-
-			if (m+1)%mean == 0 {
-				for k, v := range running[c] {
-					floors[c][k] = math.Min(floors[c][k], v)
-				}
-
-				clear(running[c])
+				tracks[c][k][m] = real(v)*real(v) + imag(v)*imag(v)
 			}
 		}
 
@@ -314,10 +311,14 @@ func crossSpectrum(a, b []float64, nfft int) ([]complex128, [2][]float64, error)
 	}
 
 	for c := range powers {
-		for k := range powers[c] {
-			if !math.IsInf(floors[c][k], 1) {
-				powers[c][k] = math.Max(0, powers[c][k]-float64(frames)*floors[c][k])
-			}
+		floors, err := noiseFloor(tracks[c], float64(hop)/fs)
+		if err != nil {
+			return nil, powers, err
+		}
+
+		powers[c] = make([]float64, bins)
+		for k, track := range tracks[c] {
+			powers[c][k] = math.Max(0, vecmath.Sum(track)-float64(frames)*floors[k])
 		}
 	}
 
