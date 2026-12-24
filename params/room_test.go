@@ -300,6 +300,35 @@ func TestRoomInvariance(t *testing.T) {
 	}
 }
 
+// TestRoomLevelOneChannel checks that the level of a recording of one channel
+// matters little. Without the scaling in prepare the onsets, and with them the
+// DRR of this case, move by 2.6 dB. The 0.4 dB that remain are not zero, so the
+// bound lies between the two.
+func TestRoomLevelOneChannel(t *testing.T) {
+	t.Parallel()
+
+	y := played(t, gates(8, 5), tailOf(t, 0.8, -3, 1, 77))
+	est := roomOf(t, y)
+
+	if est.Status != StatusOK {
+		t.Fatal(est.Status)
+	}
+
+	for _, gain := range []float64{1e-3, 1e3} {
+		scaled := slices.Clone(y[0])
+		for i := range scaled {
+			scaled[i] *= gain
+		}
+
+		got := roomOf(t, [][]float64{scaled})
+		t.Logf("gain %g: DRR %.2f dB, %.2f dB without it", gain, got.DRR.Value, est.DRR.Value)
+
+		if !(math.Abs(got.DRR.Value-est.DRR.Value) <= 1) {
+			t.Errorf("gain %g: DRR %.2f dB, want %.2f ± 1 dB", gain, got.DRR.Value, est.DRR.Value)
+		}
+	}
+}
+
 // TestRoomEqualChannels checks that a mono recording stored in two channels
 // is read as the mono recording: its channels are fully coherent, which must
 // not count as the absence of reverberation.
