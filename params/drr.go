@@ -72,6 +72,11 @@ func (est *RoomEstimate) fillDRR(y [][]float64, t60s []*FusedT60, co *coherence)
 			return err
 		}
 
+		floors, err := noiseFloor(energies, frameTime(fs))
+		if err != nil {
+			return err
+		}
+
 		at, err := onsetFrames(x, fs)
 		if err != nil {
 			return err
@@ -79,7 +84,7 @@ func (est *RoomEstimate) fillDRR(y [][]float64, t60s []*FusedT60, co *coherence)
 
 		onsets = append(onsets, at)
 
-		heard += evidence.addEvents(channelCurves(energies, edges, at, own, frameTime(fs)), len(y))
+		heard += evidence.addEvents(channelCurves(energies, floors, edges, at, own, frameTime(fs)), len(y))
 	}
 
 	if heard == 0 {
@@ -505,7 +510,7 @@ const (
 	// TestParamsDRRCalibration in bench derives the numbers from its
 	// development set.
 	spreadFloorMono   = 0.9
-	widthFactorMono   = 4.5
+	widthFactorMono   = 4.55
 	spreadFloorStereo = 2.5
 	widthFactorStereo = 2.05
 

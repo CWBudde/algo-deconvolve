@@ -3,7 +3,6 @@ package params
 import (
 	"fmt"
 	"math"
-	"slices"
 
 	"github.com/cwbudde/algo-dsp/dsp/stft"
 )
@@ -19,6 +18,10 @@ const (
 	// so that the noise does not roughen it.
 	decayRangeDB  = 40.0
 	decayMarginDB = 15.0
+	// noiseBelowDB puts the reference of decayMarginDB below the mean noise
+	// power: 7.9 dB, 5 dB above the 5 % quantile of the periodogram of a
+	// stationary noise, with which the margin was chosen.
+	noiseBelowDB = 7.9
 	// decayRoughnessDB separates the decays of a source from those of a
 	// room; see sourceDecays.
 	decayRoughnessDB = 0.4
@@ -82,7 +85,12 @@ func sourceDecays(x []float64, fs float64) (bool, error) {
 		}
 	}
 
-	least := noiseLevel(levels) + decayMarginDB
+	quiet, err := quietLevel(levels, float64(nfft/framesPerWindow)/fs)
+	if err != nil {
+		return false, err
+	}
+
+	least := quiet + decayMarginDB
 
 	var rough []float64
 
@@ -109,29 +117,33 @@ func sourceDecays(x []float64, fs float64) (bool, error) {
 	return median(rough) < decayRoughnessDB, nil
 }
 
-// noiseLevel returns a level in dB that the noise of the recording rarely
-// exceeds: 5 dB above the median over the bins of the 5 % quantile over time.
-func noiseLevel(levels [][]float64) float64 {
+// quietLevel returns a level in dB that the noise of the recording exceeds in
+// most frames by little: noiseBelowDB under the median over the bins of the
+// noise power by noiseFloor. hop is the time in seconds between the frames.
+func quietLevel(levels [][]float64, hop float64) (float64, error) {
 	const spacing = 16
 
-	var quiet []float64
-
-	track := make([]float64, len(levels))
+	var tracks [][]float64
 
 	for k := spacing; k < len(levels[0]); k += spacing {
+		track := make([]float64, len(levels))
 		for m := range levels {
-			track[m] = levels[m][k]
+			track[m] = math.Pow(10, levels[m][k]/10)
 		}
 
-		slices.Sort(track)
-		quiet = append(quiet, quantile(track, 0.05))
+		tracks = append(tracks, track)
 	}
 
-	if len(quiet) == 0 {
-		return math.Inf(-1)
+	if len(tracks) == 0 {
+		return math.Inf(-1), nil
 	}
 
-	return median(quiet) + 5
+	floors, err := noiseFloor(tracks, hop)
+	if err != nil {
+		return 0, err
+	}
+
+	return dB(median(floors)+1e-30) - noiseBelowDB, nil
 }
 
 // lineDeviation fits a straight line to the levels of bin k and returns by how

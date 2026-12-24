@@ -319,12 +319,12 @@
 //
 // EstimateRoom inherits these limits, since it takes the T60 as known. Its own:
 // one channel holds little about the DRR, with a median error of 2.3 dB on the
-// tails and 3.4 dB in the rooms of the sweep of bench, against 1.1 and 1.9 dB
+// tails and 3.5 dB in the rooms of the sweep of bench, against 1.1 and 1.9 dB
 // for two. Reflections within the first 10 ms merge with the direct sound, so
 // the DRR of rooms reads about 1 dB high, and more where it is below −7 dB. A
 // noise that fades out cannot be told from noise in a room, in one channel. A
 // room whose DRR is above about 8 dB can pass for dry if the source decays on
 // its own. A delay between the channels beyond 1.7 ms makes the pair read as
 // strongly reverberant. The result depends slightly on the level of the
-// recording (0.02 dB for a factor of 1000), because EstimateT60 does.
+// recording (0.02 to 0.4 dB for a factor of 1000), because EstimateT60 does.
 package params
