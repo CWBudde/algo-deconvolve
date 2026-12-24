@@ -225,13 +225,15 @@
 //     the 90 % quantile (split conformal) of the errors over the tails or
 //     the rooms of a development set of bench, whichever is larger
 //     (TestParamsDRRCalibration), so it is right for recordings like those. A
-//     median interval is 14 dB wide for one channel and 10 dB for two, of
-//     which the Spread alone, at ±1.6 of it, would explain 4 and 3 dB.
+//     median interval is 14 dB wide for one channel and 11 dB for two, of
+//     which the Spread alone, at ±1.6 of it, would explain 4 and 3 dB. On the
+//     rooms of bench.Grid, some with a DRR far below −10 dB in their band, the
+//     intervals hold 73 % of the true values, on its halls 80 %.
 //   - Gap: 1 to 16 ms, the range of plausible rooms and not of this one. Only
 //     the upper end can come from the recording.
 //   - ChannelDelay: the lags at which the coherence reaches 85 % of its
 //     largest value. This is not calibrated; it held the true delay of about
-//     four in five pairs of the bench. A periodic source leaves several lags.
+//     three in four pairs of the bench. A periodic source leaves several lags.
 //
 // # Deviations of EstimateRoom from the papers
 //
@@ -317,7 +319,7 @@
 //
 // EstimateRoom inherits these limits, since it takes the T60 as known. Its own:
 // one channel holds little about the DRR, with a median error of 2.3 dB on the
-// tails and 3.4 dB in the rooms of the sweep of bench, against 1.2 and 1.7 dB
+// tails and 3.4 dB in the rooms of the sweep of bench, against 1.1 and 1.9 dB
 // for two. Reflections within the first 10 ms merge with the direct sound, so
 // the DRR of rooms reads about 1 dB high, and more where it is below −7 dB. A
 // noise that fades out cannot be told from noise in a room, in one channel. A
