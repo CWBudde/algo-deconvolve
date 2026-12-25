@@ -22,8 +22,8 @@ Every item carries up to three lines:
 - **Default definition of "direct sound"**: A (anechoic, IR includes a unit
   direct path) or B (direct + early kept in the dry signal), §3. The proposal is
   A, with B as an option. Decided so far (2026-12-19): the bench stores its
-  ground truth by A; B follows from that pair. The default of the public API is
-  still open.
+  ground truth by A; B follows from that pair. Decided (2026-12-25): the
+  public API (`Split`, item 2.5) returns A by default; B stays a later option.
 - **Scope of v0.1**: mono and stereo recordings of one source in one room (§4,
   cases a–c). Full mixes only after source separation; `algo-separate` is still
   a skeleton, so this is not near.
@@ -1008,7 +1008,7 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       +0.77 and +0.88 dB, so the step at 63 Hz grew by 0.3 dB. The cost is
       item 1.8. Left open as before: echo density (0.16), Gaussian noise
       (0.17), dark velvet noise and non-exponential decays; new: 0.18.
-- [ ] 2.5 `dereverb` — Late-reverb PSD from `T60(f)` and `DRR`, and
+- [x] 2.5 `dereverb` — Late-reverb PSD from `T60(f)` and `DRR`, and
       spectral-gain dereverberation for `ŝ` with a gain floor and an "amount"
       parameter. First end-to-end `Split`.
       **Refs:** Lebart 2001; Habets 2010; Braun 2016 (the parameter-free
@@ -1019,6 +1019,54 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       rule if its interface fits, else extend it upstream.
       **Done when:** SI-SDR of `ŝ` improves over the trivial split on every
       scenario with `DRR < 5 dB`, and never falls on the dry control scenario.
+      (2026-12-25) — decided, for what the "Done when" leaves open. The
+      blind estimate finds no room in 15 of the 22 sustained chords, so
+      "every scenario" cannot be met. (a) The five sparse kinds count from
+      30 dB SNR on, 85 scenarios; each improves, and one without an estimate
+      counts as missed. (b) For tails and for rooms the median gain is at
+      least half that of the same suppression told the true `T60` and `DRR`.
+      (c) No dry control falls. (d) No sustained chord falls by more than
+      0.5 dB. The rest is reported.
+      (2026-12-25) — done, by decision: (b), (c) and (d) hold, (a) is missed
+      by three scenarios, which are accepted as deviations
+      (algo-deconvolve#14). `deconvolve.Split` returns the direct sound and
+      one response per channel; `dereverb` estimates the late reverberation
+      from `T60(f)` and `DRR` (after Habets 2009) and applies the new
+      `restoration.SpectralGain` of `algo-dsp` v0.20.0, at most 12 dB. The
+      settings come from a development set. Recounted by me with an SI-SDR
+      of my own: 82 of 85 improve; median gain, tails / rooms, +0.91 /
+      +1.11 dB, against +1.10 / +1.24 dB when told the room; the largest
+      fall of a chord is 0.04 dB. The three misses: hard and soft notes in
+      the hall of 1.2 s (−15.2 and −0.8 dB from −36.6 and −26.8 dB), where
+      the suppression told the true room falls as well, and the soft notes
+      in the tail of 0.3 s, which get no room estimate and come back
+      unchanged.
+      On 280 recordings of mine that are not in the repository (random
+      tails and rooms, one and two channels): all 80 voice-like ones
+      improve, as do all 80 sparse ones in tails and 70 of 80 in rooms; the
+      40 chords fall by at most 0.10 dB. The three falls of more than
+      0.5 dB start below −15 dB.
+      The weakness found there is a dry voice, item 2.6. The gains are
+      small, and the true room adds little: more has to come from Phase 4.
+- [ ] 2.6 `params`, `bench` — A dry voice must not read as a room. Found in
+      the check of 2.5: of 8 dry voice-like recordings (pulse train through
+      moving resonances, syllables of 80 to 350 ms, 40 dB SNR) 3 get an
+      estimate, of +11 to +17 dB, and `Split` lowers their SI-SDR from 40 dB
+      to 25, 32 and 37 dB. The dry controls of the bench hold no such
+      source, so nothing there shows it; 2.3 had seen one of 6. Dry and
+      reverberant voice-like sources join the bench, with seeds of their
+      own for the development set, and `EstimateRoom` returns no estimate
+      for the dry ones. Decided (2026-12-25): this comes before Phase 3.
+      **Done when:** no dry voice-like scenario falls under `Split`; the
+      criterion of 2.5 holds and misses the same parts as before; and the
+      parts of 2.3 that hold still do, measured again.
+- [ ] 2.7 `dereverb` — The parameter-free alternative as a comparison: the
+      late-reverb PSD from relative convolutive transfer functions, tracked
+      without `T60` or `DRR`. Split off from 2.5 (2026-12-25). It could also
+      serve recordings without a room estimate, if it leaves the dry controls
+      and the sustained chords alone.
+      **Refs:** Braun 2016.
+      **Done when:** it is scored next to 2.5 on the same scenarios.
 
 ## Phase 3: Web demo
 
@@ -1026,7 +1074,8 @@ A browser demo in the manner of the
 [algo-dsp demo](https://cwbudde.github.io/algo-dsp/):
 the showcase and the integration test of the public API. Every public layer is
 either shown in the demo or listed in `web/README.md` as out of scope. Starts as
-soon as 2.5 gives an end-to-end `Split`; every later phase adds its layer to it.
+soon as 2.5 gives an end-to-end `Split` and 2.6 keeps a dry voice out of it;
+every later phase adds its layer to it.
 
 - [ ] 3.1 `web` skeleton — `web/` (`index.html`, `styles.css`, ES modules),
       `web/wasm/main.go` behind `//go:build js && wasm` exporting one global
