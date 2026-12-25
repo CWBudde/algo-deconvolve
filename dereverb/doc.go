@@ -91,8 +91,10 @@
 // # Limits
 //
 // Stationary noise is not reverberation, but the model does not know it: it
-// takes noise for a source in the room. In steady noise the gain settles at
-// about √(1 − (1 − c₀)/(1 + D)) with D the ratio of the bin, and it falls to
+// takes noise for a source in the room. For a steady power the gain settles at
+// √(1 − (1 − c₀)/(1 + D)) with D the ratio of the bin (−2.5 dB for a T60 of
+// 0.8 s and a DRR of 0 dB); noise, whose power scatters, reads up to 1 dB away
+// from that (−3.4 dB there, TestSteadyNoise). The gain falls to
 // the largest attenuation after a loud sound, so the noise in the pauses is
 // lower than the noise under the sound. No gain is above 1: noise is never
 // amplified. Subtracting a noise floor (restoration.MinimumStatistics) from P
