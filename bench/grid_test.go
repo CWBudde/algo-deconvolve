@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"sync"
 	"testing"
+
+	"github.com/cwbudde/algo-deconvolve/params"
 )
 
 // gridCase is one scenario of Grid as rendered once for all tests of the
@@ -76,6 +78,38 @@ func gridCases(t *testing.T) []gridCase {
 	}
 
 	return gridRendered
+}
+
+var (
+	roomEstimatesOnce sync.Once
+	roomEstimates     []*params.RoomEstimate
+	errRoomEstimates  error
+)
+
+// gridRoomEstimates returns params.EstimateRoom of every scenario of Grid, in the order
+// of gridCases, estimated once per test binary. The estimates are shared: a
+// test must only read them.
+func gridRoomEstimates(t *testing.T) []*params.RoomEstimate {
+	t.Helper()
+
+	grid := gridCases(t)
+
+	roomEstimatesOnce.Do(func() {
+		roomEstimates = make([]*params.RoomEstimate, len(grid))
+		errRoomEstimates = drrParallel(len(grid), func(i int) error {
+			var err error
+
+			roomEstimates[i], err = params.EstimateRoom(grid[i].Case.Y, grid[i].Case.SampleRate, params.T60Options{})
+
+			return err
+		})
+	})
+
+	if errRoomEstimates != nil {
+		t.Fatal(errRoomEstimates)
+	}
+
+	return roomEstimates
 }
 
 // checkUnchanged fails the test if the samples of the shared case differ

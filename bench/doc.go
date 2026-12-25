@@ -72,6 +72,12 @@
 // and the blind gap (PLAN item 2.3) on a sweep of the DRR and on Grid, and
 // TestParamsDRRCalibration derives their intervals on a development set.
 //
+// Split is the first blind estimator of both ŝ and ĥ, deconvolve.Split of the
+// library (PLAN item 2.5). TestSplitCriterion scores its ŝ on Grid against
+// TrivialSplit and against the same suppression told the true room,
+// TestSplitScores its ĥ next to the baselines, and TestSplitDevelopment compares
+// its settings on the development set.
+//
 // # Module
 //
 // The package is a module of its own, so that algo-acoustics does not become a
