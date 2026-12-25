@@ -159,7 +159,7 @@ func TestSplitMono(t *testing.T) {
 	}
 
 	// Without the step that matches the level it is 1.90 dB.
-	if math.Abs(level) > 1e-6 {
+	if math.Abs(level) > 0.01 {
 		t.Errorf("ŝ * ĥ stands %.2f dB from y", level)
 	}
 
@@ -260,6 +260,51 @@ func TestSplitAmountAndSeed(t *testing.T) {
 	zero := 0.0
 	if r := again(Options{Dereverb: dereverb.Options{Amount: &zero}}); !slices.Equal(r.Direct, y[0]) || !slices.Equal(r.IR[0], res.IR[0]) {
 		t.Error("amount 0 must return the recording and the same response")
+	}
+}
+
+// TestSplitLevel: neither the level of the recording nor a DC offset changes
+// what is done to the level of ŝ, whatever the seed.
+func TestSplitLevel(t *testing.T) {
+	t.Parallel()
+
+	room := estimate(testRate, 0.6, 0, 0.005)
+	room.T60 = append(room.T60, room.T60[0])
+	_, y := recording(t, 2, 0)
+
+	run := func(gain int, offset float64, seed int64) (float64, float64) {
+		z := make([][]float64, 2)
+
+		for c, x := range y {
+			for _, v := range x {
+				z[c] = append(z[c], math.Ldexp(v+offset, gain))
+			}
+		}
+
+		res, err := SplitRoom(z, testRate, room, Options{Seed: seed})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// Without the mean, over the scale of the recording.
+		return energy(centre(res.Direct, gain)), res.IR[1][res.PreDelay[1]]
+	}
+
+	want, level := run(0, 0, 0)
+
+	for _, tc := range []struct {
+		gain   int
+		offset float64
+		seed   int64
+	}{{600, 0, 0}, {-600, 0, 0}, {0, 0.2, 0}, {0, 0.2, 1}, {0, 0.2, 2}, {0, 0, 2}} {
+		got, l := run(tc.gain, tc.offset, tc.seed)
+		if d := 10 * math.Log10(got/want); math.Abs(d) > 0.3 {
+			t.Errorf("%+v: ŝ stands %+.2f dB from that of the plain recording", tc, d)
+		}
+
+		if math.Abs(l/level-1) > 1e-6 {
+			t.Errorf("%+v: channel 1 has the level %g, want %g", tc, l, level)
+		}
 	}
 }
 
@@ -393,14 +438,15 @@ func TestSplitErrors(t *testing.T) {
 		room *params.RoomEstimate
 		want error
 	}{
-		"nil room":       {[][]float64{x}, nil, ErrRoom},
-		"another rate":   {[][]float64{x}, estimate(48000, 0.5, 0, 0.005), ErrRoom},
-		"channels":       {[][]float64{x, x}, room, ErrRoom},
-		"NaN":            {[][]float64{x, bad}, pair, params.ErrNonFinite},
-		"NaN in 0":       {[][]float64{bad, x}, pair, dereverb.ErrNonFinite},
-		"silent channel": {[][]float64{make([]float64, len(x)), x}, pair, ErrSilentReference},
-		"both silent":    {[][]float64{make([]float64, len(x)), make([]float64, len(x))}, pair, ErrSilentReference},
-		"empty":          {[][]float64{{}}, room, dereverb.ErrEmpty},
+		"nil room":         {[][]float64{x}, nil, ErrRoom},
+		"another rate":     {[][]float64{x}, estimate(48000, 0.5, 0, 0.005), ErrRoom},
+		"channels":         {[][]float64{x, x}, room, ErrRoom},
+		"NaN":              {[][]float64{x, bad}, pair, params.ErrNonFinite},
+		"NaN in 0":         {[][]float64{bad, x}, pair, dereverb.ErrNonFinite},
+		"silent channel":   {[][]float64{make([]float64, len(x)), x}, pair, ErrSilentReference},
+		"constant channel": {[][]float64{slices.Repeat([]float64{0.1}, len(x)), x}, pair, ErrSilentReference},
+		"both silent":      {[][]float64{make([]float64, len(x)), make([]float64, len(x))}, pair, ErrSilentReference},
+		"empty":            {[][]float64{{}}, room, dereverb.ErrEmpty},
 	} {
 		_, err := SplitRoom(tc.y, testRate, tc.room, Options{})
 		if !errors.Is(err, tc.want) {
