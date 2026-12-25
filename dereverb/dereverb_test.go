@@ -87,7 +87,8 @@ func suppress(t *testing.T, x []float64, r Room, o Options) []float64 {
 	return y
 }
 
-func power(x []float64) float64 {
+// energy returns the sum of squares of x.
+func energy(x []float64) float64 {
 	sum := 0.0
 	for _, v := range x {
 		sum += v * v
@@ -235,7 +236,7 @@ func TestLatePSDTilt(t *testing.T) {
 func removed(x, y []float64) float64 {
 	from, to := int(1.05*testRate), int(1.5*testRate)
 
-	return levelDB(power(x[from:to]), power(y[from:to]))
+	return levelDB(energy(x[from:to]), energy(y[from:to]))
 }
 
 // TestSuppressMonotone checks that a larger T60, a lower DRR and a larger
@@ -280,7 +281,7 @@ func TestSuppressImproves(t *testing.T) {
 			d[i] = x[i] - s[i]
 		}
 
-		return levelDB(power(d), power(s))
+		return levelDB(energy(d), energy(s))
 	}
 
 	out := suppress(t, y, Room{SampleRate: testRate, T60: []float64{0.8}}, Options{})
@@ -355,24 +356,50 @@ func TestLargestAttenuation(t *testing.T) {
 }
 
 // TestSteadyNoise pins what the package comment says of stationary noise: a
-// constant gain, never above 1.
+// gain that does not move, below 1, and lower for a lower DRR.
 func TestSteadyNoise(t *testing.T) {
 	t.Parallel()
 
 	x := bursts(6, 7, [2]float64{0, 6})
-	y := suppress(t, x, Room{SampleRate: testRate, T60: []float64{0.8}, DRR: 0}, Options{})
 
-	var levels []float64
+	for _, tc := range []struct{ drr, want float64 }{{6, -1.62}, {0, -3.35}, {-6, -4.84}} {
+		y := suppress(t, x, Room{SampleRate: testRate, T60: []float64{0.8}, DRR: tc.drr}, Options{})
 
-	for at := testRate; at < 6*testRate; at += testRate / 2 {
-		levels = append(levels, levelDB(power(y[at:at+testRate/2]), power(x[at:at+testRate/2])))
+		for at := testRate; at < 6*testRate; at += testRate / 2 {
+			got := levelDB(energy(y[at:at+testRate/2]), energy(x[at:at+testRate/2]))
+			if math.Abs(got-tc.want) > 0.3 {
+				t.Errorf("DRR %+g dB: a gain of %.2f dB at %g s, measured %.2f dB", tc.drr, got, float64(at)/testRate, tc.want)
+			}
+		}
 	}
+}
 
-	low, high := slices.Min(levels), slices.Max(levels)
-	t.Logf("gain in steady noise over spans of 0.5 s: %.2f to %.2f dB", low, high)
+// TestLatePSDStable: the recursion settles in every room that is accepted, also
+// where a hop is a tiny part of the decay and the DRR absurdly low.
+func TestLatePSDStable(t *testing.T) {
+	t.Parallel()
 
-	if high > 0 || high-low > 0.5 || low < -4 {
-		t.Errorf("gain of %.2f to %.2f dB in steady noise", low, high)
+	for _, tc := range []struct {
+		t60, drr float64
+		hop      int
+	}{{10, -200, 1}, {10, -300, 4}, {0.8, -300, 1024}, {0.001, -300, 1024}, {60, 300, 1}} {
+		psd, err := NewLatePSD(Room{SampleRate: testRate, T60: []float64{tc.t60}, DRR: tc.drr}, ModelEnergy, 8, tc.hop)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		p, l := []float64{1, 1, 1, 1, 1}, make([]float64, 5)
+
+		for range 400000 {
+			err = psd.Update(l, p)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if !(l[2] <= 3) {
+				t.Fatalf("%+v: a late power of %g for a power of 1", tc, l[2])
+			}
+		}
 	}
 }
 
@@ -381,7 +408,7 @@ func TestSuppressEdgeCases(t *testing.T) {
 
 	r := Room{SampleRate: testRate, T60: []float64{0.8}}
 
-	if out := suppress(t, make([]float64, 5000), r, Options{}); power(out) != 0 {
+	if out := suppress(t, make([]float64, 5000), r, Options{}); energy(out) != 0 {
 		t.Error("silence does not stay silence")
 	}
 
@@ -441,6 +468,7 @@ func TestSuppressErrors(t *testing.T) {
 		"rate 100":         {x, Room{SampleRate: 100, T60: []float64{1}}, Options{}, ErrSampleRate},
 		"no T60":           {x, Room{SampleRate: testRate}, Options{}, ErrRoom},
 		"T60 NaN":          {x, Room{SampleRate: testRate, T60: []float64{math.NaN()}}, Options{}, ErrRoom},
+		"T60 subnormal":    {x, Room{SampleRate: testRate, T60: []float64{1e-310}}, Options{}, ErrRoom},
 		"T60 0":            {x, Room{SampleRate: testRate, T60: []float64{0}}, Options{}, ErrRoom},
 		"DRR NaN":          {x, Room{SampleRate: testRate, T60: []float64{1}, DRR: math.NaN()}, Options{}, ErrRoom},
 		"DRR -Inf":         {x, Room{SampleRate: testRate, T60: []float64{1}, DRR: math.Inf(-1)}, Options{}, ErrRoom},

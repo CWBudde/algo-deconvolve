@@ -22,8 +22,8 @@ type Room struct {
 	// SampleRate is the sample rate in Hz of the recording.
 	SampleRate int
 	// T60 is the reverberation time in seconds, one value for all bands or one
-	// per band of synth.Bands(SampleRate), low to high, each positive and
-	// finite.
+	// per band of synth.Bands(SampleRate), low to high, each finite and at least
+	// one sample long.
 	T60 []float64
 	// DRR is the energy of the direct path over the energy of the
 	// reverberation in dB, without a window around the direct path (see the
@@ -104,7 +104,7 @@ func (r Room) check() error {
 	}
 
 	for b, v := range r.T60 {
-		if !(v > 0) || math.IsInf(v, 1) {
+		if !(v*float64(r.SampleRate) >= 1) || math.IsInf(v, 1) {
 			return fmt.Errorf("%w: T60 of %g s in band %d", ErrRoom, v, b)
 		}
 	}
@@ -202,8 +202,10 @@ func NewLatePSD(r Room, model Model, nfft, hop int) (*LatePSD, error) {
 			continue
 		}
 
-		// 1 − a·(1 + x) loses its digits for a small x, where it is x²/2.
-		c1 := x / 2
+		// 1 − a·(1 + x) loses its digits for a small x. The second term of the
+		// series matters: with c₁ above c₀ the recursion is not stable at a very
+		// low DRR.
+		c1 := x/2 - x*x/3
 		if x > 1e-4 {
 			c1 = (1 - a*(1+x)) / x
 		}
