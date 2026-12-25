@@ -311,12 +311,13 @@ func drrGridCells(t *testing.T) []drrCell {
 	t.Helper()
 
 	grid := gridCases(t)
+	rooms := gridRoomEstimates(t)
 	cells := make([]drrCell, len(grid))
 
 	err := drrParallel(len(grid), func(i int) error {
 		c := grid[i].Case
 
-		cell, err := drrCellOf(c)
+		cell, err := drrCellWith(c, rooms[i])
 		if err != nil {
 			return err
 		}

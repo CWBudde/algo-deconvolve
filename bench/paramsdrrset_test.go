@@ -360,6 +360,26 @@ type drrSource struct {
 	seed int64
 }
 
+// mix returns the recording of the source in the response h.
+func (src drrSource) mix(h *IR) (*Case, error) {
+	var (
+		s   []float64
+		err error
+	)
+
+	if src.kind == drrGated {
+		s = gatedNoise(gridDuration, GridSampleRate, src.seed)
+	} else {
+		s, err = Dry(DryConfig{Kind: src.kind, SampleRate: GridSampleRate, Duration: gridDuration, Seed: src.seed})
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	return Mix(s, h, src.snr, src.seed+500000)
+}
+
 // drrCells renders every condition once, mixes every source and estimates,
 // as many at a time as there are processors. No recording is kept.
 func drrCells(t *testing.T, conditions []drrCondition, sources []drrSource) []drrCell {
@@ -382,22 +402,7 @@ func drrCells(t *testing.T, conditions []drrCondition, sources []drrSource) []dr
 		src := sources[i]
 		cond, h := conditions[src.condition], responses[src.condition]
 
-		var (
-			s   []float64
-			err error
-		)
-
-		if src.kind == drrGated {
-			s = gatedNoise(gridDuration, GridSampleRate, src.seed)
-		} else {
-			s, err = Dry(DryConfig{Kind: src.kind, SampleRate: GridSampleRate, Duration: gridDuration, Seed: src.seed})
-		}
-
-		if err != nil {
-			return err
-		}
-
-		c, err := Mix(s, h, src.snr, src.seed+500000)
+		c, err := src.mix(h)
 		if err != nil {
 			return err
 		}
@@ -418,7 +423,17 @@ func drrCells(t *testing.T, conditions []drrCondition, sources []drrSource) []dr
 
 // drrCellOf estimates one case and reads its truth.
 func drrCellOf(c *Case) (drrCell, error) {
-	cell := drrCell{Channels: len(c.Y)}
+	est, err := params.EstimateRoom(c.Y, c.SampleRate, params.T60Options{})
+	if err != nil {
+		return drrCell{}, err
+	}
+
+	return drrCellWith(c, est)
+}
+
+// drrCellWith reads the truth of one case next to an estimate of it.
+func drrCellWith(c *Case, est *params.RoomEstimate) (drrCell, error) {
+	cell := drrCell{Channels: len(c.Y), Estimate: est}
 
 	// DRRBand.True depends on S, H and PreDelay alone, so the scorer gets an
 	// estimate and an observation of one sample: the scores of ŝ and of the
@@ -441,9 +456,7 @@ func drrCellOf(c *Case) (drrCell, error) {
 		cell.Truth += ch.DRRBand.True / float64(len(report.Channels))
 	}
 
-	cell.Estimate, err = params.EstimateRoom(c.Y, c.SampleRate, params.T60Options{})
-
-	return cell, err
+	return cell, nil
 }
 
 // drrParallel calls f(0) to f(n−1), as many at a time as there are
