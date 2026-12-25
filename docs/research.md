@@ -304,8 +304,10 @@ impulse + sparse early part + Polack tail of band-filtered decaying noise.
   et al. 2022, 2024) [v], whose extended form fits **non-exponential** decays and
   a time-varying spectrum, i.e. exactly the cases where one `T60(f)` is not
   enough.
-- **Dereverberation from the parameters**: Lebart et al. (2001) and Habets
-  (2009, generalised to `T60` + `DRR`) give the late-reverb PSD estimator in §2.
+- **Dereverberation from the parameters**: Lebart et al. (2001) give the
+  late-reverb PSD estimator in §2, which takes all energy older than the mixing
+  time for reverberation; Habets (2009) generalises it to `T60` + `DRR`, which
+  leaves the direct sound of a held note out of it.
   Spectral subtraction or Wiener gain with that PSD yields `ŝ`. Braun, Schwartz,
   Gannot & Habets (2016) [v] estimate the same PSD without `T60` or `DRR`, by
   tracking relative CTF coefficients with a Kalman filter, at similar quality.
@@ -874,7 +876,7 @@ Parametric and statistical estimation
 - W. Mack, S. Deng, E. A. P. Habets, "Single-channel blind direct-to-reverberation ratio estimation using masking," Interspeech 2020. [v] https://www.isca-archive.org/interspeech_2020/mack20_interspeech.html
 - K. Lebart, J.-M. Boucher, P. N. Denbigh, "A new method based on spectral subtraction for speech dereverberation," _Acta Acustica_ 87, 2001.
 - E. A. P. Habets, "Speech dereverberation using statistical reverberation models," in _Speech Dereverberation_, Springer, 2010.
-- E. A. P. Habets, S. Gannot, I. Cohen, "Late reverberant spectral variance estimation based on a statistical model," _IEEE SPL_ 16(9), 770–773, 2009, doi 10.1109/LSP.2009.2024791 (the energy model with the direct path that `params` solves for the `DRR`). [v] https://webee.technion.ac.il/Sites/People/IsraelCohen/Publications/SPL_Sep2009.pdf
+- E. A. P. Habets, S. Gannot, I. Cohen, "Late reverberant spectral variance estimation based on a statistical model," _IEEE SPL_ 16(9), 770–773, 2009, doi 10.1109/LSP.2009.2024791 (the energy model with the direct path that `params` solves for the `DRR` and `dereverb` runs forward). [v] https://webee.technion.ac.il/Sites/People/IsraelCohen/Publications/SPL_Sep2009.pdf
 - M. Jeub, C. Nelke, C. Beaugeant, P. Vary, "Blind estimation of the coherent-to-diffuse energy ratio from noisy speech signals," EUSIPCO 2011, 1347–1351. [v] https://www.iks.rwth-aachen.de/fileadmin/publications/jeub11d.pdf
 - A. Schwarz, W. Kellermann, "Coherent-to-diffuse power ratio estimation for dereverberation," _IEEE/ACM TASLP_ 23(6), 1006–1018, 2015. [v] https://arxiv.org/abs/1502.03784
 - S. Braun, B. Schwartz, S. Gannot, E. A. P. Habets, "Late reverberation PSD estimation for single-channel dereverberation using relative convolutive transfer functions," IWAENC 2016. [v] https://www.microsoft.com/en-us/research/?p=502652

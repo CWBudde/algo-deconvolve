@@ -7,7 +7,17 @@ other dry signal into the same space.
 
 **Module**: `github.com/cwbudde/algo-deconvolve`
 
-> **Status: research.** The first blind estimator exists:
+> **Status: research.** `deconvolve.Split` splits a recording of one source with
+> one or two channels end to end, by the parametric layer: it estimates the room,
+> attenuates the late reverberation and synthesises an impulse response with the
+> estimated parameters. The effect on the direct sound is still small: on the 85
+> scenarios of the bench with a sparse source and a direct-to-reverberant ratio
+> below 5 dB, the SI-SDR rises in 82, by 1.1 dB in the median, and in a hall
+> where the recording hardly correlates with the source it can fall.
+> Recordings without a room estimate, such as dry ones and most held chords, come
+> back unchanged. The parts:
+> [dereverb/](dereverb/doc.go) suppresses the late reverberation from `T60` and
+> `DRR` by a gain per frequency and frame (Habets 2009, Lebart 2001);
 > [params/](params/doc.go) estimates the `T60` per octave band from one
 > channel of a recording, by a maximum-likelihood fit of its free decays
 > (Ratnam 2003, Löllmann 2010, Kendrick 2008) and, independently, from the
@@ -15,8 +25,7 @@ other dry signal into the same space.
 > the two with a confidence value from their agreement
 > (`params.EstimateT60Fused`). `params.EstimateRoom` adds the `DRR`, the gap
 > before the first reflection and the delay between two channels, each with
-> an interval (Habets 2009; for stereo also the coherence, Jeub 2011). It does
-> not split the recording yet. The synthesis of the parametric layer exists as well:
+> an interval (Habets 2009; for stereo also the coherence, Jeub 2011).
 > [synth/](synth/doc.go) synthesises
 > an impulse response from a `T60` per octave band, a `DRR` and a pre-delay
 > (band-filtered noise or velvet noise, a generic sparse early part, mono or
@@ -39,6 +48,25 @@ other dry signal into the same space.
 > recordings in `cmd/corpus`. The literature review, the theory and the recommended approach
 > are in [docs/research.md](docs/research.md); the roadmap is in
 > [PLAN.md](PLAN.md).
+
+## Example
+
+```go
+// recording is [][]float64, one or two channels of equal length.
+res, err := deconvolve.Split(recording, 48000, deconvolve.Options{})
+if err != nil {
+	return err
+}
+
+fmt.Println(res.Room.Status, res.DRR) // why there is no room, or its ratio in dB
+
+direct := res.Direct // ŝ, on the time axis of channel 0
+ir := res.IR         // ĥ per channel; ir[0][res.PreDelay[0]] == 1
+```
+
+`Options.Dereverb.Amount` sets how much of the reverberation is attenuated, from
+0 (the recording as it is) to 1 (the default). `deconvolve.SplitRoom` splits
+again with other options without estimating the room again.
 
 ## The problem in one paragraph
 
