@@ -53,7 +53,7 @@ type Result struct {
 	// axis of that channel. Since the direct path of IR[0] is fixed at 1.0, the
 	// level of Direct is what puts the re-synthesis on the level of the
 	// recording: Direct is lowered as a whole until Direct * IR[0] has the
-	// energy of channel 0, because the reverberation that the suppression
+	// energy of channel 0 (both without their mean), because the reverberation that the suppression
 	// leaves would otherwise count twice. It is never raised. An Amount below 1
 	// scales this step in dB as it scales the attenuation.
 	Direct []float64
@@ -150,9 +150,12 @@ func SplitRoom(y [][]float64, sampleRate int, room *params.RoomEstimate, opts Op
 		return res, nil
 	}
 
+	scale := exponent(y)
+	reference := centre(y[0], scale)
+
 	level := 1.0
 	if len(y) == 2 {
-		level = math.Sqrt(variance(y[1]) / variance(y[0]))
+		level = math.Sqrt(energy(centre(y[1], scale)) / energy(reference))
 	}
 
 	if math.IsInf(level, 1) || math.IsNaN(level) {
@@ -169,7 +172,7 @@ func SplitRoom(y [][]float64, sampleRate int, room *params.RoomEstimate, opts Op
 		amount = *opts.Dereverb.Amount
 	}
 
-	err = res.matchLevel(y[0], h.Channels[0], amount)
+	err = res.matchLevel(reference, scale, h.Channels[0], amount)
 	if err != nil {
 		return nil, err
 	}
@@ -180,19 +183,21 @@ func SplitRoom(y [][]float64, sampleRate int, room *params.RoomEstimate, opts Op
 	return res, nil
 }
 
-// matchLevel lowers Direct so that its convolution with h has the energy of y,
-// by the share amount of the difference in dB (see Result.Direct).
-func (res *Result) matchLevel(y, h []float64, amount float64) error {
+// matchLevel lowers Direct so that its convolution with h has the energy of the
+// recording, by the share amount of the difference in dB (see Result.Direct).
+// reference is channel 0 of the recording as centre returns it with scale. Means
+// are left out on both sides, because the gain of h at 0 Hz is that of a noise.
+func (res *Result) matchLevel(reference []float64, scale int, h []float64, amount float64) error {
 	if amount == 0 {
 		return nil
 	}
 
-	z, err := conv.Convolve(res.Direct, h)
+	z, err := conv.Convolve(centre(res.Direct, scale), h)
 	if err != nil {
 		return fmt.Errorf("deconvolve: %w", err)
 	}
 
-	want, got := energy(y), energy(z)
+	want, got := energy(reference), energy(z)
 	if !(got > want) {
 		return nil
 	}
@@ -200,6 +205,43 @@ func (res *Result) matchLevel(y, h []float64, amount float64) error {
 	vecmath.ScaleBlockInPlace(res.Direct, math.Pow(want/got, amount/2))
 
 	return nil
+}
+
+// exponent returns the power of two that brings the peak over all channels of y
+// between 0.5 and 1, so that energies neither overflow nor vanish; 0 for
+// silence.
+func exponent(y [][]float64) int {
+	peak := 0.0
+	for _, x := range y {
+		peak = math.Max(peak, vecmath.MaxAbs(x))
+	}
+
+	_, e := math.Frexp(peak)
+
+	return e
+}
+
+// centre returns x over 2^scale without its mean, and zeros for a constant,
+// whose mean leaves a residue of rounding.
+func centre(x []float64, scale int) []float64 {
+	z := make([]float64, len(x))
+	mean := 0.0
+
+	for i, v := range x {
+		z[i] = math.Ldexp(v, -scale)
+		mean += z[i] / float64(len(x))
+	}
+
+	peak := vecmath.MaxAbs(z)
+	for i := range z {
+		z[i] -= mean
+	}
+
+	if vecmath.MaxAbs(z) <= 1e-9*peak {
+		clear(z)
+	}
+
+	return z
 }
 
 // energy returns the sum of squares of x.
@@ -286,19 +328,4 @@ func (res *Result) place(h *synth.IR, level, delay float64) {
 
 		res.IR = append(res.IR, out)
 	}
-}
-
-// variance returns the mean square of x without its mean.
-func variance(x []float64) float64 {
-	mean := 0.0
-	for _, v := range x {
-		mean += v / float64(len(x))
-	}
-
-	sum := 0.0
-	for _, v := range x {
-		sum += (v - mean) * (v - mean)
-	}
-
-	return sum / float64(len(x))
 }
