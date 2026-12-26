@@ -1048,7 +1048,7 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       0.5 dB start below −15 dB.
       The weakness found there is a dry voice, item 2.6. The gains are
       small, and the true room adds little: more has to come from Phase 4.
-- [ ] 2.6 `params`, `bench` — A dry voice must not read as a room. Found in
+- [x] 2.6 `params`, `bench` — A dry voice must not read as a room. Found in
       the check of 2.5: of 8 dry voice-like recordings (pulse train through
       moving resonances, syllables of 80 to 350 ms, 40 dB SNR) 3 get an
       estimate, of +11 to +17 dB, and `Split` lowers their SI-SDR from 40 dB
@@ -1060,6 +1060,38 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       **Done when:** no dry voice-like scenario falls under `Split`; the
       criterion of 2.5 holds and misses the same parts as before; and the
       parts of 2.3 that hold still do, measured again.
+      (2026-12-26) — decided, for what the "Done when" leaves open. The
+      voice gets a scenario set of its own, so `Grid` and its pinned values
+      stay. No dry segment of the real speech in the test (EARS) may fall
+      either; the test skips without the corpus. At most 5 % of the
+      reverberant synthetic voices may lose their estimate.
+      (2026-12-26) — done (algo-deconvolve#15). `EstimateRoom` takes a
+      fitted estimate back unless two new readings bear it out: `Agreement`,
+      how well the two `T60` estimators agree over the bands, and `Rest`,
+      whether the energy comes down to the reverberation that the estimate
+      predicts and stays there. The limits come from a development set.
+      Test set, run by me: of 96 dry synthetic voices 7 had an estimate and
+      none has one now, of 63 recordings of dry speech 4 and none; none
+      falls. 1 of 108 reverberant voices loses its estimate. 2.5 reads as
+      before (82 of 85, the same three misses). 2.3 holds and misses the same
+      parts: 1.49 / 2.59 dB, coverage 92.2 / 91.1 %, gap 98.9 / 100 %; one
+      recording of hard notes in a tail of +10 dB lost its estimate.
+      After the review the prediction behind `Rest` uses the recursion of
+      `dereverb`: the first form was not stable for a short `T60` with a low
+      `DRR` and refused such rooms. No limit moved and the counts of the test
+      set stayed the same.
+      On 230 dry voices of mine that are not in the repository (synthetic,
+      EARS cut elsewhere, singing) 45 had an estimate and none has one now;
+      of 170 reverberant voices with an estimate 2 lose it, of 101 sparse
+      recordings 2.
+      Known limit, accepted: dry speech is not always caught. Of 135 dry
+      recordings of two speakers that the limits were not chosen on, 13 had
+      an estimate and 3 keep it (`TestVoiceSpeechReverberant`); `Split`
+      lowers them by 4.5, 19 and 21 dB. Going on needs new held-out speech.
+      The margin is narrow: a dry recording reads up to 0.046 of the 0.06
+      asked. At a `T60` of 0.1 to 0.2 s with a `DRR` of −7 dB and less, some
+      true rooms are refused (7 of 46 recordings in a probe of tails down to
+      −13 dB).
 - [ ] 2.7 `dereverb` — The parameter-free alternative as a comparison: the
       late-reverb PSD from relative convolutive transfer functions, tracked
       without `T60` or `DRR`. Split off from 2.5 (2026-12-25). It could also
@@ -1067,6 +1099,20 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       and the sustained chords alone.
       **Refs:** Braun 2016.
       **Done when:** it is scored next to 2.5 on the same scenarios.
+- [ ] 2.8 `params`, `bench` — A dry string instrument must not read as a room.
+      Found in the check of 2.6 on the anechoic recordings of OpenAIR, 40 dB
+      SNR: of 26 dry segments of 10 s, 8 had an estimate and 7 keep it, all of
+      viols (bowed, plucked, and the treble part of a consort). `Split`
+      lowers them by 3.9 to 23 dB. Brass and bassoon keep none. The strings
+      ring on after the note, so the pauses do hold a decay (`Rest` 0.59 to
+      0.96), and in 6 of the 7 no band has two `T60` to compare (`Agreement`
+      is NaN and refuses nothing). `sourceDecays`, made for plucked tones,
+      does not catch them. It was so before 2.6. A decay of the instrument
+      and one of a room may not be separable in every recording (research
+      §1.2), so the item starts with the question how far they are.
+      Decided (2026-12-26): this comes before Phase 3.
+      **Done when:** decided at the start of the item, with the criteria of
+      2.3, 2.5 and 2.6 held as they are now.
 
 ## Phase 3: Web demo
 
@@ -1074,8 +1120,8 @@ A browser demo in the manner of the
 [algo-dsp demo](https://cwbudde.github.io/algo-dsp/):
 the showcase and the integration test of the public API. Every public layer is
 either shown in the demo or listed in `web/README.md` as out of scope. Starts as
-soon as 2.5 gives an end-to-end `Split` and 2.6 keeps a dry voice out of it;
-every later phase adds its layer to it.
+soon as 2.5 gives an end-to-end `Split` and 2.6 and 2.8 keep dry voices and
+strings out of it; every later phase adds its layer to it.
 
 - [ ] 3.1 `web` skeleton — `web/` (`index.html`, `styles.css`, ES modules),
       `web/wasm/main.go` behind `//go:build js && wasm` exporting one global
