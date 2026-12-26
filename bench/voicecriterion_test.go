@@ -25,8 +25,11 @@ import (
 // are of p001 and p003, whose recordings the development set holds with other
 // noises; the 30 of p002 and p004, which it does not hold, had none. Of the
 // 108 reverberant voices 1 loses its estimate, in the tail of +2.5 dB at 30 dB
-// SNR. Everything was chosen on the development set (TestVoiceDevelopment)
-// before the first run of this file, and nothing was changed after it.
+// SNR. Every limit was chosen on the development set (TestVoiceDevelopment)
+// before the first run of this file. Afterwards the prediction behind
+// RoomEstimate.Rest was made stable for a short T60 with a low ratio
+// (TestRestStable of params), because it was wrong there and not for a figure of
+// this file. No limit moved, and the counts stayed the same.
 
 // voiceTestDry returns the dry recordings of the test set: 48 voices, each with
 // one and with two channels, at 30, 40 and 60 dB SNR in turn.
