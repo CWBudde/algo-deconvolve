@@ -120,7 +120,7 @@ func TestRestSpecialSignals(t *testing.T) {
 	narrow := roomOf(t, played(t, octaves(testRate).ProcessBlock(s)[4], h))
 
 	// A file filled up with zeros. Without restRangeDB the prediction decays on
-	// below them, and rest falls to −0.05 (seed 1) and −0.01 (seed 3).
+	// below them, and rest falls from 0.73 and 0.72 to 0.00 and −0.04.
 	padded := func(seed uint64) *RoomEstimate {
 		y := played(t, gates(8, seed), tailOf(t, 0.8, 0, 1, 53))
 
