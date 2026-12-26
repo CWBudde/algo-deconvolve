@@ -856,6 +856,10 @@ Theory and models
 - R. Martin, "Noise power spectral density estimation based on optimal smoothing and minimum statistics," _IEEE TSAP_ 9(5), 2001.
 - B. W. Silverman, _Density Estimation for Statistics and Data Analysis_, Chapman & Hall, 1986 (section 3.4: the rule of thumb for the bandwidth of a kernel density, used by `params` to group decay times).
 - I. Cohen, "Noise spectrum estimation in adverse environments: Improved minima controlled recursive averaging," _IEEE TSAP_ 11(5), 2003.
+- G. E. Peterson, H. L. Barney, "Control methods used in a study of the vowels," _JASA_ 24(2), 175–184, 1952 (the formants of the synthetic voice of `bench`).
+- A. E. Rosenberg, "Effect of glottal pulse shape on the quality of natural vowels," _JASA_ 49(2B), 583–590, 1971 (its glottal pulse).
+- D. H. Klatt, "Software for a cascade/parallel formant synthesizer," _JASA_ 67(3), 971–995, 1980 (its cascade of resonators). https://www.fon.hum.uva.nl/david/ba_shs/2009/klatt-1980.pdf
+- E. Campione, J. Véronis, "A large-scale multilingual study of silent pause duration," Speech Prosody 2002, 199–202 (its pauses). https://mail.sprosig.org/sp2002/pdf/campione-veronis.pdf
 - C. Févotte, J. Idier, "Algorithms for nonnegative matrix factorization with the β-divergence," _Neural Computation_ 23(9), 2011.
 - P. Smaragdis, "Non-negative matrix factor deconvolution; extraction of multiple sound sources from monophonic inputs," ICA 2004.
 - Y. Avargel, I. Cohen, "System identification in the short-time Fourier transform domain with crossband filtering," _IEEE TASLP_ 15(4), 1305–1319, 2007. [v] https://webee.technion.ac.il/Sites/People/IsraelCohen/Publications/TASL_May2007.pdf
