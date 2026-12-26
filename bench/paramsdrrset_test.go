@@ -380,13 +380,12 @@ func (src drrSource) mix(h *IR) (*Case, error) {
 	return Mix(s, h, src.snr, src.seed+500000)
 }
 
-// drrCells renders every condition once, mixes every source and estimates,
-// as many at a time as there are processors. No recording is kept.
-func drrCells(t *testing.T, conditions []drrCondition, sources []drrSource) []drrCell {
+// renderConditions returns the response of every condition, rendered as many at
+// a time as there are processors.
+func renderConditions(t *testing.T, conditions []drrCondition) []*IR {
 	t.Helper()
 
 	responses := make([]*IR, len(conditions))
-	cells := make([]drrCell, len(sources))
 
 	err := drrParallel(len(conditions), func(i int) error {
 		h, err := conditions[i].render()
@@ -398,7 +397,36 @@ func drrCells(t *testing.T, conditions []drrCondition, sources []drrSource) []dr
 		t.Fatal(err)
 	}
 
-	err = drrParallel(len(sources), func(i int) error {
+	return responses
+}
+
+var (
+	sweepOnce      sync.Once
+	sweepResponses []*IR
+)
+
+// sweepIRs returns the responses of drrSweep, rendered once per test binary. A
+// test must only read them.
+func sweepIRs(t *testing.T) []*IR {
+	t.Helper()
+
+	sweepOnce.Do(func() { sweepResponses = renderConditions(t, drrSweep()) })
+
+	if sweepResponses == nil {
+		t.Fatal("the sweep could not be rendered")
+	}
+
+	return sweepResponses
+}
+
+// drrCells mixes every source into the response of its condition and estimates,
+// as many at a time as there are processors. No recording is kept.
+func drrCells(t *testing.T, conditions []drrCondition, responses []*IR, sources []drrSource) []drrCell {
+	t.Helper()
+
+	cells := make([]drrCell, len(sources))
+
+	err := drrParallel(len(sources), func(i int) error {
 		src := sources[i]
 		cond, h := conditions[src.condition], responses[src.condition]
 

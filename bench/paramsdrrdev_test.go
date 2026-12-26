@@ -52,7 +52,7 @@ func TestParamsDRRCalibration(t *testing.T) {
 		}
 	}
 
-	cells := drrCells(t, conditions, sources)
+	cells := drrCells(t, conditions, renderConditions(t, conditions), sources)
 
 	var groups []drrGroup
 

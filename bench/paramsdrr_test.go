@@ -90,7 +90,7 @@ func drrSweepRun(t *testing.T) []drrCell {
 			}
 		}
 
-		drrSweepCells = drrCells(t, conditions, sources)
+		drrSweepCells = drrCells(t, conditions, sweepIRs(t), sources)
 	})
 
 	if drrSweepCells == nil {
@@ -197,6 +197,20 @@ func TestParamsDRRCriterion(t *testing.T) {
 	for _, c := range cells {
 		if drrCounts(c) && c.Estimate.Status != params.StatusOK {
 			t.Logf("missing: %s, truth %.1f dB: %v", c.Name, c.Truth, c.Estimate.Status)
+		}
+	}
+
+	logRefused(t, cells)
+}
+
+// logRefused logs the cells whose estimate the check of PLAN item 2.6 takes
+// back: those with a ratio fitted and no estimate.
+func logRefused(t *testing.T, cells []drrCell) {
+	t.Helper()
+
+	for _, c := range cells {
+		if e := c.Estimate; !math.IsNaN(e.Rest) && e.Status != params.StatusOK {
+			t.Logf("refused as dry: %s, truth %.1f dB, agreement %.3f, rest %.3f", c.Name, c.Truth, e.Agreement, e.Rest)
 		}
 	}
 }
@@ -355,6 +369,7 @@ func TestParamsDRRGrid(t *testing.T) {
 	t.Parallel()
 
 	cells := drrGridCells(t)
+	logRefused(t, cells)
 
 	for _, class := range []string{"tails", "rooms", "halls"} {
 		groups := slices.DeleteFunc(drrGroupsOf(class), func(g drrGroup) bool {
