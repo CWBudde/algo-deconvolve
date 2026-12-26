@@ -60,6 +60,7 @@ func (est *RoomEstimate) fillDRR(y [][]float64, t60s []*FusedT60, co *coherence)
 
 	evidence := newBandEvidence(edges, t60)
 	heard := 0
+	channels := make([]channelEnergies, len(y))
 
 	for c, x := range y {
 		own, ok := fillMissing(t60s[c].T60s())
@@ -83,6 +84,7 @@ func (est *RoomEstimate) fillDRR(y [][]float64, t60s []*FusedT60, co *coherence)
 		}
 
 		onsets = append(onsets, at)
+		channels[c] = channelEnergies{p: energies, floors: floors, t60: own}
 
 		heard += evidence.addEvents(channelCurves(energies, floors, edges, at, own, frameTime(fs)), len(y))
 	}
@@ -105,6 +107,10 @@ func (est *RoomEstimate) fillDRR(y [][]float64, t60s []*FusedT60, co *coherence)
 	}
 
 	if est.Status != StatusOK {
+		return nil
+	}
+
+	if !est.confirm(t60s[:len(y)], channels) {
 		return nil
 	}
 

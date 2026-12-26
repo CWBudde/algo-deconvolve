@@ -1,0 +1,157 @@
+package params
+
+import (
+	"math"
+
+	"github.com/cwbudde/algo-deconvolve/metrics"
+)
+
+const (
+	// minAgreement is the least Agreement of a room: on average over the bands
+	// the two estimators of the T60 must not differ by more than the factor
+	// 1/0.22 = 4.5.
+	minAgreement = 0.22
+	// minRest is the least Rest of a room whose Agreement is fullAgreement or
+	// more. Below that the two weigh together: Rest counts by the share
+	// Agreement/fullAgreement.
+	minRest       = 0.06
+	fullAgreement = 0.4
+
+	// restMarginDB is how far the energy may lie from the predicted
+	// reverberation to count as resting on it, on either side. A single
+	// recording leaves the ratio open by about 3 dB, and the energy of a
+	// narrow band over restFrames scatters by as much.
+	restMarginDB = 6.0
+	// restFrames is the number of frames of the event model, 50 ms in all,
+	// over which the energies are averaged.
+	restFrames = 5
+	// restAboveFloor is how far above the noise floor the predicted
+	// reverberation must lie to be compared with what is there: 10 dB, so that
+	// the noise cannot stand in for it.
+	restAboveFloor = 10.0
+)
+
+// agreement returns the geometric mean of FusedBand.Confidence over the bands of
+// all channels in which both estimators found a T60, NaN if there is none.
+//
+// The two estimators read the decay in different ways. In a room both read the
+// decay of the room. In a dry voice there is nothing common to read: each finds
+// a chance mode among the ends of the syllables, not the same one.
+func agreement(t60s []*FusedT60) float64 {
+	sum, count := 0.0, 0.0
+
+	for _, e := range t60s {
+		for _, b := range e.Bands {
+			if b.Confidence > 0 {
+				sum += math.Log(b.Confidence)
+				count++
+			}
+		}
+	}
+
+	return math.Exp(sum / count) // 0/0 is NaN
+}
+
+// borneOut reports whether the two readings are those of a room. An agreement of
+// NaN, where no band has two T60 to compare, counts as full.
+func borneOut(agreement, rest float64) bool {
+	if math.IsNaN(agreement) {
+		agreement = fullAgreement
+	}
+
+	return agreement >= minAgreement && rest*math.Min(1, agreement/fullAgreement) >= minRest
+}
+
+// restCount counts the frames in which the predicted reverberation is
+// audible: all of them, those whose energy lies within restMarginDB of it, and
+// those that lie below that.
+type restCount struct {
+	all, at, below int
+}
+
+// share returns (at − below)/all, 0 if the reverberation is audible nowhere.
+func (c restCount) share() float64 {
+	if c.all == 0 {
+		return 0
+	}
+
+	return float64(c.at-c.below) / float64(c.all)
+}
+
+// add compares the energies p of one band, in frames of dt seconds with the
+// noise power floor, with the reverberation λ that a room of the given T60 in
+// seconds and direct-to-reverberant ratio (of energies, not in dB) leaves in it.
+// With the direct sound S = P − N − λ and a = exp(−ln(10⁶)·dt/T60),
+//
+//	λ[i] = a·λ[i−1] + (1 − a)/ratio·max(S[i−1], 0),
+//
+// the model of Habets, Gannot and Cohen (2009) that the ratio was estimated
+// with, run forward.
+func (c *restCount) add(p []float64, floor, t60, ratio, dt float64) {
+	decay := math.Exp(-ln10e6 / t60 * dt)
+	gain := (1 - decay) / ratio
+	reverb := make([]float64, len(p))
+
+	for i := 1; i < len(p); i++ {
+		direct := math.Max(p[i-1]-floor, 0) - reverb[i-1]
+		reverb[i] = decay*reverb[i-1] + gain*math.Max(direct, 0)
+	}
+
+	margin := math.Pow(10, restMarginDB/10)
+
+	for i := 0; i+restFrames <= len(p); i++ {
+		there, predicted := 0.0, 0.0
+		for k := i; k < i+restFrames; k++ {
+			there += p[k]
+			predicted += reverb[k]
+		}
+
+		if !(predicted > restAboveFloor*restFrames*floor) {
+			continue
+		}
+
+		c.all++
+
+		switch {
+		case there < predicted/margin:
+			c.below++
+		case there < predicted*margin:
+			c.at++
+		}
+	}
+}
+
+// channelEnergies holds what the event model reads of one channel: the energies
+// per band and frame, the noise floor per band, and the T60 per octave band.
+type channelEnergies struct {
+	p      [][]float64
+	floors []float64
+	t60    []float64
+}
+
+// confirm fills Agreement and Rest from the channels that the ratio was
+// estimated on, and takes the estimate back, with StatusSourceDecay, if one of them is too
+// low for a room. It reports whether the estimate stands.
+func (est *RoomEstimate) confirm(t60s []*FusedT60, channels []channelEnergies) bool {
+	dt := frameTime(float64(est.SampleRate))
+	ratio := math.Pow(10, est.EnergyRatio.Value/10)
+
+	var count restCount
+
+	for _, c := range channels {
+		for b, t60 := range c.t60 {
+			count.add(c.p[b], c.floors[b], t60, ratio, dt)
+		}
+	}
+
+	est.Agreement, est.Rest = agreement(t60s), count.share()
+
+	if borneOut(est.Agreement, est.Rest) {
+		return true
+	}
+
+	est.Status, est.Spread, est.Band = StatusSourceDecay, math.NaN(), metrics.Band{}
+	est.DRR, est.EnergyRatio = noInterval(), noInterval()
+
+	return false
+}

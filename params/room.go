@@ -45,8 +45,9 @@ type RoomEstimate struct {
 	// if they have none: StatusNoEnergy and StatusNoDecay if the T60 of the
 	// octave bands is not that of a room (no excited band in which both
 	// estimators find one, and none in half of the bands or more), or if no
-	// onset was found; StatusSourceDecay if the decays are too
-	// smooth to be those of a room. StatusNoDecay also stands for a
+	// onset was found; StatusSourceDecay if the decays are those of the source:
+	// too smooth for a room, or not borne out by the rest of the recording
+	// (see Agreement and Rest). StatusNoDecay also stands for a
 	// reverberation more than 20 dB below the direct sound, which is not told
 	// from none.
 	Status Status
@@ -77,6 +78,24 @@ type RoomEstimate struct {
 	// wider by a calibrated factor; see "Intervals" in the package comment.
 	// NaN without an estimate.
 	Spread float64
+	// Agreement and Rest are the two readings that tell a room from a dry
+	// source whose T60 is a chance find, such as a voice (see "Dry sources" in
+	// the package comment). They are given whenever a ratio was fitted, also where
+	// it was then refused with StatusSourceDecay because one of them is too low,
+	// and are NaN otherwise.
+	//
+	// Agreement is the geometric mean of FusedBand.Confidence over the bands in
+	// which both estimators found a T60, in (0, 1]: 1 where they agree in
+	// every band. Below 0.22 the ratio is refused. It is also NaN, and refuses nothing,
+	// if no band has both.
+	Agreement float64
+	// Rest compares the energy per octave band with the reverberation that T60
+	// and EnergyRatio predict, wherever that is audible: the share of the time
+	// in which the energy lies within 6 dB of it, less the share in which it
+	// lies below that, in [−1, 1]. In a room the energy comes to rest on the
+	// reverberation whenever the source pauses, and never falls below it. Below
+	// 0.06 the ratio is refused.
+	Rest float64
 	// Gap is the time in seconds between the direct sound and the first
 	// reflection or the start of the tail, in channel 0. It is not the pre-delay of an
 	// impulse response (synth.Params.PreDelay, the travel time to the
@@ -121,7 +140,8 @@ func EstimateRoom(y [][]float64, sampleRate int, opts T60Options) (*RoomEstimate
 	}
 
 	est := &RoomEstimate{
-		SampleRate: sampleRate, Spread: math.NaN(), DRR: noInterval(), EnergyRatio: noInterval(), Gap: noInterval(), ChannelDelay: noInterval(),
+		SampleRate: sampleRate, Spread: math.NaN(), Agreement: math.NaN(), Rest: math.NaN(),
+		DRR: noInterval(), EnergyRatio: noInterval(), Gap: noInterval(), ChannelDelay: noInterval(),
 	}
 
 	for c, x := range y {

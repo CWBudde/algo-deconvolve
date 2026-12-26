@@ -47,10 +47,13 @@ const (
 	// gave a decay time, or the fitted decay times hold no group of
 	// MinDecays consistent ones.
 	StatusFitFailed
-	// StatusSourceDecay means the decays of the recording are too smooth to
-	// be those of a room: single frequencies fall along a straight line in
-	// dB, as the partials of a plucked string or of a note with a long
-	// release do. EstimateRoom gives it where it has no DRR for that reason;
+	// StatusSourceDecay means the decays of the recording are those of the
+	// source and not of a room. Either they are too smooth: single frequencies
+	// fall along a straight line in dB, as the partials of a plucked string or
+	// of a note with a long release do. Or they are chance finds, as among the
+	// ends of the syllables of a dry voice: the two estimators of the T60 read
+	// different ones, or the recording falls silent faster than the
+	// reverberation they stand for would let it. EstimateRoom gives it where it has no DRR for that reason;
 	// no estimator of the T60 does.
 	StatusSourceDecay
 )
