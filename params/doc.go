@@ -355,7 +355,11 @@
 // heard alone; so can any room whose T60 or ratio is misread by far, since
 // Rest compares with what they predict. In the other direction, a dry source
 // all of whose sounds fade at one rate like a room still reads as one, and so,
-// rarely, does a dry voice in noise (2 of 40 at 25 dB SNR). A delay between the channels beyond 1.7 ms makes the pair read as
-// strongly reverberant. The result depends slightly on the level of the
+// rarely, does a dry voice: of 135 dry recordings of two speakers that the
+// limits were not chosen on, 13 had a ratio fitted and 3 kept it
+// (TestVoiceSpeechReverberant of bench). Rest says little about a short T60 with
+// a low ratio, because the energy then lies near the prediction while the
+// source plays. A delay between the channels beyond 1.7 ms makes the pair read
+// as strongly reverberant. The result depends slightly on the level of the
 // recording (0.02 to 0.4 dB for a factor of 1000), because EstimateT60 does.
 package params
