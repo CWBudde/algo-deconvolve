@@ -204,7 +204,33 @@
 // sounds, dry clicks and stopped notes); if the levels at single frequencies fall along
 // straight lines, which partials of an instrument do and a room does not
 // (sourceDecays; dry plucked tones and faded notes, whose T60 both estimators
-// read with high confidence); or if the ratio comes out above 20 dB.
+// read with high confidence); if the ratio comes out above 20 dB; or if the
+// rest of the recording does not bear the estimate out (next section).
+//
+// Dry sources. A dry voice has dozens of ends of syllables, and among them the
+// estimators of the T60 now and then find a few that agree by chance. The
+// event model then finds a ratio to go with them, mostly above 10 dB. Two
+// readings tell such an estimate from that of a room:
+//
+//   - RoomEstimate.Agreement, the geometric mean over the bands of the
+//     confidence of the T60. In a room the two estimators read one decay in two
+//     ways; in a dry voice they find different chance modes.
+//   - RoomEstimate.Rest. The T60 and the ratio predict the reverberation at
+//     every moment from the energy before it (the model above, run forward per octave
+//     band in frames of 10 ms). In a room the energy, averaged over 50 ms, comes down
+//     to it whenever the source pauses, and can never lie below it. The end of a
+//     dry syllable passes through that level at any speed and falls on
+//     into the noise. Rest is the share of the time within 6 dB of the
+//     prediction less the share below that, over the time in which the
+//     prediction lies 10 dB above the noise floor.
+//
+// The estimate stands if Agreement is at least 0.22 and Rest, times
+// Agreement/0.4 where that is below 1, at least 0.06; otherwise it is taken back
+// with StatusSourceDecay. The limits come from a development set of synthetic
+// voices, two speakers and the dry kinds of bench (TestVoiceDevelopment). At
+// an SNR of 30 dB and more the dry recording nearest to passing reads 0.054 of
+// the 0.06, and the nearest room or tail that passes 0.063, so the margin is
+// narrow. The recordings near the limit have a fitted ratio of 9 dB and more.
 //
 // Gap. The autocorrelations of the events, whitened, are averaged: the response
 // is the same in each, the source is not. The first lag that stands out is a
@@ -324,7 +350,11 @@
 // the DRR of rooms reads about 1 dB high, and more where it is below −7 dB. A
 // noise that fades out cannot be told from noise in a room, in one channel. A
 // room whose DRR is above about 8 dB can pass for dry if the source decays on
-// its own. A delay between the channels beyond 1.7 ms makes the pair read as
+// its own, or if the source hardly pauses, so that the reverberation is never
+// heard alone; so can any room whose T60 or ratio is misread by far, since
+// Rest compares with what they predict. In the other direction, a dry source
+// all of whose sounds fade at one rate like a room still reads as one, and so,
+// rarely, does a dry voice in noise (2 of 40 at 25 dB SNR). A delay between the channels beyond 1.7 ms makes the pair read as
 // strongly reverberant. The result depends slightly on the level of the
 // recording (0.02 to 0.4 dB for a factor of 1000), because EstimateT60 does.
 package params
