@@ -119,7 +119,17 @@ func TestRestSpecialSignals(t *testing.T) {
 	clean := roomOf(t, [][]float64{convolve(t, s, h[0])[:len(s)]})
 	narrow := roomOf(t, played(t, octaves(testRate).ProcessBlock(s)[4], h))
 
-	for name, est := range map[string]*RoomEstimate{"no noise": clean, "one octave": narrow} {
+	// A file filled up with zeros. Without restRangeDB the prediction decays on
+	// below them, and rest falls to −0.05 (seed 1) and −0.01 (seed 3).
+	padded := func(seed uint64) *RoomEstimate {
+		y := played(t, gates(8, seed), tailOf(t, 0.8, 0, 1, 53))
+
+		return roomOf(t, [][]float64{append(y[0], make([]float64, 20*testRate)...)})
+	}
+
+	for name, est := range map[string]*RoomEstimate{
+		"no noise": clean, "one octave": narrow, "20 s of zeros, seed 1": padded(1), "20 s of zeros, seed 3": padded(3),
+	} {
 		t.Logf("%s: %v, agreement %.3f, rest %.3f", name, est.Status, est.Agreement, est.Rest)
 
 		if est.Status != StatusOK {

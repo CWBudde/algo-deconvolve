@@ -80,8 +80,8 @@ type RoomEstimate struct {
 	Spread float64
 	// Agreement and Rest are the two readings that tell a room from a dry
 	// source whose T60 is a chance find, such as a voice (see "Dry sources" in
-	// the package comment). They are given whenever a ratio was fitted, also where
-	// it was then refused with StatusSourceDecay because one of them is too low,
+	// the package comment). They are given whenever a ratio of at most 20 dB was
+	// fitted, also where it was then refused with StatusSourceDecay because one of them is too low,
 	// and are NaN otherwise.
 	//
 	// Agreement is the geometric mean of FusedBand.Confidence over the bands in

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/cwbudde/algo-deconvolve/params"
@@ -19,8 +20,13 @@ import (
 //	    without the check, at most 5 % lose it;
 //	(d) TestSplitCriterion and (e) TestParamsDRRCriterion hold what they held.
 //
-// Everything was chosen on the development set (TestVoiceDevelopment) before the
-// first run of this file.
+// All hold. Of 96 dry voices 7 had an estimate without the check, and none has
+// one with it; of the 63 recordings of dry speech 4 had one, and none has. Those 4
+// are of p001 and p003, whose recordings the development set holds with other
+// noises; the 30 of p002 and p004, which it does not hold, had none. Of the
+// 108 reverberant voices 1 loses its estimate, in the tail of +2.5 dB at 30 dB
+// SNR. Everything was chosen on the development set (TestVoiceDevelopment)
+// before the first run of this file, and nothing was changed after it.
 
 // voiceTestDry returns the dry recordings of the test set: 48 voices, each with
 // one and with two channels, at 30, 40 and 60 dB SNR in turn.
@@ -58,6 +64,18 @@ func voiceTestReverberant(responses []*IR) []voiceSource {
 	return out
 }
 
+// pinTally checks the counts against those measured: the number of recordings
+// exactly, the others within 3, since the rounding of another platform can move
+// a chance decay of a dry voice across a threshold.
+func pinTally(t *testing.T, name string, got, want voiceTally) {
+	t.Helper()
+
+	near := func(a, b int) bool { return a-b <= 3 && b-a <= 3 }
+	if got.all != want.all || !near(got.fitted, want.fitted) || !near(got.refused, want.refused) {
+		t.Errorf("%s: %v; measured: %v", name, got, want)
+	}
+}
+
 // checkDryVoices fails for every dry recording with an estimate or a loss.
 func checkDryVoices(t *testing.T, cells []voiceCell) {
 	t.Helper()
@@ -85,11 +103,13 @@ func TestVoiceCriterion(t *testing.T) {
 	dry := voiceCells(t, voiceTestDry(), true)
 	n := tally(dry, every)
 	t.Logf("(a) dry: %v", n)
+	pinTally(t, "dry voices", n, voiceTally{96, 7, 7})
 	checkDryVoices(t, dry)
 
 	wet := voiceCells(t, voiceTestReverberant(sweepIRs(t)), true)
 	all := tally(wet, every)
 	t.Logf("(c) reverberant: %v", all)
+	pinTally(t, "reverberant voices", all, voiceTally{108, 108, 1})
 
 	for _, class := range []string{"tails", "rooms"} {
 		var gains []float64
@@ -139,28 +159,59 @@ func speechDry(segments []segment, snrs []float64, seed int64) []voiceSource {
 	return out
 }
 
+// heldOut reports whether the development set holds no recording of the speaker.
+func heldOut(c voiceCell) bool {
+	return strings.HasPrefix(c.Name, "p002") || strings.HasPrefix(c.Name, "p004")
+}
+
 // TestVoiceSpeech scores part (b): the four speakers of EARS, cut into segments
-// of 10 s, the last one of a file down to 5 s, at 30, 40 and 60 dB SNR.
+// of 10 s, the last one of a file down to 5 s, at 30, 40 and 60 dB SNR. The
+// limits were chosen on two of the speakers, so the others are also reported
+// alone.
 func TestVoiceSpeech(t *testing.T) {
 	t.Parallel()
 
 	segments := cut(speechFiles(t, "p001", "p002", "p003", "p004"), gridDuration, 5)
 	cells := voiceCells(t, speechDry(segments, []float64{30, 40, 60}, 1140000), true)
 
-	t.Logf("(b) %d segments: %v", len(segments), tally(cells, func(voiceCell) bool { return true }))
+	n := tally(cells, func(voiceCell) bool { return true })
+	t.Logf("(b) %d segments: %v", len(segments), n)
+	t.Logf("(b) p002 and p004 alone: %v", tally(cells, heldOut))
+	pinTally(t, "dry speech", n, voiceTally{63, 4, 4})
 	checkDryVoices(t, cells)
 }
 
 // TestVoiceSpeechReverberant reports, without a limit, the speakers of EARS that
-// the development set does not hold in the responses of the sweep: how many
-// lose the estimate they have without the check, and the gain of Split. It runs
-// only with ALGO_DECONVOLVE_CALIBRATE=1.
+// the development set does not hold: dry, cut every 2.5 s with nine noises each
+// at 25 to 60 dB SNR as in the development set, and in the responses of the sweep:
+// how many lose the estimate they have without the check, and the gain of Split.
+// It runs only with ALGO_DECONVOLVE_CALIBRATE=1.
 func TestVoiceSpeechReverberant(t *testing.T) {
 	if os.Getenv("ALGO_DECONVOLVE_CALIBRATE") == "" {
 		t.Skip("set ALGO_DECONVOLVE_CALIBRATE=1 to report on reverberant speech")
 	}
 
-	segments := cut(speechFiles(t, "p002", "p004"), gridDuration, 5)
+	files := speechFiles(t, "p002", "p004")
+
+	var windows []voiceSource
+
+	for _, src := range voiceDevelopment(cut(files, 2.5, gridDuration)) {
+		if src.Set == "dry speech" {
+			src.Seed += 1000000
+			windows = append(windows, src)
+		}
+	}
+
+	dry := voiceCells(t, windows, true)
+	t.Logf("dry: %v", tally(dry, func(voiceCell) bool { return true }))
+
+	for _, c := range dry {
+		if c.kept() {
+			logVoice(t, "dry, but has an estimate", c)
+		}
+	}
+
+	segments := cut(files, gridDuration, 5)
 	responses := sweepIRs(t)
 
 	var sources []voiceSource

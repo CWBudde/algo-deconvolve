@@ -1,6 +1,7 @@
 package bench
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"os"
@@ -157,12 +158,11 @@ func TestVoiceDevelopment(t *testing.T) {
 	nearest := func(cells []voiceCell, n int, above bool) {
 		in := slices.DeleteFunc(slices.Clone(cells), func(c voiceCell) bool { return !c.fitted() })
 		slices.SortStableFunc(in, func(a, b voiceCell) int {
-			d := voiceEvidence(a) - voiceEvidence(b)
 			if above {
-				d = -d
+				a, b = b, a
 			}
 
-			return int(math.Copysign(1, d))
+			return cmp.Compare(voiceEvidence(a), voiceEvidence(b))
 		})
 
 		for _, c := range in[:n] {
