@@ -130,11 +130,13 @@ func voiceEvidence(c voiceCell) float64 {
 //
 // Of the 66 dry recordings that had an estimate 64 lose it; the two left have an
 // SNR of 25 dB, below the 30 dB of the criterion. Of the reverberant ones 2 of 353
-// voices, 3 of 109 stretches of speech, 3 of 26 sustained chords and none of the
+// voices, 4 of 109 stretches of speech, 3 of 26 sustained chords and none of the
 // 403 of a sparse kind or of gated noise lose theirs. The limits stand between
 // the nearest recordings of the two sides: of the 0.06 asked, the dry recording
-// nearest to passing at 30 dB SNR and more reads 0.054, and the nearest
-// reverberant one that passes, chords aside, 0.063.
+// nearest to passing at 30 dB SNR and more reads 0.046, and the nearest
+// reverberant one that passes, chords aside, 0.064. The limits were chosen with
+// the first form of the prediction (see TestRestStable of params), under which
+// these figures were 3 of 109, 0.054 and 0.063.
 func TestVoiceDevelopment(t *testing.T) {
 	if os.Getenv("ALGO_DECONVOLVE_CALIBRATE") == "" {
 		t.Skip("set ALGO_DECONVOLVE_CALIBRATE=1 to show the choice of the limits against dry voices")

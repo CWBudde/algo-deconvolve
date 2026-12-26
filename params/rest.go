@@ -88,20 +88,38 @@ func (c restCount) share() float64 {
 // add compares the energies p of one band, in frames of dt seconds with the
 // noise power floor, with the reverberation λ that a room of the given T60 in
 // seconds and direct-to-reverberant ratio (of energies, not in dB) leaves in it.
-// With the direct sound S = P − N − λ and a = exp(−ln(10⁶)·dt/T60),
+// It is the model of Habets, Gannot and Cohen (2009) that the ratio was estimated
+// with, run forward. With x = ln(10⁶)·dt/T60 and a = exp(−x), the direct sound S
+// of a frame, spread evenly over it, leaves the share now·S in the same frame and
+// before·S in the next one, from where on it falls by a per frame:
 //
-//	λ[i] = a·λ[i−1] + (1 − a)/ratio·max(S[i−1], 0),
+//	λ[i] = a·Λ[i−1] + before·S[i−1],  S[i] = (P[i] − N − λ[i])/(1 + now),
+//	Λ[i] = λ[i] + now·S[i].
 //
-// the model of Habets, Gannot and Cohen (2009) that the ratio was estimated
-// with, run forward.
+// This is the recursion of dereverb.LatePSD, which cannot be called here because
+// that package imports this one. Counting all of (1 − a)/ratio·S in the next frame
+// instead is not stable for a short T60 with a low ratio: an error of λ is then
+// multiplied by a − (1 − a)/ratio per frame, which lies below −1 for a ratio of
+// −7 dB at a T60 of 0.3 s. For the same reason S is not clamped at 0.
 func (c *restCount) add(p []float64, floor, t60, ratio, dt float64) {
-	decay := math.Exp(-ln10e6 / t60 * dt)
-	gain := (1 - decay) / ratio
-	reverb := make([]float64, len(p))
+	x := ln10e6 / t60 * dt
+	decay := math.Exp(-x)
 
-	for i := 1; i < len(p); i++ {
-		direct := math.Max(p[i-1]-floor, 0) - reverb[i-1]
-		reverb[i] = decay*reverb[i-1] + gain*math.Max(direct, 0)
+	// 1 − a·(1 + x) loses its digits for a small x.
+	next := x/2 - x*x/3
+	if x > 1e-4 {
+		next = (1 - decay*(1+x)) / x
+	}
+
+	before, now := next/ratio, (-math.Expm1(-x)-next)/ratio
+	reverb := make([]float64, len(p))
+	state, direct := 0.0, 0.0
+
+	for i, v := range p {
+		late := decay*state + before*direct
+		direct = (v - floor - late) / (1 + now)
+		state = late + now*direct
+		reverb[i] = math.Max(late, 0)
 	}
 
 	there, predicted := windowSums(p), windowSums(reverb)

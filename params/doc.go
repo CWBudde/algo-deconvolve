@@ -229,9 +229,10 @@
 // Agreement/0.4 where that is below 1, at least 0.06; otherwise it is taken back
 // with StatusSourceDecay. The limits come from a development set of synthetic
 // voices, two speakers and the dry kinds of bench (TestVoiceDevelopment). At
-// an SNR of 30 dB and more the dry recording nearest to passing reads 0.054 of
-// the 0.06, and the nearest room or tail that passes 0.063, so the margin is
-// narrow. The recordings near the limit have a fitted ratio of 9 dB and more.
+// an SNR of 30 dB and more the dry recording nearest to passing reads 0.046 of
+// the 0.06, and the nearest room or tail that passes, sustained chords aside,
+// 0.064, so the margin is narrow. Those near the limit that pass have a fitted
+// ratio of 13 dB and more.
 //
 // Gap. The autocorrelations of the events, whitened, are averaged: the response
 // is the same in each, the source is not. The first lag that stands out is a

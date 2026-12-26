@@ -196,6 +196,44 @@ func TestRestCount(t *testing.T) {
 	}
 }
 
+// TestRestStable: a recording made of the model itself bears its room out, also
+// for a short T60 with a low ratio, where a prediction that counts the whole
+// reverberation of a frame in the next one swings with growing errors. That form
+// read −0.61 in the first case. Measured: 0.44, 0.54, 0.51, 0.99 and 0.98.
+func TestRestStable(t *testing.T) {
+	t.Parallel()
+
+	const dt, floor = 0.01, 1e-6
+
+	for _, room := range []struct{ t60, ratioDB float64 }{
+		{0.1, -15.2}, {0.1, -12}, {0.2, -15.2}, {0.3, -10}, {0.5, -10},
+	} {
+		ratio := math.Pow(10, room.ratioDB/10)
+		decay := math.Exp(-ln10e6 / room.t60 * dt)
+		p := make([]float64, 1000)
+		reverb := 0.0
+
+		for i := range p {
+			direct := 0.0
+			if i/50%2 == 0 {
+				direct = 1
+			}
+
+			p[i] = direct + reverb + floor
+			reverb = decay*reverb + (1-decay)/ratio*direct
+		}
+
+		var c restCount
+
+		c.add(p, floor, room.t60, ratio, dt)
+		t.Logf("T60 %g s, ratio %g dB: %+v, share %.3f", room.t60, room.ratioDB, c, c.share())
+
+		if !(c.share() >= 0.35) {
+			t.Errorf("T60 %g s, ratio %g dB: share %.3f, want at least 0.35", room.t60, room.ratioDB, c.share())
+		}
+	}
+}
+
 // TestAgreement checks the mean and the rule that joins the two readings.
 func TestAgreement(t *testing.T) {
 	t.Parallel()
