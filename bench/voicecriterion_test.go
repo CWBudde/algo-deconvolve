@@ -205,7 +205,7 @@ func TestVoiceSpeechReverberant(t *testing.T) {
 	}
 
 	dry := voiceCells(t, windows, true)
-	t.Logf("dry: %v", tally(dry, func(voiceCell) bool { return true }))
+	t.Logf("dry: %v: %s", tally(dry, func(voiceCell) bool { return true }), refusedNames(dry))
 
 	for _, c := range dry {
 		if c.kept() {

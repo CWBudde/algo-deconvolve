@@ -155,6 +155,9 @@ func TestVoiceDevelopment(t *testing.T) {
 		}
 	}
 
+	t.Logf("refused, dry: %s", refusedNames(dry))
+	t.Logf("refused, reverberant: %s", refusedNames(wet))
+
 	nearest := func(cells []voiceCell, n int, above bool) {
 		in := slices.DeleteFunc(slices.Clone(cells), func(c voiceCell) bool { return !c.fitted() })
 		slices.SortStableFunc(in, func(a, b voiceCell) int {

@@ -241,6 +241,19 @@ func (n voiceTally) String() string {
 	return fmt.Sprintf("%d recordings, %d with a ratio, %d of them refused", n.all, n.fitted, n.refused)
 }
 
+// refusedNames returns the names of the recordings whose estimate is taken back.
+func refusedNames(cells []voiceCell) string {
+	var names []string
+
+	for _, c := range cells {
+		if c.fitted() && !c.kept() {
+			names = append(names, c.Set+" "+c.Name)
+		}
+	}
+
+	return strings.Join(names, ", ")
+}
+
 // logVoice logs a recording with what the check read of it.
 func logVoice(t *testing.T, note string, c voiceCell) {
 	t.Helper()
