@@ -185,7 +185,9 @@ func TestVoiceSpeech(t *testing.T) {
 // the development set does not hold: dry, cut every 2.5 s with nine noises each
 // at 25 to 60 dB SNR as in the development set, and in the responses of the sweep:
 // how many lose the estimate they have without the check, and the gain of Split.
-// It runs only with ALGO_DECONVOLVE_CALIBRATE=1.
+// The dry part has no limit but is a finding: 13 of its 135 recordings have an
+// estimate without the check and 3 keep it, which Split lowers by 4.5 to
+// 21 dB. In the sweep 1 of 105 loses its estimate. It runs only with ALGO_DECONVOLVE_CALIBRATE=1.
 func TestVoiceSpeechReverberant(t *testing.T) {
 	if os.Getenv("ALGO_DECONVOLVE_CALIBRATE") == "" {
 		t.Skip("set ALGO_DECONVOLVE_CALIBRATE=1 to report on reverberant speech")
