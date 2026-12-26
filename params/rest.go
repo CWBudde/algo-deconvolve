@@ -2,6 +2,7 @@ package params
 
 import (
 	"math"
+	"slices"
 
 	"github.com/cwbudde/algo-deconvolve/metrics"
 )
@@ -29,6 +30,12 @@ const (
 	// reverberation must lie to be compared with what is there: 10 dB, so that
 	// the noise cannot stand in for it.
 	restAboveFloor = 10.0
+	// restRangeDB is how far below the loudest window of the band the predicted
+	// reverberation may lie. Where the recording holds digital silence the noise
+	// floor can be 0, and a prediction that decays into it without end would count
+	// the end of a file filled up with zeros as a room gone silent. The limit is
+	// meant for that case alone: with noise in the recording the floor decides.
+	restRangeDB = 80.0
 )
 
 // agreement returns the geometric mean of FusedBand.Confidence over the bands of
@@ -97,28 +104,44 @@ func (c *restCount) add(p []float64, floor, t60, ratio, dt float64) {
 		reverb[i] = decay*reverb[i-1] + gain*math.Max(direct, 0)
 	}
 
+	there, predicted := windowSums(p), windowSums(reverb)
+	if len(there) == 0 {
+		return
+	}
+
 	margin := math.Pow(10, restMarginDB/10)
+	audible := math.Max(restAboveFloor*restFrames*floor, slices.Max(there)*math.Pow(10, -restRangeDB/10))
 
-	for i := 0; i+restFrames <= len(p); i++ {
-		there, predicted := 0.0, 0.0
-		for k := i; k < i+restFrames; k++ {
-			there += p[k]
-			predicted += reverb[k]
-		}
-
-		if !(predicted > restAboveFloor*restFrames*floor) {
+	for i, sum := range there {
+		if !(predicted[i] > audible) {
 			continue
 		}
 
 		c.all++
 
 		switch {
-		case there < predicted/margin:
+		case sum < predicted[i]/margin:
 			c.below++
-		case there < predicted*margin:
+		case sum < predicted[i]*margin:
 			c.at++
 		}
 	}
+}
+
+// windowSums returns the sum of every restFrames consecutive values of p.
+func windowSums(p []float64) []float64 {
+	var out []float64
+
+	for i := 0; i+restFrames <= len(p); i++ {
+		sum := 0.0
+		for _, v := range p[i : i+restFrames] {
+			sum += v
+		}
+
+		out = append(out, sum)
+	}
+
+	return out
 }
 
 // channelEnergies holds what the event model reads of one channel: the energies

@@ -15,8 +15,10 @@ import (
 
 // This file holds what the tests of PLAN item 2.6 share: recordings of a voice,
 // synthetic (Voice) or read by a person (EARS), dry and in the responses of
-// drrDevelopment and drrSweep. The seeds of the development set start at 900000
-// and 960000, those of the test set at 1100000; no other set uses either.
+// drrDevelopment and drrSweep. The voices of the development set have the seeds 900000
+// to 999999, those of the test set 1100000 to 1129999, and no noise seed is
+// shared. The dry kinds of the development set take seeds from 700000 on, as in
+// TestSplitDevelopment.
 
 // voiceSource is one recording to be made.
 type voiceSource struct {
@@ -247,19 +249,20 @@ func logVoice(t *testing.T, note string, c voiceCell) {
 }
 
 // TestVoiceSetsShareNoSeed checks that every recording of the test set has a
-// noise of its own and that its seeds lie outside those of the development set.
+// noise of its own, which no recording of the development set has.
 func TestVoiceSetsShareNoSeed(t *testing.T) {
 	t.Parallel()
 
 	seen := map[int64]string{}
+	speech := []segment{{Name: "speech"}, {Name: "more speech"}}
+
+	for _, src := range append(voiceDevelopment(speech), voiceDevelopmentReverberant(speech, make([]*IR, len(drrDevelopment())))...) {
+		seen[src.Seed] = "development set: " + src.Name
+	}
 
 	for _, src := range append(voiceTestDry(), voiceTestReverberant(make([]*IR, len(drrSweep())))...) {
 		if other, ok := seen[src.Seed]; ok {
 			t.Errorf("%s and %s share the seed %d", src.Name, other, src.Seed)
-		}
-
-		if src.Seed < 1100000 {
-			t.Errorf("%s: seed %d is not one of the test set", src.Name, src.Seed)
 		}
 
 		seen[src.Seed] = src.Name

@@ -27,14 +27,14 @@ import (
 //     its interval in at least 90 % of the cells.
 
 // Measured, with tails and rooms of 90 cells each (45 recordings of one channel
-// and 45 pairs), no estimate missing:
+// and 45 pairs), one estimate missing in the tails:
 //
 //	            tails                rooms
 //	(a)  1.49 dB, held        2.59 dB, held
 //	(b)  1.49 of 2.57, held   2.59 of 2.54, MISSED
-//	(c)  93.3 %, held         91.1 % (82 of 90), held
-//	(d)  10.98 dB, MISSED     10.99 dB, MISSED
-//	(e)  100 %, held          100 %, held
+//	(c)  92.2 %, held         91.1 % (82 of 90), held
+//	(d)  10.97 dB, MISSED     10.99 dB, MISSED
+//	(e)  98.9 %, held         100 %, held
 //
 // The two kinds of recording differ more than the classes: one channel reads
 // within 2.3 dB (tails) and 3.5 dB (rooms) in the median with intervals of
@@ -43,13 +43,17 @@ import (
 // (d) is given up for (c). The missed parts are pinned to what is measured and
 // not held to the target.
 //
-// This is the third measurement. In the first, before a review found two
+// This is the fourth measurement. In the first, before a review found two
 // faults in the handling of the two channels, the same parts were held and
 // missed: 1.50 and 2.57 dB for (a), 93.3 and 90.0 % for (c), 10.14 and
 // 10.07 dB for (d). After the second (1.47 and 2.59 dB, 93.3 and 91.1 %, twice
 // 10.97 dB) the noise floors were moved to restoration.MinimumStatistics of
 // algo-dsp and the interval factor for one channel derived again on the
-// development set. Nothing was changed because of a figure of the sweep.
+// development set (1.49 and 2.59 dB, 93.3 and 91.1 %, 10.98 and 10.99 dB, 100 %
+// of the gaps). The figures above are those with the check against dry voices of
+// PLAN item 2.6, which takes back three estimates of the sweep: hard notes in
+// the tail of +10 dB at 30 dB SNR, and two sustained chords, which do not
+// count. Nothing was changed because of a figure of the sweep.
 
 // drrLowSteps are the steps of the DRR that are also measured at 10 and 20 dB
 // SNR, without a criterion.
@@ -247,13 +251,13 @@ type drrPin struct {
 	median, constant, covered, width, gapCovered float64
 }
 
-// drrPins holds the rows measured when the test was written: per class all
-// cells, one channel and two channels; for "other" 10 dB SNR, 20 dB SNR and
+// drrPins holds the rows as measured, those of the sweep again with PLAN item
+// 2.6: per class all cells, one channel and two channels; for "other" 10 dB SNR, 20 dB SNR and
 // the sustained chords.
 var drrPins = map[string][]drrPin{
 	"tails": {
-		{0, 1.49, 5.14, 0.933, 10.98, 1},
-		{0, 2.30, 5.05, 0.889, 14.37, 1},
+		{1, 1.49, 5.14, 0.922, 10.97, 0.989},
+		{1, 2.30, 5.05, 0.867, 14.24, 0.978},
 		{0, 1.07, 4.64, 0.978, 10.81, 1},
 	},
 	"rooms": {
@@ -264,12 +268,12 @@ var drrPins = map[string][]drrPin{
 	"other tails": {
 		{3, 2.19, 5.00, 0.75, 10.82, 0.85},
 		{0, 1.81, 5.00, 1, 11.05, 1},
-		{5, 4.26, 5.25, 0.667, 19.41, 0.722},
+		{6, 4.26, 5.25, 0.611, 15.26, 0.667},
 	},
 	"other rooms": {
 		{2, 1.94, 3.90, 0.90, 10.92, 0.90},
 		{0, 2.77, 3.34, 0.95, 11.17, 1},
-		{6, 3.96, 4.67, 0.611, 11.01, 0.667},
+		{7, 3.96, 4.67, 0.556, 11.00, 0.611},
 	},
 	"Grid tails": {
 		{1, 1.57, 0.52, 0.909, 14.69, 0.982},

@@ -222,7 +222,8 @@
 //     dry syllable passes through that level at any speed and falls on
 //     into the noise. Rest is the share of the time within 6 dB of the
 //     prediction less the share below that, over the time in which the
-//     prediction lies 10 dB above the noise floor.
+//     prediction lies 10 dB above the noise floor and less than 80 dB below the
+//     loudest moment of the band.
 //
 // The estimate stands if Agreement is at least 0.22 and Rest, times
 // Agreement/0.4 where that is below 1, at least 0.06; otherwise it is taken back
