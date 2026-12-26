@@ -78,6 +78,13 @@
 // TestSplitScores its ĥ next to the baselines, and TestSplitDevelopment compares
 // its settings on the development set.
 //
+// Voice is a synthetic voice, a dry source of its own next to those of Dry and
+// not part of DryKinds or Grid (PLAN item 2.6). TestVoiceCriterion and
+// TestVoiceSpeech check that a dry voice, synthetic or read by a person, does not
+// read as a room and that one in a room does; TestVoiceDevelopment shows how the
+// limits of package params against it were chosen, and TestVoiceStability how
+// steady the decision is.
+//
 // # Module
 //
 // The package is a module of its own, so that algo-acoustics does not become a
