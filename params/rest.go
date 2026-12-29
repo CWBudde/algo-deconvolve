@@ -85,9 +85,9 @@ func (c restCount) share() float64 {
 	return float64(c.at-c.below) / float64(c.all)
 }
 
-// add compares the energies p of one band, in frames of dt seconds with the
-// noise power floor, with the reverberation λ that a room of the given T60 in
-// seconds and direct-to-reverberant ratio (of energies, not in dB) leaves in it.
+// predictReverberation returns the reverberation λ that a room of the given T60 in
+// seconds and direct-to-reverberant ratio (of energies, not in dB) leaves in the
+// energies p of one band, in frames of dt seconds with the noise power floor.
 // It is the model of Habets, Gannot and Cohen (2009) that the ratio was estimated
 // with, run forward. With x = ln(10⁶)·dt/T60 and a = exp(−x), the direct sound S
 // of a frame, spread evenly over it, leaves the share now·S in the same frame and
@@ -101,7 +101,7 @@ func (c restCount) share() float64 {
 // instead is not stable for a short T60 with a low ratio: an error of λ is then
 // multiplied by a − (1 − a)/ratio per frame, which lies below −1 for a ratio of
 // −7 dB at a T60 of 0.3 s. For the same reason S is not clamped at 0.
-func (c *restCount) add(p []float64, floor, t60, ratio, dt float64) {
+func predictReverberation(p []float64, floor, t60, ratio, dt float64) []float64 {
 	x := ln10e6 / t60 * dt
 	decay := math.Exp(-x)
 
@@ -122,7 +122,13 @@ func (c *restCount) add(p []float64, floor, t60, ratio, dt float64) {
 		reverb[i] = math.Max(late, 0)
 	}
 
-	there, predicted := windowSums(p), windowSums(reverb)
+	return reverb
+}
+
+// add compares the energies p of one band with the reverberation that
+// predictReverberation gives for it.
+func (c *restCount) add(p []float64, floor, t60, ratio, dt float64) {
+	there, predicted := sums(p, restFrames), sums(predictReverberation(p, floor, t60, ratio, dt), restFrames)
 	if len(there) == 0 {
 		return
 	}
@@ -146,13 +152,13 @@ func (c *restCount) add(p []float64, floor, t60, ratio, dt float64) {
 	}
 }
 
-// windowSums returns the sum of every restFrames consecutive values of p.
-func windowSums(p []float64) []float64 {
+// sums returns the sum of every n consecutive values of p.
+func sums(p []float64, n int) []float64 {
 	var out []float64
 
-	for i := 0; i+restFrames <= len(p); i++ {
+	for i := 0; i+n <= len(p); i++ {
 		sum := 0.0
-		for _, v := range p[i : i+restFrames] {
+		for _, v := range p[i : i+n] {
 			sum += v
 		}
 
@@ -171,9 +177,12 @@ type channelEnergies struct {
 }
 
 // confirm fills Agreement and Rest from the channels that the ratio was
-// estimated on, and takes the estimate back, with StatusSourceDecay, if one of them is too
-// low for a room. It reports whether the estimate stands.
-func (est *RoomEstimate) confirm(t60s []*FusedT60, channels []channelEnergies) bool {
+// estimated on, and ModeResidual and Undershoot from their spectra, and takes the
+// estimate back, with StatusSourceDecay, if they are not those of a room, or if
+// dry says that the coherence shows a source without one. There are no spectra
+// where the coherence proves the reverberation. It reports whether the estimate
+// stands.
+func (est *RoomEstimate) confirm(t60s []*FusedT60, channels []channelEnergies, spectra []*spectrogram, dry bool) (bool, error) {
 	dt := frameTime(float64(est.SampleRate))
 	ratio := math.Pow(10, est.EnergyRatio.Value/10)
 
@@ -186,13 +195,23 @@ func (est *RoomEstimate) confirm(t60s []*FusedT60, channels []channelEnergies) b
 	}
 
 	est.Agreement, est.Rest = agreement(t60s), count.share()
+	stands := borneOut(est.Agreement, est.Rest) && !dry
 
-	if borneOut(est.Agreement, est.Rest) {
-		return true
+	if stands && len(spectra) > 0 {
+		rings, err := est.sourceRings(channels, spectra, ratio)
+		if err != nil {
+			return false, err
+		}
+
+		stands = !rings && (!math.IsNaN(est.Agreement) || decaysThroughout(t60s))
+	}
+
+	if stands {
+		return true, nil
 	}
 
 	est.Status, est.Spread, est.Band = StatusSourceDecay, math.NaN(), metrics.Band{}
 	est.DRR, est.EnergyRatio = noInterval(), noInterval()
 
-	return false
+	return false, nil
 }

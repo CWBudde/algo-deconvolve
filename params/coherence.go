@@ -64,6 +64,8 @@ type coherence struct {
 	// largest, low and high the outermost lags at which it reaches
 	// delayHull of that.
 	lag, low, high float64
+	// undelayed is the median coherence without a delay between the channels.
+	undelayed float64
 }
 
 // delay returns the interval of the delay of channel 1.
@@ -102,10 +104,13 @@ func (c *coherence) timedBands() []bool {
 // median returns the median coherence of the bands that are heard and lie
 // above coherentAboveHz, or of all that are heard if none lies there (at a
 // low sample rate); NaN if there is none.
-func (c *coherence) median() float64 {
+func (c *coherence) median() float64 { return c.medianOf(c.value) }
+
+// medianOf is median for other values per band.
+func (c *coherence) medianOf(coherences []float64) float64 {
 	var values, low []float64
 
-	for b, v := range c.value {
+	for b, v := range coherences {
 		switch {
 		case !c.heard(b):
 		case c.edges[b] >= coherentAboveHz:
@@ -141,11 +146,7 @@ func measureCoherence(a, b []float64, fs float64, edges []float64) (*coherence, 
 		return c, nil
 	}
 
-	if shift > 0 {
-		a, b = a[:len(a)-shift], b[shift:]
-	} else {
-		a, b = a[-shift:], b[:len(b)+shift]
-	}
+	a, b = shifted(a, b, shift)
 
 	aligned, err := coherenceNear(a, b, fs, edges)
 	if err != nil {
@@ -154,16 +155,35 @@ func measureCoherence(a, b []float64, fs float64, edges []float64) (*coherence, 
 
 	// The delay and its interval stay those of the search from zero.
 	aligned.lag, aligned.low, aligned.high = c.lag, c.low, c.high
+	aligned.undelayed = c.undelayed
 
 	return aligned, nil
 }
 
-// coherenceNear measures the coherence of a and b as they are.
-func coherenceNear(a, b []float64, fs float64, edges []float64) (*coherence, error) {
+// shifted returns the stretches of a and b in which b is late by lag samples, or
+// early if lag is negative.
+func shifted(a, b []float64, lag int) (x, y []float64) {
+	if lag > 0 {
+		return a[:len(a)-lag], b[lag:]
+	}
+
+	return a[-lag:], b[:len(b)+lag]
+}
+
+// coherenceFrame returns the length in samples of the frames of the cross
+// spectrum.
+func coherenceFrame(fs float64) int {
 	nfft := 64
 	for float64(nfft) < coherenceFrameSeconds*fs {
 		nfft *= 2
 	}
+
+	return nfft
+}
+
+// coherenceNear measures the coherence of a and b as they are.
+func coherenceNear(a, b []float64, fs float64, edges []float64) (*coherence, error) {
+	nfft := coherenceFrame(fs)
 
 	cross, powers, err := crossSpectrum(a, b, fs, nfft)
 	if err != nil {
@@ -250,13 +270,18 @@ func coherenceNear(a, b []float64, fs float64, edges []float64) (*coherence, err
 	c.low = float64(first-steps) * delayStepSeconds
 	c.high = float64(last-steps) * delayStepSeconds
 	c.value, _ = at(c.lag)
+	undelayed, _ := at(0)
 
 	for i, s := range scale {
 		c.value[i] *= sign
+		undelayed[i] *= sign
+
 		if s == 0 {
-			c.value[i] = math.NaN()
+			c.value[i], undelayed[i] = math.NaN(), math.NaN()
 		}
 	}
+
+	c.undelayed = c.medianOf(undelayed)
 
 	return c, nil
 }
@@ -353,4 +378,117 @@ func (e *bandEvidence) addCoherence(c *coherence) {
 			e.cost[b][g] += z * z
 		}
 	}
+}
+
+const (
+	// quietFactor is how far a value may lie above the noise floor to count as
+	// noise: a stationary noise lies below twice its mean in six cases of
+	// seven.
+	quietFactor = 2.0
+	// minQuietFrames is the least number of frames of a bin with noise only.
+	minQuietFrames = 8
+	// commonNoise is the coherence of the noise of two channels above which they
+	// hold the same noise. That of copies is 1, that of independent noises over n
+	// frames about 1/√n, at most 0.35.
+	commonNoise = 0.6
+)
+
+// twoMicrophones reports whether two channels with the same sound were
+// recorded by two microphones and are no copies of one recording. c is their
+// coherence as measureCoherence returns it.
+//
+// Two channels whose coherence exceeds equalCoherence hold nothing that
+// reverberates, unless both are copies of one recording. Copies have no delay, or
+// one that an editor gave them, and then they share the noise as well. So a
+// delay, without which the coherence is lower, and noises that differ
+// show two microphones. Channels without any noise are taken for copies.
+func (c *coherence) twoMicrophones(a, b []float64, fs float64) (bool, error) {
+	if !(c.median() > equalCoherence) || c.undelayed > equalCoherence {
+		return false, nil
+	}
+
+	a, b = shifted(a, b, int(math.Round(c.lag*fs)))
+
+	noise, err := noiseCoherence(a, b, fs)
+	if err != nil {
+		return false, err
+	}
+
+	return noise < commonNoise, nil
+}
+
+// noiseCoherence returns the coherence of the noise in a and b, the median over
+// the bins of the cross spectrum: of the magnitude of the sum over the
+// frames in which both channels are quiet, over the geometric mean of the powers
+// there. It is NaN if no bin has minQuietFrames of them.
+func noiseCoherence(a, b []float64, fs float64) (float64, error) {
+	nfft := coherenceFrame(fs)
+
+	t, err := stft.New(nfft, nfft/2, stft.WithCenter(stft.PadNone))
+	if err != nil {
+		return 0, fmt.Errorf("params: noise coherence: %w", err)
+	}
+
+	bins, frames := t.Bins(), t.FrameCount(len(a))
+	if frames < minQuietFrames {
+		return math.NaN(), nil
+	}
+
+	var (
+		values [2][][]complex128
+		tracks [2][][]float64
+		floors [2][]float64
+	)
+
+	for c, x := range [][]float64{a, b} {
+		values[c], tracks[c] = make([][]complex128, bins), make([][]float64, bins)
+		for k := range bins {
+			values[c][k], tracks[c][k] = make([]complex128, frames), make([]float64, frames)
+		}
+
+		spec := make([]complex128, bins)
+
+		for m := range frames {
+			err = t.FrameInto(spec, x, m)
+			if err != nil {
+				return 0, fmt.Errorf("params: noise coherence: %w", err)
+			}
+
+			for k, v := range spec {
+				values[c][k][m], tracks[c][k][m] = v, power(v)
+			}
+		}
+
+		floors[c], err = noiseFloor(tracks[c], float64(nfft/2)/fs)
+		if err != nil {
+			return 0, err
+		}
+	}
+
+	var out []float64
+
+	for k := range bins {
+		var cross complex128
+
+		powers := [2]float64{}
+		quiet := 0
+
+		for m := range frames {
+			p, q := tracks[0][k][m], tracks[1][k][m]
+			if !(p < quietFactor*floors[0][k] && q < quietFactor*floors[1][k]) {
+				continue
+			}
+
+			cross += cmplx.Conj(values[0][k][m]) * values[1][k][m]
+			powers[0] += p
+			powers[1] += q
+			quiet++
+		}
+
+		if e := powers[0] * powers[1]; quiet >= minQuietFrames && e > 0 {
+			out = append(out, cmplx.Abs(cross)/math.Sqrt(e))
+		}
+	}
+
+	return median(out), nil
 }

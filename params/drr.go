@@ -40,13 +40,24 @@ const (
 // channels from the prepared channels y (prepare) and their T60.
 // The coherence is nil for one channel. Two channels that are the same but for
 // a level and a delay are read as one: their coherence would say that nothing
-// reverberates, while they hold a mono recording.
-func (est *RoomEstimate) fillDRR(y [][]float64, t60s []*FusedT60, co *coherence) error {
+// reverberates, while they hold a mono recording. If they are no copies
+// (twoMicrophones) the coherence is right, and the estimate is taken back. spectra
+// holds the STFT of the channels whose coherence does not prove a reverberation.
+func (est *RoomEstimate) fillDRR(y [][]float64, t60s []*FusedT60, co *coherence, spectra []*spectrogram) error {
 	fs := float64(est.SampleRate)
 	edges := bandEdges(fs)
 
+	dry := false
+
 	if co != nil && co.median() > equalCoherence {
-		y = y[:1]
+		var err error
+
+		dry, err = co.twoMicrophones(y[0], y[1], fs)
+		if err != nil {
+			return err
+		}
+
+		y, spectra = y[:1], spectra[:1]
 	}
 
 	t60, ok := commonT60(t60s)
@@ -110,8 +121,9 @@ func (est *RoomEstimate) fillDRR(y [][]float64, t60s []*FusedT60, co *coherence)
 		return nil
 	}
 
-	if !est.confirm(t60s[:len(y)], channels) {
-		return nil
+	stands, err := est.confirm(t60s[:len(y)], channels, spectra, dry)
+	if err != nil || !stands {
+		return err
 	}
 
 	if co != nil {
