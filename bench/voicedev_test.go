@@ -139,6 +139,9 @@ func roomEvidence(e *params.RoomEstimate) float64 {
 // reverberant one that passes, chords aside, 0.064. The limits were chosen with
 // the first form of the prediction (see TestRestStable of params), under which
 // these figures were 3 of 109, 0.054 and 0.063.
+//
+// The check of PLAN item 2.8 runs after this one and is logged on its own. It takes 5
+// more of the chords, 1 of the 403 (a plucked one) and no voice.
 func TestVoiceDevelopment(t *testing.T) {
 	if os.Getenv("ALGO_DECONVOLVE_CALIBRATE") == "" {
 		t.Skip("set ALGO_DECONVOLVE_CALIBRATE=1 to show the choice of the limits against dry voices")

@@ -23,7 +23,7 @@ const (
 // Rest bear out, with other limits for the residual and the undershoot, and
 // another limit in octaves for the scatter of the T60 where no band is read twice and
 // more than one octave band has none. Pairs whose coherence decides are left out: they have no
-// readings.
+// readings. Of two copies, which params reads as one channel, both are asked here.
 func ringsAt(e *params.RoomEstimate, residual, undershoot, scatter float64) bool {
 	if e.ModeResidual < residual && e.Undershoot > undershoot {
 		return true
@@ -42,7 +42,7 @@ func ringsAt(e *params.RoomEstimate, residual, undershoot, scatter float64) bool
 			}
 		}
 
-		if len(octave) >= len(ch.Bands)-1 || (len(octave) > 0 && deviation(octave) <= scatter) {
+		if len(octave) >= len(ch.Bands)-1 || (2*len(octave) > len(ch.Bands) && deviation(octave) <= scatter) {
 			return false
 		}
 	}
@@ -130,6 +130,12 @@ func playedNotes(conditions []drrCondition, responses []*IR, seed int64) []voice
 // needs the corpus and runs only with ALGO_DECONVOLVE_CALIBRATE=1:
 //
 //	cd bench && ALGO_DECONVOLVE_CALIBRATE=1 go test -count=1 -timeout 60m -run TestStringDevelopment -v .
+//
+// All 94 dry guitar phrases, 24 of 29 dry viol segments and 1 of 2 dry winds that had an
+// estimate lose it, of the reverberant recordings 17 of 114 guitars, 7 of 83 viols,
+// 0 of 30 winds, 3 of 17 viols and 1 of 106 notes and clicks in the long responses. The
+// residual alone refuses 14 of 14 soft notes there, and the rule of the bands without the
+// scatter 13 of 44 hard ones.
 func TestStringDevelopment(t *testing.T) {
 	if os.Getenv("ALGO_DECONVOLVE_CALIBRATE") == "" {
 		t.Skip("set ALGO_DECONVOLVE_CALIBRATE=1 to show the choice of the limits against ringing sources")
@@ -242,7 +248,9 @@ func TestStringDevelopment(t *testing.T) {
 
 // TestStringStability reports how often the decision on a string of the development
 // set changes with its level and its length, as TestVoiceStability does for voices. It
-// asserts nothing and runs only with ALGO_DECONVOLVE_CALIBRATE=1.
+// asserts nothing and runs only with ALGO_DECONVOLVE_CALIBRATE=1. Of 90 dry strings at
+// most 2 change with the check, 8 viols and 5 guitars without it; of 80 reverberant ones
+// at most 7, 6 without it.
 func TestStringStability(t *testing.T) {
 	if os.Getenv("ALGO_DECONVOLVE_CALIBRATE") == "" {
 		t.Skip("set ALGO_DECONVOLVE_CALIBRATE=1 to measure the stability of the decision")

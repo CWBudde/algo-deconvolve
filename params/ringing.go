@@ -17,7 +17,7 @@ const (
 	modeFallDB = 15.0
 	// modeMinFrames and modeMaxFrames bound the length of such a fall. Two
 	// modes have two coefficients, so a few frames more are needed; the upper
-	// limit is 2.6 s.
+	// limit is 2.6 s at 48 kHz.
 	modeMinFrames = 7
 	modeMaxFrames = 121
 	// modeMarginDB is how far above the noise of the recording (quietLevel) the
@@ -25,11 +25,11 @@ const (
 	modeMarginDB = 12.0
 
 	// undershootFrames is the number of STFT frames over which the energy at one
-	// frequency is averaged, 0.17 s with the length of a frame, undershootDB how
+	// frequency is averaged, 0.17 s at 48 kHz with the length of a frame, undershootDB how
 	// far below the predicted reverberation it must lie to count, and
 	// undershootAboveFloor how far above the noise floor the prediction must lie. It
 	// must also lie less than decayRangeDB below the loudest moment of the same
-	// frequency, so that the reading does not depend on the SNR.
+	// frequency, so that the reading depends little on the SNR.
 	// At one frequency the late response is a complex Gaussian noise. A single value lies
 	// 9 dB below its mean in one of eight cases, the mean over the window rarely.
 	undershootFrames     = 5
@@ -46,8 +46,9 @@ const (
 	maxScatterOctaves = 0.55
 )
 
-// sourceRings fills ModeResidual and Undershoot with the readings of the channel
-// that is least like a ringing source, and reports whether every channel is one.
+// sourceRings reports whether every channel is that of a ringing source. It fills
+// ModeResidual and Undershoot with the readings of the first channel that is not, or of
+// the last one.
 func (est *RoomEstimate) sourceRings(channels []channelEnergies, spectra []*spectrogram, ratio float64) (bool, error) {
 	for c, s := range spectra {
 		residual := s.modeResidual()
@@ -69,7 +70,8 @@ func (est *RoomEstimate) sourceRings(channels []channelEnergies, spectra []*spec
 
 // decaysAlike reports whether the T60 of a channel are those of one room although
 // no band is read by both estimators: there is one in every octave band but one, or
-// they differ over the bands by no more than maxScatterOctaves. A room decays in every
+// there is one in more than half of them and they differ over the bands by no more
+// than maxScatterOctaves. A room decays in every
 // band, and its T60 varies smoothly with the frequency (docs/research.md §1.2). In
 // a long reverberation some low bands have no decay that is long enough to be
 // read, but the others agree; the chance decays of a bowed string do not.
@@ -83,7 +85,7 @@ func decaysAlike(t60s []*FusedT60) bool {
 			}
 		}
 
-		if len(octave) == 0 {
+		if 2*len(octave) <= len(e.Bands) {
 			continue
 		}
 
