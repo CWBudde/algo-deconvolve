@@ -250,7 +250,7 @@ func TestStringDevelopment(t *testing.T) {
 // set changes with its level and its length, as TestVoiceStability does for voices. It
 // asserts nothing and runs only with ALGO_DECONVOLVE_CALIBRATE=1. Of 90 dry strings at
 // most 2 change with the check, 8 viols and 5 guitars without it; of 80 reverberant ones
-// at most 7, 6 without it.
+// at most 7, with it and without it.
 func TestStringStability(t *testing.T) {
 	if os.Getenv("ALGO_DECONVOLVE_CALIBRATE") == "" {
 		t.Skip("set ALGO_DECONVOLVE_CALIBRATE=1 to measure the stability of the decision")

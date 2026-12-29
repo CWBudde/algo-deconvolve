@@ -175,6 +175,7 @@ func TestStringChannels(t *testing.T) {
 			{"copy", [][]float64{x, x}, true},
 			{"late copy", [][]float64{x, late(x)}, true},
 			{"noise of its own, no delay", [][]float64{x, noisy(clean, 2)}, true},
+			{"noise of its own, no delay, inverted", [][]float64{x, noisy(inverted(slices.Clone(clean)), 2)}, true},
 			{"channel 1 silent", [][]float64{x, silent}, true},
 			{"channel 0 silent", [][]float64{silent, x}, true},
 			{"noise of its own, late", [][]float64{x, noisy(late(clean), 2)}, false},
