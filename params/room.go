@@ -96,6 +96,24 @@ type RoomEstimate struct {
 	// reverberation whenever the source pauses, and never falls below it. Below
 	// 0.06 the ratio is refused.
 	Rest float64
+	// ModeResidual and Undershoot are the two readings that tell a room from a
+	// string that rings (see "Strings" in the package comment). The ratio is
+	// refused with StatusSourceDecay if ModeResidual is below −15 dB and Undershoot above
+	// 0.07. They are read where Agreement and Rest bear the ratio out and, of two
+	// channels, the coherence does not prove a reverberation; NaN otherwise. Where
+	// two such channels are read as two, they are those of the first channel that is
+	// like a room.
+	//
+	// ModeResidual says how well two modes explain the decays at single
+	// frequencies: the median over all decays of 15 dB of the energy that they leave
+	// unexplained, in dB. The partial of a string has two modes, a room
+	// thousands. It is also NaN, and refuses nothing, with fewer than 20 such decays.
+	ModeResidual float64
+	// Undershoot is the share of the time and the frequencies at which the energy
+	// lies more than 9 dB below the reverberation that T60 and EnergyRatio predict
+	// there, of all at which that is audible, in [0, 1]. In a room nothing falls
+	// faster than the reverberation.
+	Undershoot float64
 	// Gap is the time in seconds between the direct sound and the first
 	// reflection or the start of the tail, in channel 0. It is not the pre-delay of an
 	// impulse response (synth.Params.PreDelay, the travel time to the
@@ -141,6 +159,7 @@ func EstimateRoom(y [][]float64, sampleRate int, opts T60Options) (*RoomEstimate
 
 	est := &RoomEstimate{
 		SampleRate: sampleRate, Spread: math.NaN(), Agreement: math.NaN(), Rest: math.NaN(),
+		ModeResidual: math.NaN(), Undershoot: math.NaN(),
 		DRR: noInterval(), EnergyRatio: noInterval(), Gap: noInterval(), ChannelDelay: noInterval(),
 	}
 
@@ -177,26 +196,29 @@ func EstimateRoom(y [][]float64, sampleRate int, opts T60Options) (*RoomEstimate
 	}
 
 	// A dry source is the same in both channels, reverberation is not.
-	smooth := co == nil || !(co.median() < reverberantCoherence)
+	var spectra []*spectrogram
 
-	for _, x := range sound {
-		if !smooth {
-			break
+	if co == nil || !(co.median() < reverberantCoherence) {
+		smooth := true
+
+		for _, x := range sound {
+			s, err := newSpectrogram(x, fs)
+			if err != nil {
+				return nil, err
+			}
+
+			spectra = append(spectra, s)
+			smooth = smooth && s.sourceDecays()
 		}
 
-		smooth, err = sourceDecays(x, fs)
-		if err != nil {
-			return nil, err
+		if smooth {
+			est.Status = StatusSourceDecay
+
+			return est, nil
 		}
 	}
 
-	if smooth {
-		est.Status = StatusSourceDecay
-
-		return est, nil
-	}
-
-	err = est.fillDRR(sound, t60s, co)
+	err = est.fillDRR(sound, t60s, co, spectra)
 	if err != nil {
 		return nil, err
 	}
