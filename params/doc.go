@@ -387,9 +387,25 @@
 // all of whose sounds fade at one rate like a room still reads as one, and so,
 // rarely, does a dry voice: of 135 dry recordings of two speakers that the
 // limits were not chosen on, 13 had a ratio fitted and 3 kept it
-// (TestVoiceSpeechReverberant of bench). STRINGSPLACEHOLDER Rest says little about a short T60 with
+// (TestVoiceSpeechReverberant of bench). Rest says little about a short T60 with
 // a low ratio, because the energy then lies near the prediction while the
-// source plays. A delay between the channels beyond 1.7 ms makes the pair read
+// source plays.
+//
+// A string and a room are separable where the string shows itself: in a note that is
+// stopped or played again while others ring, in partials that fall at different rates,
+// or in bands without a common T60. What stays misread: bowed strings that play without a
+// pause, where the T60 of the bands agree by chance (4 of 28 dry viol segments of the
+// test set, all with one channel, and 5 of 29 of the development set, that had an
+// estimate before); a few long notes that hardly overlap, whose undershoot can be as low
+// as 0.02; and a held brass tone now and then. The other way round, a string or a
+// sustained chord in a room is refused where the room hardly shows: with one
+// channel at a DRR above about 5 dB, and at any DRR if the strings ring several times
+// longer than the room decays (TestStringRefused), where the T60 read is that of the
+// strings. A mono recording of a room that reaches two channels with a delay and
+// a noise of their own reads as two microphones without a room. A caller who knows
+// better has deconvolve.Options.Dry.
+//
+// A delay between the channels beyond 1.7 ms makes the pair read
 // as strongly reverberant. The result depends slightly on the level of the
 // recording (0.02 to 0.4 dB for a factor of 1000), because EstimateT60 does.
 package params
