@@ -337,6 +337,76 @@ func TestSplitWithoutRoom(t *testing.T) {
 	}
 }
 
+// TestSplitDry checks the option for a recording that the caller knows to be dry:
+// with a room estimate or without one, Split and SplitRoom return what a
+// recording without an estimate gives, and Result.Room stays what was found.
+func TestSplitDry(t *testing.T) {
+	t.Parallel()
+
+	for _, channels := range []int{1, 2} {
+		// Channel 1 is the earlier one, which moves the direct path of channel 0
+		// unless the room is set aside.
+		_, y := recording(t, channels, -12)
+		wet := split(t, y, Options{Seed: 3})
+
+		if wet.Room.Status != params.StatusOK || slices.Equal(wet.Direct, y[0]) {
+			t.Fatalf("%d channels: %v, and Direct must differ from channel 0 without the option", channels, wet.Room.Status)
+		}
+
+		amount := 0.5
+		whole := split(t, y, Options{Dry: true})
+
+		again, err := SplitRoom(y, testRate, wet.Room, Options{Dry: true, Seed: 3, Dereverb: dereverb.Options{Amount: &amount}})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		for name, res := range map[string]*Result{"Split": whole, "SplitRoom": again} {
+			if !slices.Equal(res.Direct, y[0]) || &res.Direct[0] == &y[0][0] || !math.IsInf(res.DRR, 1) {
+				t.Errorf("%s, %d channels: Direct is not a copy of channel 0, or the DRR %g dB is not +Inf", name, channels, res.DRR)
+			}
+
+			for c := range y {
+				if !slices.Equal(res.IR[c], []float64{1}) || res.PreDelay[c] != 0 {
+					t.Errorf("%s, %d channels: channel %d has a tail or a delay", name, channels, c)
+				}
+			}
+
+			if res.Room.Status != params.StatusOK || res.Room.DRR != wet.Room.DRR || res.Room.EnergyRatio != wet.Room.EnergyRatio {
+				t.Errorf("%s, %d channels: Room is %v with a DRR of %+v, want the estimate %+v", name, channels, res.Room.Status, res.Room.DRR, wet.Room.DRR)
+			}
+		}
+
+		if again.Room != wet.Room {
+			t.Error("SplitRoom must hand the estimate back that it was given")
+		}
+
+		// The zero value changes nothing.
+		plain, err := SplitRoom(y, testRate, wet.Room, Options{Seed: 3, Dry: false})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if !slices.Equal(plain.Direct, wet.Direct) || !slices.Equal(plain.IR[channels-1], wet.IR[channels-1]) || plain.DRR != wet.DRR {
+			t.Errorf("%d channels: Dry: false changes the result", channels)
+		}
+	}
+
+	// The checks of the input and of the options stay.
+	two := 2.0
+	x := drySound(1, 1)
+
+	_, err := SplitRoom([][]float64{x}, testRate, estimate(testRate, 0.5, 0, 0.005), Options{Dry: true, Dereverb: dereverb.Options{Amount: &two}})
+	if !errors.Is(err, dereverb.ErrOption) {
+		t.Errorf("an amount of 2: %v, want %v", err, dereverb.ErrOption)
+	}
+
+	_, err = SplitRoom([][]float64{x}, testRate, nil, Options{Dry: true})
+	if !errors.Is(err, ErrRoom) {
+		t.Errorf("no estimate: %v, want %v", err, ErrRoom)
+	}
+}
+
 // TestSplitPeak: a low ratio with a short decay asks for reflections above the
 // direct path, and the ratio is raised until none is.
 func TestSplitPeak(t *testing.T) {
