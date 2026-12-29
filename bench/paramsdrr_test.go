@@ -207,14 +207,20 @@ func TestParamsDRRCriterion(t *testing.T) {
 	logRefused(t, cells)
 }
 
-// logRefused logs the cells whose estimate the check of PLAN item 2.6 takes
-// back: those with a ratio fitted and no estimate.
+// logRefused logs the cells whose estimate the checks of PLAN items 2.6 and 2.8
+// take back: those with a ratio fitted and no estimate.
 func logRefused(t *testing.T, cells []drrCell) {
 	t.Helper()
 
 	for _, c := range cells {
 		if e := c.Estimate; !math.IsNaN(e.Rest) && e.Status != params.StatusOK {
-			t.Logf("refused as dry: %s, truth %.1f dB, agreement %.3f, rest %.3f", c.Name, c.Truth, e.Agreement, e.Rest)
+			check := "a dry voice (2.6)"
+			if borneOut(e) {
+				check = "a ringing source (2.8)"
+			}
+
+			t.Logf("refused as %s: %s, truth %.1f dB, agreement %.3f, rest %.3f, residual %.1f dB, undershoot %.3f",
+				check, c.Name, c.Truth, e.Agreement, e.Rest, e.ModeResidual, e.Undershoot)
 		}
 	}
 }

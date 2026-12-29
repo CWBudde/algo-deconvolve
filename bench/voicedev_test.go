@@ -106,18 +106,20 @@ func voiceDevelopmentReverberant(speech []segment, responses []*IR) []voiceSourc
 	return out
 }
 
-// voiceEvidence is the reading that decides: Rest, weighted by Agreement below
-// 0.4 as in package params, −1 where Agreement is below its own limit.
-func voiceEvidence(c voiceCell) float64 {
-	a := c.Estimate.Agreement
+// voiceEvidence is roomEvidence of the estimate of a recording.
+func voiceEvidence(c voiceCell) float64 { return roomEvidence(c.Estimate) }
 
-	switch {
+// roomEvidence is the reading that decides in the check of PLAN item 2.6: Rest,
+// weighted by Agreement below 0.4 as in package params, −1 where Agreement is
+// below its own limit, NaN without a ratio.
+func roomEvidence(e *params.RoomEstimate) float64 {
+	switch a := e.Agreement; {
 	case math.IsNaN(a):
-		return c.Estimate.Rest
+		return e.Rest
 	case a < 0.22:
 		return -1
 	default:
-		return c.Estimate.Rest * math.Min(1, a/0.4)
+		return e.Rest * math.Min(1, a/0.4)
 	}
 }
 
@@ -155,6 +157,12 @@ func TestVoiceDevelopment(t *testing.T) {
 				t.Logf("%-22s %v", c.Set, tally(cells, func(d voiceCell) bool { return d.Set == c.Set }))
 			}
 		}
+	}
+
+	// The check of PLAN item 2.8 comes after the one studied here.
+	for _, set := range []string{"voice", "speech", "sustained", "impulses", "chirps", "notes-hard", "notes-soft", "plucked", "gated-noise"} {
+		n := tallyOf(wet, func(c voiceCell) bool { return c.Set == set }, voiceCell.borneOut)
+		t.Logf("%-22s %d of %d lose their estimate to the check of item 2.8", set, n.refused, n.fitted)
 	}
 
 	t.Logf("refused, dry: %s", refusedNames(dry))
@@ -214,6 +222,15 @@ func TestVoiceStability(t *testing.T) {
 		}
 	}
 
+	logStability(t, []string{"dry voice", "dry speech", "reverberant voice", "reverberant speech"}, groups, voiceCell.fitted)
+}
+
+// logStability logs for the groups named in sets how often the decision on a
+// recording changes with its level and with half a second cut off, with the check
+// that is studied and without it: had tells whether a recording had an estimate then.
+func logStability(t *testing.T, sets []string, groups map[string][]voiceSource, had func(voiceCell) bool) {
+	t.Helper()
+
 	const half = GridSampleRate / 2
 
 	variants := []struct {
@@ -227,7 +244,7 @@ func TestVoiceStability(t *testing.T) {
 		{"last 0.5 s cut", func(x []float64) []float64 { return x[:len(x)-half] }},
 	}
 
-	for _, set := range []string{"dry voice", "dry speech", "reverberant voice", "reverberant speech"} {
+	for _, set := range sets {
 		sources := groups[set]
 		cells := make([][]voiceCell, len(sources))
 
@@ -263,7 +280,7 @@ func TestVoiceStability(t *testing.T) {
 			before, after, estimates := 0, 0, 0
 
 			for _, c := range cells {
-				if c[k].fitted() != c[0].fitted() {
+				if had(c[k]) != had(c[0]) {
 					before++
 				}
 

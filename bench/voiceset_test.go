@@ -49,6 +49,13 @@ type voiceCell struct {
 // the recordings that had an estimate before the check of PLAN item 2.6.
 func (c voiceCell) fitted() bool { return !math.IsNaN(c.Estimate.Rest) }
 
+// borneOut reports whether the check of PLAN item 2.6 lets the ratio stand: those
+// are the recordings that had an estimate before the check of item 2.8.
+func (c voiceCell) borneOut() bool { return borneOut(c.Estimate) }
+
+// borneOut is voiceCell.borneOut for an estimate.
+func borneOut(e *params.RoomEstimate) bool { return roomEvidence(e) >= 0.06 }
+
 // kept reports whether the recording has an estimate.
 func (c voiceCell) kept() bool { return c.Estimate.Status == params.StatusOK }
 
@@ -216,6 +223,11 @@ func cut(files []segment, step, least float64) []segment {
 type voiceTally struct{ all, fitted, refused int }
 
 func tally(cells []voiceCell, sel func(voiceCell) bool) voiceTally {
+	return tallyOf(cells, sel, voiceCell.fitted)
+}
+
+// tallyOf is tally with another rule for the recordings that had an estimate.
+func tallyOf(cells []voiceCell, sel, had func(voiceCell) bool) voiceTally {
 	var n voiceTally
 
 	for _, c := range cells {
@@ -225,7 +237,7 @@ func tally(cells []voiceCell, sel func(voiceCell) bool) voiceTally {
 
 		n.all++
 
-		if c.fitted() {
+		if had(c) {
 			n.fitted++
 
 			if !c.kept() {
@@ -235,6 +247,11 @@ func tally(cells []voiceCell, sel func(voiceCell) bool) voiceTally {
 	}
 
 	return n
+}
+
+// plus returns the counts of two groups together.
+func (n voiceTally) plus(m voiceTally) voiceTally {
+	return voiceTally{n.all + m.all, n.fitted + m.fitted, n.refused + m.refused}
 }
 
 func (n voiceTally) String() string {
@@ -257,8 +274,9 @@ func refusedNames(cells []voiceCell) string {
 // logVoice logs a recording with what the check read of it.
 func logVoice(t *testing.T, note string, c voiceCell) {
 	t.Helper()
-	t.Logf("%s: %s %s, %v, agreement %.3f, rest %.3f, energy ratio %.1f dB, gain %+.2f dB",
-		note, c.Set, c.Name, c.Estimate.Status, c.Estimate.Agreement, c.Estimate.Rest, c.Estimate.EnergyRatio.Value, c.Gain)
+	t.Logf("%s: %s %s, %v, agreement %.3f, rest %.3f, residual %.1f dB, undershoot %.3f, energy ratio %.1f dB, gain %+.2f dB",
+		note, c.Set, c.Name, c.Estimate.Status, c.Estimate.Agreement, c.Estimate.Rest,
+		c.Estimate.ModeResidual, c.Estimate.Undershoot, c.Estimate.EnergyRatio.Value, c.Gain)
 }
 
 // TestVoiceSetsShareNoSeed checks that every recording of the test set has a
