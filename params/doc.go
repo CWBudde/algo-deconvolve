@@ -386,7 +386,7 @@
 // Rest compares with what they predict. In the other direction, a dry source
 // all of whose sounds fade at one rate like a room still reads as one, and so,
 // rarely, does a dry voice: of 135 dry recordings of two speakers that the
-// limits were not chosen on, 13 had a ratio fitted and 3 kept it
+// limits were not chosen on, 13 had a ratio fitted and 2 kept it
 // (TestVoiceSpeechReverberant of bench). Rest says little about a short T60 with
 // a low ratio, because the energy then lies near the prediction while the
 // source plays.
@@ -397,11 +397,12 @@
 // pause, where the T60 of the bands agree by chance (4 of 28 dry viol segments of the
 // test set, all with one channel, and 5 of 29 of the development set, that had an
 // estimate before); a few long notes that hardly overlap, whose undershoot can be as low
-// as 0.02; and a held brass tone now and then. The other way round, a string or a
-// sustained chord in a room is refused where the room hardly shows: with one
-// channel at a DRR above about 5 dB, and at any DRR if the strings ring several times
-// longer than the room decays (TestStringRefused), where the T60 read is that of the
-// strings. A mono recording of a room that reaches two channels with a delay and
+// as 0.02; and a held brass tone now and then. The other way round, strings with
+// one channel are refused in a room now and then at any DRR (11 of 97 of the test set, most
+// of them at 2.5 dB and more), more often in a recording of a few seconds, and mostly if they
+// ring several times longer than the room decays (TestStringRefused), where the T60
+// read is that of the strings. So are sustained chords with one channel, about one in five of
+// those that had an estimate. A mono recording of a room that reaches two channels with a delay and
 // a noise of their own reads as two microphones without a room. A caller who knows
 // better has deconvolve.Options.Dry.
 //

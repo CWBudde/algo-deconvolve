@@ -102,8 +102,9 @@ type RoomEstimate struct {
 	// ModeResidual and Undershoot are the two readings that tell a room from a
 	// string that rings (see "Strings" in the package comment). The ratio is
 	// refused with StatusSourceDecay if ModeResidual is below −15 dB and Undershoot above
-	// 0.07. They are read where Agreement and Rest bear the ratio out and, of two
-	// channels, the coherence does not prove a reverberation; NaN otherwise. Where
+	// 0.07. They are read where Agreement and Rest bear the ratio out, unless the
+	// coherence of two channels decides, because it proves a reverberation or shows two
+	// microphones without one; NaN otherwise. Where
 	// two such channels are read as two, they are those of the first channel that is
 	// like a room.
 	//

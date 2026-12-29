@@ -149,6 +149,14 @@ func TestStringChannels(t *testing.T) {
 		return y
 	}
 
+	inverted := func(x []float64) []float64 {
+		for i := range x {
+			x[i] = -x[i]
+		}
+
+		return x
+	}
+
 	s := ringingStrings(8, 4, 3)
 	reverberant := convolve(t, s, tailOf(t, 1.2, 0, 1, 61)[0])[:len(s)]
 
@@ -171,6 +179,7 @@ func TestStringChannels(t *testing.T) {
 			{"channel 0 silent", [][]float64{silent, x}, true},
 			{"noise of its own, late", [][]float64{x, noisy(late(clean), 2)}, false},
 			{"noise of its own, early", [][]float64{noisy(late(clean), 2), x}, false},
+			{"noise of its own, late, inverted", [][]float64{x, noisy(inverted(late(clean)), 2)}, false},
 		} {
 			est := roomOf(t, tc.y)
 			t.Logf("%s: %v, DRR %.2f dB", tc.name, est.Status, est.DRR.Value)
@@ -324,6 +333,93 @@ func TestUndershoot(t *testing.T) {
 	}
 }
 
+// TestUndershootDigitalSilence checks that stretches cut out of a recording do not count
+// as a fall below the reverberation: the same room with 0.25 s of zeros in every second
+// reads 0.001, and 0.05 and more if they are not left out.
+func TestUndershootDigitalSilence(t *testing.T) {
+	t.Parallel()
+
+	y := played(t, gates(8, 5), tailOf(t, 0.6, 0, 1, 64))[0]
+	for i := range y {
+		if i%testRate >= testRate*3/4 {
+			y[i] = 0
+		}
+	}
+
+	s, err := newSpectrogram(y, testRate)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t60 := slices.Repeat([]float64{0.6}, len(octaves(testRate).Bands()))
+
+	left, err := s.undershoot(t60, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	clear(s.cut)
+
+	counted, err := s.undershoot(t60, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Logf("undershoot %.4f without the silence, %.4f with it", left, counted)
+
+	if !(left <= 0.01 && counted > 0.03) {
+		t.Errorf("undershoot %.4f without the silence, %.4f with it", left, counted)
+	}
+}
+
+// TestSourceRings checks the decision: a string rings, but not next to a channel that
+// does not; and a noise in a room does not, although it falls faster than a T60 that is
+// read three times too long (undershoot 0.17), because no two modes explain it.
+func TestSourceRings(t *testing.T) {
+	t.Parallel()
+
+	x := ringingStrings(8, 4, 3)
+	addNoise(x, 40, 3)
+
+	var spectra []*spectrogram
+
+	for _, y := range [][]float64{x, played(t, gates(8, 5), tailOf(t, 0.6, 0, 1, 64))[0]} {
+		s, err := newSpectrogram(y, testRate)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		spectra = append(spectra, s)
+	}
+
+	long := channelEnergies{t60: slices.Repeat([]float64{1.8}, len(octaves(testRate).Bands()))}
+	str, noise := spectra[0], spectra[1]
+
+	for _, tc := range []struct {
+		name    string
+		spectra []*spectrogram
+		want    bool
+	}{
+		{"string", []*spectrogram{str}, true},
+		{"string twice", []*spectrogram{str, str}, true},
+		{"noise in a room", []*spectrogram{noise}, false},
+		{"string and noise", []*spectrogram{str, noise}, false},
+	} {
+		est := &RoomEstimate{}
+
+		got, err := est.sourceRings([]channelEnergies{long, long}, tc.spectra, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		t.Logf("%s: %v, residual %.1f dB, undershoot %.3f", tc.name, got, est.ModeResidual, est.Undershoot)
+
+		if got != tc.want || !(est.Undershoot > minUndershoot) {
+			t.Errorf("%s: %v, residual %.1f dB, undershoot %.3f, want %v", tc.name, got, est.ModeResidual, est.Undershoot, tc.want)
+		}
+	}
+}
+
 // TestDecaysAlike checks the rule for an estimate without a band that both
 // estimators read.
 func TestDecaysAlike(t *testing.T) {
@@ -351,6 +447,7 @@ func TestDecaysAlike(t *testing.T) {
 		{"six that fall smoothly", []*FusedT60{of(3, 2.8, 2.5, 2.2, 1.9, 1.5)}, true},
 		{"five equal ones", []*FusedT60{of(2, 2, 2, 2, 2)}, true},
 		{"one channel of two", []*FusedT60{of(1, 4, 1, 4, 1), of(2, 2, 2, 2, 2)}, true},
+		{"a channel with one band", []*FusedT60{of(1, 4, 1, 4, 1), of(2)}, false},
 		{"a channel without any", []*FusedT60{of(1, 4, 1, 4, 1), of()}, false},
 		{"none", nil, false},
 	} {
