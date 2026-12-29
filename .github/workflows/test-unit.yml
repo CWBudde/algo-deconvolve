@@ -10,7 +10,9 @@ jobs:
   test:
     name: Test (Go ${{ matrix.go-version }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The synthetic bench is CPU-heavy: on a hosted runner synth/ alone takes
+    # 4-7 minutes and bench/ 8-10, past go test's default 10m timeout.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -27,9 +29,9 @@ jobs:
           cache-dependency-path: "**/go.sum"
 
       - name: Test
-        run: go test ./...
+        run: go test -timeout 25m ./...
 
       # bench/ is a module of its own, so ./... at the root does not reach it.
       - name: Test (bench)
         working-directory: bench
-        run: go test ./...
+        run: go test -timeout 30m ./...
