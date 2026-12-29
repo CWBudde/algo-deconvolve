@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/cwbudde/algo-deconvolve/params"
@@ -94,6 +95,25 @@ func checkDryVoices(t *testing.T, cells []voiceCell) {
 	}
 }
 
+var (
+	voiceSweepOnce  sync.Once
+	voiceSweepCells []voiceCell
+)
+
+// voiceSweepRun returns the cells of voiceTestReverberant with the gain of Split,
+// computed once per test binary.
+func voiceSweepRun(t *testing.T) []voiceCell {
+	t.Helper()
+
+	voiceSweepOnce.Do(func() { voiceSweepCells = voiceCells(t, voiceTestReverberant(sweepIRs(t)), true) })
+
+	if voiceSweepCells == nil {
+		t.Fatal("the reverberant voices could not be rendered")
+	}
+
+	return voiceSweepCells
+}
+
 // TestVoiceCriterion scores the parts (a) and (c).
 func TestVoiceCriterion(t *testing.T) {
 	t.Parallel()
@@ -109,7 +129,7 @@ func TestVoiceCriterion(t *testing.T) {
 	pinTally(t, "dry voices", n, voiceTally{96, 7, 7})
 	checkDryVoices(t, dry)
 
-	wet := voiceCells(t, voiceTestReverberant(sweepIRs(t)), true)
+	wet := voiceSweepRun(t)
 	all := tally(wet, every)
 	t.Logf("(c) reverberant: %v", all)
 	pinTally(t, "reverberant voices", all, voiceTally{108, 108, 1})
