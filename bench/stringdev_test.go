@@ -2,6 +2,7 @@ package bench
 
 import (
 	"cmp"
+	"fmt"
 	"math"
 	"os"
 	"slices"
@@ -11,36 +12,37 @@ import (
 )
 
 // The limits of package params for a source that rings: maxResidualDB and
-// minUndershoot.
+// minUndershoot, and maxScatterOctaves for an estimate that no band confirms.
 const (
 	stringResidual   = -15.0
 	stringUndershoot = 0.07
+	stringScatter    = 0.55
 )
 
 // ringsAt repeats the decision of package params on an estimate that Agreement and
-// Rest bear out, with other limits for the residual and the undershoot, and with
-// or without the rule that an estimate without a band read twice needs a T60 in every
-// octave band but one. Pairs whose coherence decides are left out: they have no
+// Rest bear out, with other limits for the residual and the undershoot, and
+// another limit in octaves for the scatter of the T60 where no band is read twice and
+// more than one octave band has none. Pairs whose coherence decides are left out: they have no
 // readings.
-func ringsAt(e *params.RoomEstimate, residual, undershoot float64, bands bool) bool {
+func ringsAt(e *params.RoomEstimate, residual, undershoot, scatter float64) bool {
 	if e.ModeResidual < residual && e.Undershoot > undershoot {
 		return true
 	}
 
-	if !bands || !math.IsNaN(e.Agreement) {
+	if !math.IsNaN(e.Agreement) {
 		return false
 	}
 
 	for _, ch := range e.T60 {
-		found := 0
+		var octave []float64
 
 		for _, b := range ch.Bands {
 			if b.Status == params.StatusOK {
-				found++
+				octave = append(octave, math.Log2(b.T60))
 			}
 		}
 
-		if found >= len(ch.Bands)-1 {
+		if len(octave) >= len(ch.Bands)-1 || (len(octave) > 0 && deviation(octave) <= scatter) {
 			return false
 		}
 	}
@@ -48,9 +50,82 @@ func ringsAt(e *params.RoomEstimate, residual, undershoot float64, bands bool) b
 	return true
 }
 
+// deviation returns the standard deviation of v.
+func deviation(v []float64) float64 {
+	mean, square := 0.0, 0.0
+	for _, x := range v {
+		mean += x / float64(len(v))
+	}
+
+	for _, x := range v {
+		square += (x - mean) * (x - mean) / float64(len(v))
+	}
+
+	return math.Sqrt(square)
+}
+
+// longConditions returns responses that decay for 2.2 to 3.8 s, longer than all but one of
+// drrDevelopment: six tails and two microphones in a hall. They share no seed, no flat
+// T60 and no geometry with Grid or drrSweep.
+func longConditions() []drrCondition {
+	var out []drrCondition
+
+	for i, c := range []struct {
+		drr float64
+		t60 []float64
+	}{
+		{-8.4, []float64{2.2}},
+		{-3.6, []float64{2.7}},
+		{-1.2, []float64{3.4}},
+		{3.8, []float64{2.7}},
+		{-6.2, []float64{3.8}},
+		{1.4, []float64{3.3, 3.2, 3, 2.8, 2.5, 2.1, 1.7, 1.2}},
+	} {
+		out = append(out, drrCondition{
+			Name: fmt.Sprintf("long%d_drr%+g", i, c.drr), Class: "tails", Step: c.drr,
+			Tails: []TailConfig{{SampleRate: GridSampleRate, T60: c.t60, DRR: c.drr, PreDelay: 200, Gap: 0.006, Seed: int64(22000 + i)}},
+		})
+	}
+
+	for i, receiver := range [][3]float64{{13, 8, 1.7}, {7, 6, 1.7}} {
+		out = append(out, drrCondition{
+			Name: []string{"hall_far", "hall_near"}[i], Class: "rooms", Step: math.NaN(),
+			Room: &RoomConfig{
+				SampleRate: GridSampleRate, Size: [3]float64{24, 14, 9}, Absorption: []float64{0.09}, Scattering: 0.4,
+				Source: [3]float64{5, 5, 1.7}, Receivers: [][3]float64{receiver}, Seed: int64(22100 + i),
+			},
+		})
+	}
+
+	return out
+}
+
+// playedNotes returns every sparse kind of Dry twice, and hard notes four more times, in
+// every response.
+func playedNotes(conditions []drrCondition, responses []*IR, seed int64) []voiceSource {
+	var out []voiceSource
+
+	kinds := slices.Concat(sparseKinds(), sparseKinds(), slices.Repeat([]DryKind{DryNotesHard}, 4))
+
+	for i, c := range conditions {
+		for k, kind := range kinds {
+			own, snr := seed+int64(100*i+k), []float64{40, 30, 60}[(i+k)%3]
+			out = append(out, voiceSource{
+				Set: "long " + kind.String(), Name: fmt.Sprintf("%s_%d_snr%g", c.Name, k, snr), H: responses[i], SNR: snr, Seed: own + 5000,
+				Dry: func() ([]float64, error) {
+					return Dry(DryConfig{Kind: kind, SampleRate: GridSampleRate, Duration: gridDuration, Seed: own})
+				},
+			})
+		}
+	}
+
+	return out
+}
+
 // TestStringDevelopment shows the choice of the limits against ringing sources
 // (PLAN item 2.8) on the development set of stringset_test.go: 225 dry recordings,
-// 240 of strings and 40 of winds in the responses of drrDevelopment. The other kinds
+// 240 of strings and 40 of winds in the responses of drrDevelopment, and 136 of notes,
+// clicks and viols in longConditions. The other kinds
 // are those of TestVoiceDevelopment, which logs what this check takes from them. It
 // needs the corpus and runs only with ALGO_DECONVOLVE_CALIBRATE=1:
 //
@@ -62,13 +137,20 @@ func TestStringDevelopment(t *testing.T) {
 
 	viols, guitars, wind := stringDevelopmentSegments(t, gridDuration/2)
 	responses := renderConditions(t, drrDevelopment())
+	long := longConditions()
+	hall := renderConditions(t, long)
 	cells := voiceCells(t, slices.Concat(
 		dryStrings("dry viol", viols, 2000000), dryStrings("dry guitar", guitars, 2010000), dryStrings("dry wind", wind, 2020000),
 		playedStrings("viol", viols, drrDevelopment(), responses, 3, 2030000),
 		playedStrings("guitar", guitars, drrDevelopment(), responses, 3, 2040000),
-		playedStrings("wind", wind, drrDevelopment(), responses, 1, 2050000)), false)
+		playedStrings("wind", wind, drrDevelopment(), responses, 1, 2050000),
+		playedNotes(long, hall, 2060000), playedStrings("long viol", viols, long, hall, 3, 2070000)), false)
 
-	sets := []string{"dry guitar", "dry viol", "dry wind", "viol", "guitar", "wind"}
+	sets := []string{"dry guitar", "dry viol", "dry wind", "viol", "guitar", "wind", "long viol"}
+	for _, kind := range sparseKinds() {
+		sets = append(sets, "long "+kind.String())
+	}
+
 	in := func(set string, ch int) func(voiceCell) bool {
 		return func(c voiceCell) bool { return c.Set == set && (ch == 0 || len(c.Estimate.T60) == ch) }
 	}
@@ -86,18 +168,20 @@ func TestStringDevelopment(t *testing.T) {
 	read := slices.DeleteFunc(slices.Clone(cells), func(c voiceCell) bool { return math.IsNaN(c.Estimate.Undershoot) })
 
 	for _, alt := range []struct {
-		name                 string
-		residual, undershoot float64
-		bands                bool
+		name                          string
+		residual, undershoot, scatter float64
 	}{
-		{"as chosen", stringResidual, stringUndershoot, true},
-		{"residual -13 dB", -13, stringUndershoot, true},
-		{"residual -17 dB", -17, stringUndershoot, true},
-		{"undershoot 0.05", stringResidual, 0.05, true},
-		{"undershoot 0.10", stringResidual, 0.10, true},
-		{"residual alone", stringResidual, -1, true},
-		{"undershoot alone", 1, stringUndershoot, true},
-		{"without the rule of the bands", stringResidual, stringUndershoot, false},
+		{"as chosen", stringResidual, stringUndershoot, stringScatter},
+		{"residual -13 dB", -13, stringUndershoot, stringScatter},
+		{"residual -17 dB", -17, stringUndershoot, stringScatter},
+		{"undershoot 0.05", stringResidual, 0.05, stringScatter},
+		{"undershoot 0.10", stringResidual, 0.10, stringScatter},
+		{"residual alone", stringResidual, -1, stringScatter},
+		{"undershoot alone", 1, stringUndershoot, stringScatter},
+		{"scatter 0.45", stringResidual, stringUndershoot, 0.45},
+		{"scatter 0.65", stringResidual, stringUndershoot, 0.65},
+		{"bands alone, any scatter", stringResidual, stringUndershoot, -1},
+		{"without the rule of the bands", stringResidual, stringUndershoot, math.Inf(1)},
 	} {
 		counts := map[string][2]int{}
 
@@ -105,7 +189,7 @@ func TestStringDevelopment(t *testing.T) {
 			n := counts[c.Set]
 			n[1]++
 
-			if ringsAt(c.Estimate, alt.residual, alt.undershoot, alt.bands) {
+			if ringsAt(c.Estimate, alt.residual, alt.undershoot, alt.scatter) {
 				n[0]++
 			}
 
@@ -116,7 +200,7 @@ func TestStringDevelopment(t *testing.T) {
 	}
 
 	for _, c := range read {
-		if ringsAt(c.Estimate, stringResidual, stringUndershoot, true) == c.kept() {
+		if ringsAt(c.Estimate, stringResidual, stringUndershoot, stringScatter) == c.kept() {
 			t.Errorf("%s %s: %v; the limits named here are not those of package params", c.Set, c.Name, c.Estimate.Status)
 		}
 	}

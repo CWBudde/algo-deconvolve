@@ -195,7 +195,7 @@
 // an artificial reverberation at any frequency. Closer microphones read a
 // DRR that is too high. A pair and a stereo tail are not told apart. Two
 // channels with a coherence above 0.99 count as copies of one and are read as
-// one channel. The coherence loses its hold at a high DRR (Braun et al. 2018):
+// one channel, unless they are two microphones (see "Strings"). The coherence loses its hold at a high DRR (Braun et al. 2018):
 // near 1 the ratio follows from a small difference, so with the cap at 20 dB.
 //
 // A recording has no DRR (NaN with a Status) if there is no onset; if no band
@@ -205,7 +205,7 @@
 // straight lines, which partials of an instrument do and a room does not
 // (sourceDecays; dry plucked tones and faded notes, whose T60 both estimators
 // read with high confidence); if the ratio comes out above 20 dB; or if the
-// rest of the recording does not bear the estimate out (next section).
+// rest of the recording does not bear the estimate out (next two paragraphs).
 //
 // Dry sources. A dry voice has dozens of ends of syllables, and among them the
 // estimators of the T60 now and then find a few that agree by chance. The
@@ -233,6 +233,35 @@
 // the 0.06, and the nearest room or tail that passes, sustained chords aside,
 // 0.064, so the margin is narrow. Those near the limit that pass have a fitted
 // ratio of 13 dB and more.
+//
+// Strings. A string rings on after the note, so its pauses do hold a decay, and
+// Agreement and Rest let it pass. Its partials do not fall along straight lines
+// either: each is a pair of modes, one per direction in which the string
+// vibrates (Weinreich 1977), that differ slightly in frequency and decay, and beats.
+// An estimate that Agreement and Rest bear out is therefore refused as well, with
+// StatusSourceDecay, in three cases:
+//
+//   - RoomEstimate.ModeResidual is below −15 dB and RoomEstimate.Undershoot above
+//     0.07. The first says that two modes explain the decays at single frequencies,
+//     where a room has thousands: the values of a frequency over the frames of an
+//     STFT, over a fall of 15 dB, are predicted from the two before. The second says
+//     that much of the recording falls faster than the reverberation that
+//     the estimate predicts, frequency by frequency, which nothing in a room can do. Each
+//     alone would refuse rooms: soft notes and strings the first, voices and
+//     clicks at a high DRR the second.
+//   - No band has a T60 from both estimators, more than one octave band has none
+//     from either, and those there are scatter over the bands by a standard deviation
+//     of more than 0.55 octaves. A room decays in every band, and at rates that vary
+//     smoothly with the frequency. This is what most bowed strings fail.
+//   - Two channels have a coherence above 0.99 at a delay, not without it, and
+//     noises that differ. They are two microphones that hear one signal, so
+//     nothing reverberates. Copies have no delay, or share their noise.
+//
+// The first two are not applied to a pair whose coherence is below 0.94, which
+// proves the reverberation. The limits come from a development set of bench
+// (TestStringDevelopment): of its dry guitar phrases with one channel the nearest to
+// passing read −19.4 dB and 0.098. The reverberant recording nearest to being refused
+// reads 0.068 with a residual of −17.8 dB.
 //
 // Gap. The autocorrelations of the events, whitened, are averaged: the response
 // is the same in each, the source is not. The first lag that stands out is a
@@ -358,7 +387,7 @@
 // all of whose sounds fade at one rate like a room still reads as one, and so,
 // rarely, does a dry voice: of 135 dry recordings of two speakers that the
 // limits were not chosen on, 13 had a ratio fitted and 3 kept it
-// (TestVoiceSpeechReverberant of bench). Rest says little about a short T60 with
+// (TestVoiceSpeechReverberant of bench). STRINGSPLACEHOLDER Rest says little about a short T60 with
 // a low ratio, because the energy then lies near the prediction while the
 // source plays. A delay between the channels beyond 1.7 ms makes the pair read
 // as strongly reverberant. The result depends slightly on the level of the

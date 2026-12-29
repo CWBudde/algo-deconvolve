@@ -97,7 +97,7 @@ func TestStringRefused(t *testing.T) {
 		}
 
 		// The older check lets it pass, so nothing else refuses it.
-		if !borneOut(est.Agreement, est.Rest) || !decaysThroughout(est.T60) && math.IsNaN(est.Agreement) {
+		if !borneOut(est.Agreement, est.Rest) || !decaysAlike(est.T60) && math.IsNaN(est.Agreement) {
 			t.Errorf("seed %d: agreement %v and rest %v refuse it already", seed, est.Agreement, est.Rest)
 		}
 
@@ -324,17 +324,17 @@ func TestUndershoot(t *testing.T) {
 	}
 }
 
-// TestDecaysThroughout checks the rule for an estimate without a band that both
+// TestDecaysAlike checks the rule for an estimate without a band that both
 // estimators read.
-func TestDecaysThroughout(t *testing.T) {
+func TestDecaysAlike(t *testing.T) {
 	t.Parallel()
 
-	of := func(found, all int) *FusedT60 {
-		e := &FusedT60{Bands: make([]FusedBand, all)}
+	of := func(t60s ...float64) *FusedT60 {
+		e := &FusedT60{Bands: make([]FusedBand, 8)}
 		for i := range e.Bands {
-			e.Bands[i].Status = StatusNoDecay
-			if i < found {
-				e.Bands[i].Status = StatusOK
+			e.Bands[i] = FusedBand{Status: StatusNoDecay, T60: math.NaN()}
+			if i < len(t60s) {
+				e.Bands[i] = FusedBand{Status: StatusOK, T60: t60s[i]}
 			}
 		}
 
@@ -342,17 +342,20 @@ func TestDecaysThroughout(t *testing.T) {
 	}
 
 	for _, tc := range []struct {
+		name string
 		t60s []*FusedT60
 		want bool
 	}{
-		{[]*FusedT60{of(8, 8)}, true},
-		{[]*FusedT60{of(7, 8)}, true},
-		{[]*FusedT60{of(6, 8)}, false},
-		{[]*FusedT60{of(6, 8), of(7, 8)}, true},
-		{nil, false},
+		{"seven bands that differ", []*FusedT60{of(1, 4, 1, 4, 1, 4, 1)}, true},
+		{"six that differ by two octaves", []*FusedT60{of(1, 4, 1, 4, 1, 4)}, false},
+		{"six that fall smoothly", []*FusedT60{of(3, 2.8, 2.5, 2.2, 1.9, 1.5)}, true},
+		{"five equal ones", []*FusedT60{of(2, 2, 2, 2, 2)}, true},
+		{"one channel of two", []*FusedT60{of(1, 4, 1, 4, 1), of(2, 2, 2, 2, 2)}, true},
+		{"a channel without any", []*FusedT60{of(1, 4, 1, 4, 1), of()}, false},
+		{"none", nil, false},
 	} {
-		if got := decaysThroughout(tc.t60s); got != tc.want {
-			t.Errorf("%d channels: %v, want %v", len(tc.t60s), got, tc.want)
+		if got := decaysAlike(tc.t60s); got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }

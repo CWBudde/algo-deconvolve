@@ -856,6 +856,7 @@ Theory and models
 - R. Martin, "Noise power spectral density estimation based on optimal smoothing and minimum statistics," _IEEE TSAP_ 9(5), 2001.
 - B. W. Silverman, _Density Estimation for Statistics and Data Analysis_, Chapman & Hall, 1986 (section 3.4: the rule of thumb for the bandwidth of a kernel density, used by `params` to group decay times).
 - I. Cohen, "Noise spectrum estimation in adverse environments: Improved minima controlled recursive averaging," _IEEE TSAP_ 11(5), 2003.
+- G. Weinreich, "Coupled piano strings," _JASA_ 62(6), 1474–1484, 1977 (why the partial of a string is more than one mode, which `params` uses to tell a string from a room).
 - G. E. Peterson, H. L. Barney, "Control methods used in a study of the vowels," _JASA_ 24(2), 175–184, 1952 (the formants of the synthetic voice of `bench`).
 - A. E. Rosenberg, "Effect of glottal pulse shape on the quality of natural vowels," _JASA_ 49(2B), 583–590, 1971 (its glottal pulse).
 - D. H. Klatt, "Software for a cascade/parallel formant synthesizer," _JASA_ 67(3), 971–995, 1980 (its cascade of resonators). https://www.fon.hum.uva.nl/david/ba_shs/2009/klatt-1980.pdf

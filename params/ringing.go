@@ -40,6 +40,10 @@ const (
 	// passed for an estimate to be refused. See "Strings" in the package comment.
 	maxResidualDB = -15.0
 	minUndershoot = 0.07
+
+	// maxScatterOctaves is the largest standard deviation, over the octave bands and in
+	// octaves, of the T60 of a room in which two bands or more have none.
+	maxScatterOctaves = 0.55
 )
 
 // sourceRings fills ModeResidual and Undershoot with the readings of the channel
@@ -63,19 +67,36 @@ func (est *RoomEstimate) sourceRings(channels []channelEnergies, spectra []*spec
 	return true, nil
 }
 
-// decaysThroughout reports whether a channel has a T60 in every octave band but
-// one. A room decays in all of them.
-func decaysThroughout(t60s []*FusedT60) bool {
+// decaysAlike reports whether the T60 of a channel are those of one room although
+// no band is read by both estimators: there is one in every octave band but one, or
+// they differ over the bands by no more than maxScatterOctaves. A room decays in every
+// band, and its T60 varies smoothly with the frequency (docs/research.md §1.2). In
+// a long reverberation some low bands have no decay that is long enough to be
+// read, but the others agree; the chance decays of a bowed string do not.
+func decaysAlike(t60s []*FusedT60) bool {
 	for _, e := range t60s {
-		found := 0
+		var octave []float64
 
 		for _, b := range e.Bands {
 			if b.Status == StatusOK {
-				found++
+				octave = append(octave, math.Log2(b.T60))
 			}
 		}
 
-		if found >= len(e.Bands)-1 {
+		if len(octave) == 0 {
+			continue
+		}
+
+		mean, square := 0.0, 0.0
+		for _, v := range octave {
+			mean += v / float64(len(octave))
+		}
+
+		for _, v := range octave {
+			square += (v - mean) * (v - mean) / float64(len(octave))
+		}
+
+		if len(octave) >= len(e.Bands)-1 || math.Sqrt(square) <= maxScatterOctaves {
 			return true
 		}
 	}

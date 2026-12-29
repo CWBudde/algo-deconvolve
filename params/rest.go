@@ -203,7 +203,7 @@ func (est *RoomEstimate) confirm(t60s []*FusedT60, channels []channelEnergies, s
 			return false, err
 		}
 
-		stands = !rings && (!math.IsNaN(est.Agreement) || decaysThroughout(t60s))
+		stands = !rings && (!math.IsNaN(est.Agreement) || decaysAlike(t60s))
 	}
 
 	if stands {
