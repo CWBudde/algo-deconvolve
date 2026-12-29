@@ -41,6 +41,15 @@ type Options struct {
 	// input, options and seeds give equal output on one platform. Another seed
 	// also moves the level of Result.Direct by a fraction of a dB.
 	Seed int64
+	// Dry says that the recording holds no room to take out: it is dry, or its
+	// source rings on by itself, as a string instrument does, whose decay
+	// params.EstimateRoom cannot always tell from that of a room (see its package
+	// comment). Direct is then a copy of channel 0, every channel of IR a unit
+	// impulse of one sample and DRR +Inf, as for a recording without a room
+	// estimate, whatever the estimator found. Result.Room still holds that, so
+	// that what was set aside can be seen. Seed and Dereverb then have no
+	// effect, but an option of Dereverb that is out of range stays an error.
+	Dry bool
 }
 
 // Result is a recording split into the direct sound and an impulse response,
@@ -78,10 +87,11 @@ type Result struct {
 	// all frequencies: Room.EnergyRatio.Value, or the next higher value in
 	// steps of 1 dB at which no reflection reaches the level of the direct path
 	// (synth.ErrPeak), which a low ratio with a short decay can ask for. It is
-	// +Inf without a room.
+	// +Inf without a room and with Options.Dry.
 	DRR float64
 	// Room is the estimate that the split rests on, with its status and its
-	// intervals.
+	// intervals. With Options.Dry it is what the estimator found and the split
+	// set aside.
 	Room *params.RoomEstimate
 }
 
@@ -94,7 +104,8 @@ type Result struct {
 // If the recording gives no room estimate (Room.Status is not params.StatusOK
 // and says why: no pause to hear a decay in, a source that decays by itself, no
 // reverberation), that is no error. Direct is then a copy of channel 0, and
-// every channel of IR is a unit impulse of one sample.
+// every channel of IR is a unit impulse of one sample. Options.Dry asks for the
+// same where the caller knows better than the estimate.
 //
 // It returns the errors of params.EstimateRoom (no or more than two channels,
 // channels of unequal length, NaN or Inf, a recording shorter than an analysis
@@ -132,6 +143,8 @@ func SplitRoom(y [][]float64, sampleRate int, room *params.RoomEstimate, opts Op
 	res := &Result{SampleRate: sampleRate, PreDelay: make([]int, len(y)), DRR: math.Inf(1), Room: room}
 
 	parameters, ok := dereverb.FromEstimate(room)
+
+	ok = ok && !opts.Dry
 	if !ok {
 		// Without reverberation Suppress only checks its input and copies it.
 		parameters = dereverb.Room{SampleRate: sampleRate, T60: []float64{1}, DRR: math.Inf(1)}

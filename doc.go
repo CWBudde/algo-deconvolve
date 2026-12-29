@@ -19,6 +19,10 @@
 // the room, but none of its reflections, and ŝ keeps what a gain per
 // frequency and frame cannot take out.
 //
+// A source that rings on by itself, such as a string instrument, can read as a
+// room (package params, "Limits"). Options.Dry is for a caller who knows that a
+// recording holds no room: it comes back unchanged, with a unit impulse.
+//
 // Package metrics is the scorer, and the nested module bench holds the synthetic
 // ground truth and the scores of Split; see docs/research.md and PLAN.md.
 package deconvolve
