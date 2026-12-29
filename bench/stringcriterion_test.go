@@ -17,6 +17,18 @@ import (
 //	    voice, the winds), at most 5 % lose it;
 //	(e) TestParamsDRRCriterion, TestSplitCriterion, TestVoiceCriterion and
 //	    TestVoiceSpeech hold what they held.
+//
+// All hold: (a) 0 of 60, (b) 24 of 28, (c) 11 of 97, (d) 0 of 310, and (e) with the
+// same parts missed as before. Of the 4 dry viol segments that keep an estimate, all of
+// the consort part with one channel, Split lowers the SI-SDR by 8 to 40 dB.
+//
+// This is the second run. In the first the rule for an estimate that no band confirms
+// asked for a T60 in all octave bands but one, whatever their scatter. (a) to (d) held
+// by it (0, 28 of 28, 13 of 97, 2 of 310), but (e) did not: it refused hard and soft
+// notes in the tail of 3 s, the hall of 3 s and a tail of 1.8 s, and part (a) of
+// TestSplitCriterion fell from 82 to 78 of 85. The development set had held one tail
+// above 2 s. It got longConditions, and the rule was chosen again on it. No
+// limit was set by a figure of this file, of Grid or of the sweep.
 
 // stringTestDry returns the dry recordings of the test set.
 func stringTestDry(viols, guitars, wind []segment) []voiceSource {
@@ -89,17 +101,25 @@ func TestStringCriterion(t *testing.T) {
 		return func(c voiceCell) bool { return slices.Contains(names, c.Set) }
 	}
 
-	dryGuitar, dryViol := row("dry guitar", set("dry guitar")), row("dry viol", set("dry viol"))
-	strung, blown := row("reverberant strings", set("viol", "guitar")), row("wind", set("wind"))
+	measured := map[string]voiceTally{
+		"dry guitar": {60, 43, 43}, "dry viol": {45, 28, 24}, "dry wind": {27, 2, 1},
+		"viol": {54, 48, 8}, "guitar": {54, 49, 3}, "wind": {36, 24, 0},
+	}
+	counts := map[string]voiceTally{}
+
+	for name, want := range measured {
+		counts[name] = row(name, set(name))
+		pinTally(t, name, counts[name], want)
+	}
+
+	dryGuitar, dryViol := counts["dry guitar"], counts["dry viol"]
+	strung := row("reverberant strings", set("viol", "guitar"))
 
 	for _, name := range []string{"dry guitar", "dry viol", "dry wind"} {
 		for ch := 1; ch <= 2; ch++ {
 			row(name+[]string{", 1 ch", ", 2 ch"}[ch-1], func(c voiceCell) bool { return c.Set == name && c.Channels == ch })
 		}
 	}
-
-	row("viol", set("viol"))
-	row("guitar", set("guitar"))
 
 	for _, c := range cells {
 		switch dry := c.H == nil; {
@@ -110,7 +130,7 @@ func TestStringCriterion(t *testing.T) {
 		}
 	}
 
-	others := blown
+	others := counts["wind"]
 
 	for _, kind := range sparseKinds() {
 		n := voiceTally{}
@@ -136,4 +156,20 @@ func TestStringCriterion(t *testing.T) {
 	t.Logf("(b) %d of %d dry viol segments lose their estimate, %.1f %% of at least 50", dryViol.refused, dryViol.fitted, percent(dryViol.refused, dryViol.fitted))
 	t.Logf("(c) %d of %d reverberant strings lose their estimate, %.1f %% of at most 25", strung.refused, strung.fitted, percent(strung.refused, strung.fitted))
 	t.Logf("(d) %d of %d other reverberant recordings lose their estimate, %.1f %% of at most 5", others.refused, others.fitted, percent(others.refused, others.fitted))
+
+	if 20*kept > dryGuitar.all {
+		t.Errorf("(a) %d of %d dry guitar phrases have an estimate, want at most 5 %%", kept, dryGuitar.all)
+	}
+
+	if 2*dryViol.refused < dryViol.fitted {
+		t.Errorf("(b) %d of %d dry viol segments lose their estimate, want half", dryViol.refused, dryViol.fitted)
+	}
+
+	if 4*strung.refused > strung.fitted {
+		t.Errorf("(c) %d of %d reverberant strings lose their estimate, want at most 25 %%", strung.refused, strung.fitted)
+	}
+
+	if 20*others.refused > others.fitted {
+		t.Errorf("(d) %d of %d other reverberant recordings lose their estimate, want at most 5 %%", others.refused, others.fitted)
+	}
 }

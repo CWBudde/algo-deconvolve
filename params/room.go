@@ -46,8 +46,10 @@ type RoomEstimate struct {
 	// octave bands is not that of a room (no excited band in which both
 	// estimators find one, and none in half of the bands or more), or if no
 	// onset was found; StatusSourceDecay if the decays are those of the source:
-	// too smooth for a room, or not borne out by the rest of the recording
-	// (see Agreement and Rest). StatusNoDecay also stands for a
+	// too smooth for a room, not borne out by the rest of the recording (see
+	// Agreement and Rest), or those of a string that rings, by itself or in front of two
+	// microphones (see ModeResidual, Undershoot and "Strings" in the package comment).
+	// StatusNoDecay also stands for a
 	// reverberation more than 20 dB below the direct sound, which is not told
 	// from none.
 	Status Status
@@ -86,8 +88,9 @@ type RoomEstimate struct {
 	//
 	// Agreement is the geometric mean of FusedBand.Confidence over the bands in
 	// which both estimators found a T60, in (0, 1]: 1 where they agree in
-	// every band. Below 0.22 the ratio is refused. It is also NaN, and refuses nothing,
-	// if no band has both.
+	// every band. Below 0.22 the ratio is refused. It is also NaN if no band has both;
+	// the ratio is then refused if the T60 of the bands scatter without a common value
+	// (see "Strings").
 	Agreement float64
 	// Rest compares the energy per octave band with the reverberation that T60
 	// and EnergyRatio predict, wherever that is audible: the share of the time

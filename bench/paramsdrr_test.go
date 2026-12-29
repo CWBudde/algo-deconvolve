@@ -53,7 +53,11 @@ import (
 // of the gaps). The figures above are those with the check against dry voices of
 // PLAN item 2.6, which takes back three estimates of the sweep: hard notes in
 // the tail of +10 dB at 30 dB SNR, and two sustained chords, which do not
-// count. Nothing was changed because of a figure of the sweep.
+// count. The check of item 2.8 takes back four more sustained chords, in the tails of
+// one channel at −5 to +2.5 dB, and leaves every figure above as it was. A first form
+// of it took back hard and soft notes in a tail as well (see
+// stringcriterion_test.go). Apart from that nothing was changed because of a figure of
+// the sweep.
 
 // drrLowSteps are the steps of the DRR that are also measured at 10 and 20 dB
 // SNR, without a criterion.
@@ -274,7 +278,7 @@ var drrPins = map[string][]drrPin{
 	"other tails": {
 		{3, 2.19, 5.00, 0.75, 10.82, 0.85},
 		{0, 1.81, 5.00, 1, 11.05, 1},
-		{6, 4.26, 5.25, 0.611, 15.26, 0.667},
+		{10, math.Inf(1), 5.25, 0.389, 10.97, 0.444}, // before item 2.8: 6, 4.26, 0.611, 15.26, 0.667
 	},
 	"other rooms": {
 		{2, 1.94, 3.90, 0.90, 10.92, 0.90},
@@ -322,7 +326,12 @@ func pinDRR(t *testing.T, rows []drrStats, pins []drrPin) {
 			{"width", s.Width, want.width, math.Max(0.5, 0.05*want.width)},
 			{"share of gaps covered", s.GapCovered, want.gapCovered, cells},
 		} {
-			if !(math.Abs(v.got-v.want) <= v.tol) {
+			near := math.Abs(v.got-v.want) <= v.tol
+			if math.IsInf(v.want, 0) {
+				near = v.got == v.want
+			}
+
+			if !near {
 				t.Errorf("row %d: %s %.3f, measured %.3f ± %.3f", i, v.name, v.got, v.want, v.tol)
 			}
 		}

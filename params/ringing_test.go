@@ -359,3 +359,71 @@ func TestDecaysAlike(t *testing.T) {
 		}
 	}
 }
+
+// TestConfirmScatter checks that confirm asks decaysAlike where no band has two
+// readings, and only there: a recording made of the model itself, whose Rest bears
+// it out, stands with a T60 that varies smoothly over six bands and not with one that
+// jumps by two octaves, unless a band confirms it or the coherence proves the room.
+func TestConfirmScatter(t *testing.T) {
+	t.Parallel()
+
+	const (
+		frames, floor = 1000, 1e-6
+		dt            = 0.01
+	)
+
+	silent, err := newSpectrogram(make([]float64, 100), testRate)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name       string
+		t60        []float64
+		confidence float64
+		spectra    []*spectrogram
+		want       bool
+	}{
+		{"smooth", []float64{1, 1, 0.9, 0.9, 0.8, 0.8}, 0, []*spectrogram{silent}, true},
+		{"jumps", []float64{0.5, 2, 0.5, 2, 0.5, 2}, 0, []*spectrogram{silent}, false},
+		{"jumps, confirmed", []float64{0.5, 2, 0.5, 2, 0.5, 2}, 0.9, []*spectrogram{silent}, true},
+		{"jumps, coherence proves the room", []float64{0.5, 2, 0.5, 2, 0.5, 2}, 0, nil, true},
+	} {
+		e := &FusedT60{Bands: make([]FusedBand, 8)}
+		c := channelEnergies{t60: tc.t60}
+
+		for b := range e.Bands {
+			e.Bands[b] = FusedBand{Status: StatusNoDecay, T60: math.NaN()}
+			if b >= len(tc.t60) {
+				continue
+			}
+
+			e.Bands[b] = FusedBand{Status: StatusOK, T60: tc.t60[b], Confidence: tc.confidence}
+			decay := math.Exp(-ln10e6 / tc.t60[b] * dt)
+			p, reverb := make([]float64, frames), 0.0
+
+			for i := range p {
+				direct := 0.0
+				if i/50%2 == 0 {
+					direct = 1
+				}
+
+				p[i] = direct + reverb + floor
+				reverb = decay*reverb + (1-decay)*direct
+			}
+
+			c.p, c.floors = append(c.p, p), append(c.floors, floor)
+		}
+
+		est := &RoomEstimate{SampleRate: testRate, Status: StatusOK}
+
+		got, err := est.confirm([]*FusedT60{e}, []channelEnergies{c}, tc.spectra, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if got != tc.want || (est.Status == StatusOK) != tc.want {
+			t.Errorf("%s: %v with %v, rest %.2f, want %v", tc.name, got, est.Status, est.Rest, tc.want)
+		}
+	}
+}

@@ -66,7 +66,9 @@ ir := res.IR         // ĥ per channel; ir[0][res.PreDelay[0]] == 1
 
 `Options.Dereverb.Amount` sets how much of the reverberation is attenuated, from
 0 (the recording as it is) to 1 (the default). `deconvolve.SplitRoom` splits
-again with other options without estimating the room again.
+again with other options without estimating the room again. `Options.Dry`
+says that a recording holds no room: a string instrument that rings on can read as
+one, and with this option it comes back unchanged, with a unit impulse.
 
 ## The problem in one paragraph
 

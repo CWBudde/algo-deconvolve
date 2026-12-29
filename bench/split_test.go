@@ -231,11 +231,12 @@ func summariseSplit(cells []splitCell, sel func(splitCell) bool) splitStats {
 // scenarios, number that improve, median gain, median gain told the room, and
 // least gain, in dB.
 var splitPins = map[string]splitStats{
-	"counted":                      {N: 85, Improved: 82, Median: 1.09, Told: 1.16, Lowest: -15.23},
-	"counted tails":                {N: 45, Improved: 44, Median: 0.91, Told: 1.10, Lowest: 0.00},
-	"counted rooms":                {N: 40, Improved: 38, Median: 1.11, Told: 1.24, Lowest: -15.23},
-	"dry control":                  {N: 6, Improved: 0, Median: 0.00, Told: math.NaN(), Lowest: 0.00},
-	"sustained chords":             {N: 22, Improved: 6, Median: 0.00, Told: 0.08, Lowest: -0.04},
+	"counted":       {N: 85, Improved: 82, Median: 1.09, Told: 1.16, Lowest: -15.23},
+	"counted tails": {N: 45, Improved: 44, Median: 0.91, Told: 1.10, Lowest: 0.00},
+	"counted rooms": {N: 40, Improved: 38, Median: 1.11, Told: 1.24, Lowest: -15.23},
+	"dry control":   {N: 6, Improved: 0, Median: 0.00, Told: math.NaN(), Lowest: 0.00},
+	// 6 before the check of PLAN item 2.8, which refuses the chords in the tilted tail.
+	"sustained chords":             {N: 22, Improved: 5, Median: 0.00, Told: 0.08, Lowest: -0.04},
 	"counted impulses":             {N: 17, Improved: 17, Median: 1.80, Told: 1.97, Lowest: 0.82},
 	"counted chirps":               {N: 17, Improved: 17, Median: 2.88, Told: 2.51, Lowest: 1.23},
 	"counted notes-hard":           {N: 17, Improved: 16, Median: 0.42, Told: 0.53, Lowest: -15.23},
