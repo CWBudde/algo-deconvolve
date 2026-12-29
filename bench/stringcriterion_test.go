@@ -26,8 +26,8 @@ import (
 // asked for a T60 in all octave bands but one, whatever their scatter. (a) to (d) held
 // by it (0, 28 of 28, 13 of 97, 2 of 310), but (e) did not: it refused hard and soft
 // notes in the tail of 3 s, the hall of 3 s and a tail of 1.8 s, and part (a) of
-// TestSplitCriterion fell from 82 to 78 of 85. The development set had held one tail
-// above 2 s. It got longConditions, and the rule was chosen again on it. No
+// TestSplitCriterion fell from 82 to 78 of 85. The development set had held
+// nothing above 2.4 s. It got longConditions, and the rule was chosen again on it. No
 // limit was set by a figure of this file, of Grid or of the sweep.
 
 // stringTestDry returns the dry recordings of the test set.

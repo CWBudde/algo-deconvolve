@@ -64,7 +64,7 @@ func deviation(v []float64) float64 {
 	return math.Sqrt(square)
 }
 
-// longConditions returns responses that decay for 2.2 to 3.8 s, longer than all but one of
+// longConditions returns responses that decay for 2.2 to 3.8 s, longer than all but two of
 // drrDevelopment: six tails and two microphones in a hall. They share no seed, no flat
 // T60 and no geometry with Grid or drrSweep.
 func longConditions() []drrCondition {
