@@ -32,10 +32,11 @@ Every item carries up to three lines:
   unexported copies in `algo-mixedphase` and `algo-tom`. Those two keep their
   copies for now; switching them is their own work. Not chosen: a package in
   `algo-vecmath`, or `internal/linalg` here, which would be a third copy.
-- **Web stack** (Phase 3): the proposal follows `algo-dsp` (Go compiled to
-  WebAssembly, plain HTML/CSS/JS, hand-drawn canvas plots, GitHub Pages) with
-  the Web Worker and ES modules of `algo-mixedphase`. The alternative is the
-  React/Vite/TypeScript stack of `algo-audio-editor`, which is much heavier.
+- **Web stack** (Phase 3): decided (2026-12-30). It follows `algo-dsp` (Go
+  compiled to WebAssembly, plain HTML/CSS/JS, hand-drawn canvas plots, GitHub
+  Pages) with the Web Worker and ES modules of `algo-mixedphase`; npm is for
+  tooling only. Not chosen: the React/Vite/TypeScript stack of
+  `algo-audio-editor`, which is much heavier.
 - **`algo-acoustics` as a dependency** (item 1.1): decided (2026-12-19). The
   scenario generator is the nested module `bench/`, so `algo-acoustics` stays
   out of the library's `go.mod`. The consequence: packages of the root module
@@ -1155,7 +1156,7 @@ either shown in the demo or listed in `web/README.md` as out of scope. Starts as
 soon as 2.5 gives an end-to-end `Split` and 2.6 and 2.8 keep dry voices and
 strings out of it; every later phase adds its layer to it.
 
-- [ ] 3.1 `web` skeleton — `web/` (`index.html`, `styles.css`, ES modules),
+- [x] 3.1 `web` skeleton — `web/` (`index.html`, `styles.css`, ES modules),
       `web/wasm/main.go` behind `//go:build js && wasm` exporting one global
       object, `internal/webdemo` for the engine with Go tests,
       `web/build-wasm.sh`, and the just targets `web-wasm`, `web-demo`,
@@ -1163,12 +1164,33 @@ strings out of it; every later phase adds its layer to it.
       tooling only (eslint, prettier, Playwright); prettier for `*.js`, `*.html`,
       `*.css` in `treefmt.toml`; `recover()` at every exported function.
       **Reuse:** the layout of `algo-dsp/web` and `algo-dsp/justfile`.
+      **Done when:** decided (2026-12-30): in Chromium the page loads the
+      module, splits a short built-in synthetic recording with the public
+      `Split` and shows the status, the `T60` per band and the `DRR`; Go tests
+      show that the engine returns exactly what `Split` returns and that a
+      panic becomes an error, which reaches the page, and the next call works.
+      The worker and files of the user are 3.2. `test-web.yml` moves here from
+      3.4.
+      (2026-12-30) — done (algo-deconvolve#17). `just web-demo` serves the page.
+      The recording is 4 s of noise bursts at 24 kHz on two channels in a room
+      of `synth`; the page splits it in 1.7 s and reads a `DRR` of 0.2 dB (true:
+      0 dB) and every `T60` within 7 %. The engine's result equals that of
+      `Split` bit for bit (`TestSplitIsDeconvolveSplit`); 13 browser tests hold,
+      one of them with a real panic in Go. The module has 6.1 MB, 1.6 MB
+      gzipped. Deviation: prettier is not an npm package here. treefmt formats
+      everything and `web-lint` is eslint only, so that two versions of
+      prettier cannot disagree. The recording has two channels because the `DRR`
+      of one reads too low on such bursts, by up to 8 dB (see 2.3).
 - [ ] 3.2 `web` job runner and audio I/O — The WASM module runs in a Web Worker,
       because a split takes seconds to minutes: progress events, cancel, one
       job at a time. File open and drag-and-drop with `decodeAudioData`,
       transfer of whole buffers with `js.CopyBytesToGo` / `js.CopyBytesToJS`
       (not element-wise), WAV download of `direct`, `ir` and `ir-wet`. None of
       the siblings has upload or WAV export yet.
+      To decide at the start: whether the page offers `Options` (`Dry` and
+      `Dereverb.Amount`), which `web/README.md` lists as out of scope until an
+      item asks for them, and what it shows for a band that has a `T60` although
+      no room was found (seen in 3.1 on clicks, 0.06 s at 63 Hz).
       **Reuse:** the worker pattern of `algo-mixedphase/web/design-worker.js`; the
       WAV encoder shared with 8.1.
 - [ ] 3.3 `web` views — Waveform and spectrogram of `y` and `ŝ`; `ĥ` with its
@@ -1178,10 +1200,9 @@ strings out of it; every later phase adds its layer to it.
       from the bench, where the true `h` and `T60(f)` are drawn over the
       estimate. Hand-drawn canvas plots, as in the siblings.
       **Reuse:** `algo-dsp/dsp/effects/reverb.NewConvolutionReverb` for audition.
-- [ ] 3.4 `web` deployment — `pages.yml` (GitHub Pages on push to `main`),
-      `test-web.yml` (vet, WASM size in the step summary, Playwright smoke test
-      in Chromium), link from the README.
-      **Reuse:** `algo-dsp/.github/workflows/pages.yml`, `test-web.yml`.
+- [ ] 3.4 `web` deployment — `pages.yml` (GitHub Pages on push to `main`) and a
+      link to the page from the README. `test-web.yml` came with 3.1.
+      **Reuse:** `algo-dsp/.github/workflows/pages.yml`.
 
 ## Phase 4: Linear prediction and pseudo-intrusive IR (§5.2)
 
