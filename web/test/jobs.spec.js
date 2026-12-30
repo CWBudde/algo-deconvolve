@@ -35,7 +35,7 @@ const openLong = async (page, seconds) => {
   await expect(state(page)).toHaveText("Ready.");
 };
 
-const ESTIMATING = /^Step 1 of 3: estimating the room/;
+const ESTIMATING = /^Step 1 of 4: estimating the room/;
 
 test("responds during a split, and Cancel ends it at once", async ({
   page,

@@ -93,11 +93,13 @@ test("shows the numbers that the engine returns", async ({ page }) => {
 
   for (const [i, band] of want.bands.entries()) {
     const cells = await rows.nth(i).locator("td").allInnerTexts();
-    expect(cells).toHaveLength(2);
+    // The last one is the T60 that the room of this recording was made with.
+    expect(cells).toHaveLength(3);
 
     for (const [c, text] of cells.entries()) {
       expect(text).toMatch(/^\d\.\d\d s$/);
-      expect(Math.abs(parseFloat(text) - band.t60[c])).toBeLessThan(0.0051);
+      const value = [...band.t60, want.truth.t60[i]][c];
+      expect(Math.abs(parseFloat(text) - value)).toBeLessThan(0.0051);
     }
   }
 
@@ -144,6 +146,7 @@ test("returns errors for wrong arguments and works after them", async ({
       notFinite: of(24000, second().fill(NaN)),
       detached: of(24000, detached),
       panic: of(24000, fake),
+      notBuiltIn: split({ ...recording, builtIn: true }),
       optionsText: split(recording, "dry"),
       optionsNull: split(recording, null),
       dryNumber: split(recording, { dry: 1 }),
@@ -163,6 +166,7 @@ test("returns errors for wrong arguments and works after them", async ({
   }
 
   expect(messages.panic.error).toContain("panic");
+  expect(messages.notBuiltIn.error).toContain("not the built-in one");
   expect(messages.unequal.error).toContain("equal length");
   expect(messages.onStageThrows.error).toContain("thrown at room");
 
@@ -176,7 +180,7 @@ test("returns errors for wrong arguments and works after them", async ({
   });
   const engine = await loadEngine();
   expect(after.drr).toBe(engine.split(engine.example()).drr);
-  expect(after.stages).toEqual(["room", "split", "files"]);
+  expect(after.stages).toEqual(["room", "split", "files", "plots"]);
 });
 
 test("shows an error of the engine and splits again after it", async ({

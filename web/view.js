@@ -72,6 +72,9 @@ export function showRecording({ name, sampleRate, channels, note }) {
 /** Shows the numbers of a room. */
 function showRoom(split) {
   const names = split.ir.length === 1 ? ["T60"] : ["Channel 1", "Channel 2"];
+  // The T60 that the room was made with, for the built-in recording only.
+  const truth = split.truth?.t60;
+  if (truth) names.push("True T60");
 
   byId("status").textContent = split.status;
   byId("drr").textContent = formatDRR(split.drr);
@@ -82,10 +85,11 @@ function showRoom(split) {
     ),
   );
   byId("bands").replaceChildren(
-    ...split.bands.map((band) =>
+    ...split.bands.map((band, i) =>
       row(
         cell("th", formatHz(band.hz), "row"),
         ...band.t60.map((t60, c) => cell("td", formatT60(t60, band.status[c]))),
+        ...(truth ? [cell("td", formatT60(truth[i]))] : []),
       ),
     ),
   );

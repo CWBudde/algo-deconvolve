@@ -1,5 +1,6 @@
 import { Cancelled, compile, example, split } from "./engine.js";
 import { openRecording } from "./recording.js";
+import { hidePlots, showPlots } from "./plots.js";
 import {
   hideSplit,
   showElapsed,
@@ -20,9 +21,10 @@ const splitButton = byId("split");
 const cancelButton = byId("cancel");
 
 const STAGES = {
-  room: "Step 1 of 3: estimating the room, which takes most of the time.",
-  split: "Step 2 of 3: splitting the recording.",
-  files: "Step 3 of 3: writing the files.",
+  room: "Step 1 of 4: estimating the room, which takes most of the time.",
+  split: "Step 2 of 4: splitting the recording.",
+  files: "Step 3 of 4: writing the files.",
+  plots: "Step 4 of 4: computing the plots.",
 };
 
 let module;
@@ -56,12 +58,17 @@ function setBusy(value) {
   }
 }
 
+function hideResult() {
+  hideSplit();
+  hidePlots();
+}
+
 /** Runs work alone. Whatever was shown before belongs to something else then. */
 async function alone(text, work) {
   if (busy) return;
 
   setBusy(true);
-  hideSplit();
+  hideResult();
   showState("working", text);
 
   try {
@@ -101,6 +108,7 @@ const splitRecording = () =>
 
       const result = await job.result;
       showSplit(result, { dry: chosen.dry, stem: recording.stem });
+      showPlots(result);
       showState("done", `Done in ${seconds().toFixed(1)} s.`);
     } finally {
       job = undefined;
@@ -122,7 +130,7 @@ function showOptions() {
 options.addEventListener("input", () => {
   showOptions();
   // The result is that of the old options.
-  hideSplit();
+  hideResult();
   showState("ready", "Ready.");
 });
 
@@ -138,7 +146,7 @@ input.addEventListener("change", () => {
 builtInButton.addEventListener("click", () => {
   if (busy) return;
 
-  hideSplit();
+  hideResult();
   select(builtIn);
 });
 splitButton.addEventListener("click", splitRecording);
@@ -170,7 +178,7 @@ window.addEventListener("drop", (event) => {
   if (files.length === 1) {
     open(files[0]);
   } else {
-    hideSplit();
+    hideResult();
     showState("error", "Error: Drop one file at a time.");
   }
 });
