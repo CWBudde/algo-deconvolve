@@ -85,8 +85,8 @@ web-demo port="8790": web-wasm
     @echo "Serving the web demo at http://127.0.0.1:{{ port }}"
     python3 -m http.server {{ port }} --bind 127.0.0.1 -d web
 
-# Check the code for js/wasm, which the other recipes never compile: web/wasm is
-# behind a build constraint.
+# Vet and lint the code for js/wasm: web/wasm is behind a build constraint that
+# `lint` does not meet.
 web-vet:
     GOOS=js GOARCH=wasm go vet ./web/wasm ./internal/webdemo
     GOOS=js GOARCH=wasm golangci-lint run --timeout=2m ./web/wasm ./internal/webdemo

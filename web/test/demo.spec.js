@@ -4,18 +4,25 @@ const state = (page) => page.getByRole("status");
 const button = (page) =>
   page.getByRole("button", { name: "Split the recording" });
 
-/** Opens the page, waits until it is ready and returns its console errors. */
-async function open(page) {
-  const errors = [];
+// The console errors of the page of a test. A test that provokes one empties it.
+let errors;
+
+test.beforeEach(({ page }) => {
+  errors = [];
   page.on("console", (msg) => {
     if (msg.type() === "error") errors.push(msg.text());
   });
   page.on("pageerror", (error) => errors.push(String(error)));
+});
 
+test.afterEach(() => {
+  expect(errors).toEqual([]);
+});
+
+/** Opens the page and waits until it is ready. */
+async function open(page) {
   await page.goto("/");
   await expect(state(page)).toHaveText("Ready.");
-
-  return errors;
 }
 
 /** Splits the built-in recording by the button. */
@@ -57,7 +64,7 @@ test("becomes ready without errors and without other hosts", async ({
     if (!response.ok()) failed.push(response.url());
   });
 
-  const errors = await open(page);
+  await open(page);
 
   await expect(state(page)).toHaveAttribute("data-state", "ready");
   await expect(button(page)).toBeEnabled();
@@ -82,11 +89,10 @@ test("becomes ready without errors and without other hosts", async ({
   );
   expect(foreign).toEqual([]);
   expect(failed).toEqual([]);
-  expect(errors).toEqual([]);
 });
 
 test("shows the numbers that the engine returns", async ({ page }) => {
-  const errors = await open(page);
+  await open(page);
 
   // By keyboard; the button keeps the focus.
   await button(page).focus();
@@ -127,13 +133,13 @@ test("shows the numbers that the engine returns", async ({ page }) => {
   }
 
   await expectNoRawValues(page);
-  expect(errors).toEqual([]);
 });
 
 test("paints the state before the split and runs one at a time", async ({
   page,
 }) => {
   await open(page);
+  await button(page).focus();
   await page.evaluate(() => {
     const api = globalThis.algoDeconvolve;
     const line = document.getElementById("state");
@@ -147,11 +153,13 @@ test("paints the state before the split and runs one at a time", async ({
       true,
     );
 
-    // A ResizeObserver reports a new target in the next frame, after its
-    // animation callbacks and its layout. A task that runs later than that runs
-    // after the paint of this frame.
     new MutationObserver((_, self) => {
       self.disconnect();
+      // A second click before the split starts.
+      document.getElementById("split").click();
+      // A ResizeObserver reports a new target in the next frame, after its
+      // animation callbacks and its layout. A task that runs later than that
+      // runs after the paint of this frame.
       new ResizeObserver(() => (laidOut = true)).observe(line);
     }).observe(line, { childList: true });
 
@@ -162,26 +170,56 @@ test("paints the state before the split and runs one at a time", async ({
         from: performance.now(),
       };
       const out = real(recording);
-      while (performance.now() < call.from + 2000);
+      // Blocks the page until the test has sent its input, see below.
+      const request = new XMLHttpRequest();
+      request.open("GET", "/blocked", false);
+      request.send();
       globalThis.calls.push({ ...call, to: performance.now() });
 
       return out;
     };
   });
 
+  // Input as the operating system gives it, with the time at which it was made.
+  // The mouse and the keyboard of Playwright wait until the page responds.
+  const cdp = await page.context().newCDPSession(page);
   const box = await button(page).boundingBox();
-  await page.mouse.move(box.x + 10, box.y + 10);
+  const timestamp = () => Date.now() / 1000;
+  const mouse = (type) =>
+    cdp.send("Input.dispatchMouseEvent", {
+      type,
+      x: box.x + 10,
+      y: box.y + 10,
+      button: "left",
+      clickCount: 1,
+      timestamp: timestamp(),
+    });
+  const enter = (type) =>
+    cdp.send("Input.dispatchKeyEvent", {
+      type,
+      key: "Enter",
+      code: "Enter",
+      windowsVirtualKeyCode: 13,
+      text: type === "keyDown" ? "\r" : undefined,
+      timestamp: timestamp(),
+    });
 
-  const click = () => Promise.all([page.mouse.down(), page.mouse.up()]);
-  const input = [click(), click()];
+  let held = [];
+  await page.route("**/blocked", async (route) => {
+    held = [
+      mouse("mousePressed"),
+      mouse("mouseReleased"),
+      enter("keyDown"),
+      enter("keyUp"),
+    ];
+    // The clocks of the test and of the browser agree to about a millisecond.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await route.fulfill({ body: "" });
+  });
 
-  // In the middle of the split, which lasts 2 s here: the browser keeps this input
-  // until the split is over.
-  await new Promise((resolve) => setTimeout(resolve, 1200));
-  input.push(click(), page.keyboard.press("Enter"));
-  await Promise.all(input);
+  await button(page).click();
   await expect(state(page)).toHaveText(/^Done/, { timeout: 20_000 });
-  // Until the button works again; a second split would have begun by then.
+  await Promise.all(held);
   await expect(button(page)).toBeEnabled();
 
   const { calls, clicks } = await page.evaluate(() => ({
@@ -191,18 +229,20 @@ test("paints the state before the split and runs one at a time", async ({
   expect(calls).toHaveLength(1);
   expect(calls[0]).toMatchObject({ laidOut: true, state: "working" });
   expect(clicks).toHaveLength(4);
-  // The last two are those that waited.
-  expect(clicks[1]).toBeLessThan(calls[0].from);
-  expect(clicks[2]).toBeGreaterThan(calls[0].from);
+  for (const at of clicks.slice(2)) {
+    expect(at).toBeGreaterThan(calls[0].from);
+    expect(at).toBeLessThan(calls[0].to);
+  }
 
+  // A new click works at once.
   await split(page);
-  expect(await page.evaluate(() => globalThis.calls.length)).toBe(2);
+  await expect.poll(() => page.evaluate(() => globalThis.calls.length)).toBe(2);
 });
 
 test("returns errors for wrong arguments and works after them", async ({
   page,
 }) => {
-  const errors = await open(page);
+  await open(page);
 
   const messages = await page.evaluate(() => {
     const { split } = globalThis.algoDeconvolve;
@@ -249,11 +289,10 @@ test("returns errors for wrong arguments and works after them", async ({
   expect(messages.unequal.error).toContain("equal length");
 
   await split(page);
-  expect(errors).toEqual([]);
 });
 
 test("shows an error and splits again after it", async ({ page }) => {
-  const errors = await open(page);
+  await open(page);
   await split(page);
 
   for (const [recording, message] of [
@@ -280,7 +319,6 @@ test("shows an error and splits again after it", async ({ page }) => {
   await restoreExample(page);
   await split(page);
   await expect(page.locator("#results")).toBeVisible();
-  expect(errors).toEqual([]);
 });
 
 test("splits a recording that the caller brings", async ({ page }) => {
@@ -417,15 +455,57 @@ test("fits a width of 360 px", async ({ page }) => {
   expect(await overflow()).toBeLessThanOrEqual(0);
 });
 
-test("follows the colour scheme", async ({ page }) => {
-  const background = () =>
-    page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+test("is readable in light and dark", async ({ page }) => {
+  await open(page);
+
+  /** The contrast ratio of WCAG 2 of each kind of text on the page. */
+  const contrasts = () =>
+    page.evaluate(() => {
+      const luminance = (color) => {
+        const [r, g, b] = color.match(/[\d.]+/g).map((v) => {
+          const x = v / 255;
+          return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+        });
+
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const page = getComputedStyle(document.body).backgroundColor;
+      const contrast = (element) => {
+        const { color, backgroundColor } = getComputedStyle(element);
+        const behind = backgroundColor.startsWith("rgba")
+          ? page
+          : backgroundColor;
+        const [low, high] = [luminance(color), luminance(behind)].sort(
+          (a, b) => a - b,
+        );
+
+        return (high + 0.05) / (low + 0.05);
+      };
+      const line = document.getElementById("state");
+      const button = document.getElementById("split");
+      const all = ["h1", "dt", "a", "#state", "#split"].map((selector) =>
+        contrast(document.querySelector(selector)),
+      );
+      const before = line.dataset.state;
+      line.dataset.state = "error";
+      button.setAttribute("aria-disabled", "true");
+      all.push(contrast(line), contrast(button));
+      line.dataset.state = before;
+      button.removeAttribute("aria-disabled");
+
+      return { page, lowest: Math.min(...all) };
+    });
 
   await page.emulateMedia({ colorScheme: "light" });
-  await page.goto("/");
-  expect(await background()).toBe("rgb(255, 255, 255)");
+  const light = await contrasts();
   await page.emulateMedia({ colorScheme: "dark" });
-  expect(await background()).toBe("rgb(22, 25, 28)");
+  const dark = await contrasts();
+
+  expect(light.page).toBe("rgb(255, 255, 255)");
+  expect(dark.page).toBe("rgb(22, 25, 28)");
+  // The lowest ratio for text of this size in WCAG 2 AA.
+  expect(light.lowest).toBeGreaterThan(4.5);
+  expect(dark.lowest).toBeGreaterThan(4.5);
 });
 
 test("says so if the module cannot be loaded", async ({ page }) => {
@@ -435,19 +515,27 @@ test("says so if the module cannot be loaded", async ({ page }) => {
     "Error: algo_deconvolve.wasm could not be loaded (HTTP 404).",
   );
   await expect(button(page)).toBeDisabled();
+
+  // Chromium reports the 404 itself.
+  expect(errors).toHaveLength(1);
+  errors = [];
 });
 
-test("loads from a server that does not know WebAssembly", async ({ page }) => {
-  await page.route("**/*.wasm", async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({
-      response,
-      headers: { "Content-Type": "application/octet-stream" },
+for (const type of [
+  "application/octet-stream",
+  "application/wasm; charset=utf-8",
+]) {
+  test(`loads from a server that sends ${type}`, async ({ page }) => {
+    await page.route("**/*.wasm", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        headers: { "Content-Type": type },
+      });
     });
+    await open(page);
   });
-  const errors = await open(page);
-  expect(errors).toEqual([]);
-});
+}
 
 test("asks for a reload once the Go program has ended", async ({ page }) => {
   // Keeps the instance of Go that the page makes. The flag is what wasm_exec.js

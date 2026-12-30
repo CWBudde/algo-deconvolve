@@ -1,5 +1,5 @@
-// Writes a split into the page. This is the one place that turns numbers into
-// text, NaN and Infinity included.
+// Writes a split into the page. This is the one place that turns its numbers
+// into text, NaN and Infinity included.
 
 const byId = (id) => document.getElementById(id);
 

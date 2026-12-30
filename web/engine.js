@@ -28,10 +28,12 @@ export async function load(url) {
   }
 }
 
-/** Streaming needs the MIME type of WebAssembly, which not every server sends. */
+/**
+ * Streaming needs exactly the MIME type of WebAssembly, which not every server
+ * sends.
+ */
 async function instantiate(response, imports) {
-  const type = response.headers.get("Content-Type") ?? "";
-  if (type.startsWith("application/wasm")) {
+  if (response.headers.get("Content-Type") === "application/wasm") {
     return WebAssembly.instantiateStreaming(response, imports);
   }
 
