@@ -3,13 +3,9 @@ import { hideSplit, showSplit, showState } from "./view.js";
 
 const button = document.getElementById("split");
 
-// How long the button stays locked after a split, in ms. The page is blocked
-// during a split, and the browser delivers a click that was made meanwhile when it
-// is over: up to 16 ms later in Chromium, with a time stamp of then. That click
-// must not start another split.
-const LOCKED_AFTER = 200;
-
 let running = false;
+// When the last split ended, on the clock of Event.timeStamp.
+let ended = 0;
 
 /**
  * Resolves after the browser has painted: an animation frame comes before the
@@ -20,8 +16,11 @@ const painted = () =>
     requestAnimationFrame(() => setTimeout(resolve));
   });
 
-async function splitExample() {
-  if (running) return;
+async function splitExample(event) {
+  // The page is blocked during a split, and the browser delivers a click that was
+  // made meanwhile when it is over, with the time at which it was made. That
+  // click must not start another split.
+  if (running || event.timeStamp < ended) return;
 
   running = true;
   // Not disabled: that would take the focus away from the button.
@@ -42,13 +41,11 @@ async function splitExample() {
   } catch (error) {
     hideSplit();
     showState("error", `Error: ${error.message}`);
-  }
-
-  await painted();
-  setTimeout(() => {
+  } finally {
+    ended = performance.now();
     running = false;
     button.removeAttribute("aria-disabled");
-  }, LOCKED_AFTER);
+  }
 }
 
 try {

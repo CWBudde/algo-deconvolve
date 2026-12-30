@@ -2,6 +2,7 @@ package webdemo
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -43,6 +44,20 @@ func sameBits(a, b []float64) bool {
 
 func sameChannels(a, b [][]float64) bool { return slices.EqualFunc(a, b, sameBits) }
 
+// room returns every number of est as text, in which NaN equals NaN and other
+// values are equal only if they are the same.
+func room(est *params.RoomEstimate) string {
+	flat := *est
+	flat.T60 = nil
+	text := fmt.Sprintf("%+v", flat)
+
+	for _, channel := range est.T60 {
+		text += fmt.Sprintf("%+v", *channel)
+	}
+
+	return text
+}
+
 func checkSameSplit(t *testing.T, got, want *deconvolve.Result) {
 	t.Helper()
 
@@ -50,6 +65,10 @@ func checkSameSplit(t *testing.T, got, want *deconvolve.Result) {
 		!sameChannels(got.IR, want.IR) || !slices.Equal(got.PreDelay, want.PreDelay) ||
 		!sameBits([]float64{got.DRR}, []float64{want.DRR}) {
 		t.Error("the engine returns another split than deconvolve.Split")
+	}
+
+	if room(got.Room) != room(want.Room) {
+		t.Error("the engine returns another room estimate than deconvolve.Split")
 	}
 }
 

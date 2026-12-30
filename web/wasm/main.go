@@ -24,10 +24,10 @@
 // Both functions return { error: "..." } instead if anything goes wrong, panics
 // included, and can be called again after that. What recover cannot catch ends
 // the program: running out of memory, a stack overflow and the other fatal errors of
-// the runtime. So does an exception that JavaScript throws while Go reads
-// a property, from a getter or a proxy, because wasm_exec.js does not catch it:
-// hand in plain objects. After such an end every call throws or returns
-// undefined, and the module has to be loaded again.
+// the runtime. The call then returns undefined, every later one throws, and the
+// module has to be loaded again. An exception that JavaScript throws while Go
+// reads a property, from a getter or a proxy, is no panic either: it goes past Go to
+// the caller, and later calls work.
 package main
 
 import (

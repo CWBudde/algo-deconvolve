@@ -21,8 +21,8 @@ just web-install   # once: npm ci and the Chromium of Playwright
 just web-check     # web-vet, web-lint and web-test; part of just ci
 ```
 
-- `web-vet` runs `go vet` and golangci-lint for `js/wasm`. Nothing else compiles
-  `web/wasm`, which is behind a build constraint.
+- `web-vet` runs `go vet` and golangci-lint for `js/wasm`. The checks of the
+  library leave out `web/wasm`, which is behind a build constraint.
 - `web-lint` runs eslint. The formatting is that of `just fmt` (treefmt with
   prettier), so npm installs no second prettier.
 - `web-test` builds the module and runs `web/test/demo.spec.js` in Chromium. Its
@@ -36,7 +36,7 @@ just web-check     # web-vet, web-lint and web-test; part of just ci
 | `index.html`, `styles.css` | The page                                                        |
 | `app.js`                   | The button and the order of the states                          |
 | `engine.js`                | Loads the module, calls it, turns `{ error }` into an exception |
-| `view.js`                  | Writes a result into the page; the only place that formats      |
+| `view.js`                  | Writes a result into the page, with words for NaN and Infinity  |
 | `wasm/main.go`             | Converts between JavaScript and Go; its comment lists the API   |
 | `../internal/webdemo`      | The engine: recording, split, summary, panics to errors         |
 | `build-wasm.sh`            | Builds the two files below, both ignored by git                 |
