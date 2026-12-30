@@ -1,12 +1,13 @@
 package params
 
 import (
+	"errors"
 	"fmt"
 	"math"
-	"math/cmplx"
 	"slices"
 
 	"github.com/cwbudde/algo-dsp/dsp/stft"
+	"github.com/cwbudde/algo-linalg"
 )
 
 const (
@@ -256,9 +257,9 @@ func (s *spectrogram) fallLength(m, k int) int {
 }
 
 // twoModeResidual fits z[n] = a·z[n−1] + b·z[n−2] to z by least squares and
-// returns the energy of what is left over that of z in dB. The mean slope of
-// the level is taken out first, so that every frame counts alike. It
-// does not change z.
+// returns the energy of what is left over that of z in dB, 0 if no fit is
+// possible. The mean slope of the level is taken out first, so that every frame
+// counts alike. It does not change z.
 func twoModeResidual(z []complex128) float64 {
 	centre := float64(len(z)-1) / 2
 	slope, norm := 0.0, 0.0
@@ -271,37 +272,55 @@ func twoModeResidual(z []complex128) float64 {
 
 	slope /= norm
 
-	var (
-		r11, r22, total float64
-		r12, p1, p2     complex128
-		one, two        complex128 // the two values before
-	)
-
+	y := make([]complex128, len(z))
 	for i, v := range z {
-		y := v * complex(math.Exp(-slope*(float64(i)-centre)), 0)
-
-		if i >= 2 {
-			r11 += power(one)
-			r22 += power(two)
-			r12 += cmplx.Conj(one) * two
-			p1 += cmplx.Conj(one) * y
-			p2 += cmplx.Conj(two) * y
-			total += power(y)
-		}
-
-		two, one = one, y
+		y[i] = v * complex(math.Exp(-slope*(float64(i)-centre)), 0)
 	}
 
 	// A single mode makes the two columns parallel, and one coefficient is enough.
-	explained := power(p1) / r11
-
-	if det := r11*r22 - power(r12); det > 1e-12*r11*r22 {
-		a := (p1*complex(r22, 0) - r12*p2) / complex(det, 0)
-		b := (p2*complex(r11, 0) - cmplx.Conj(r12)*p1) / complex(det, 0)
-		explained = real(cmplx.Conj(a)*p1 + cmplx.Conj(b)*p2)
+	left, err := predictionResidual(y, 2)
+	if errors.Is(err, linalg.ErrRankDeficient) {
+		left, err = predictionResidual(y, 1)
 	}
 
-	return dB(math.Max(total-explained, 1e-12*total) / total)
+	if err != nil {
+		return 0
+	}
+
+	return dB(math.Max(left, 1e-12))
+}
+
+// predictionResidual predicts every value of y from the third on from the order
+// values before it, order being 1 or 2, with the coefficients that do so best, and
+// returns the energy of the error over that of the values.
+func predictionResidual(y []complex128, order int) (float64, error) {
+	target := y[2:]
+	before := make([]complex128, 0, order*len(target))
+
+	for i := range target {
+		for lag := 1; lag <= order; lag++ {
+			before = append(before, y[i+2-lag])
+		}
+	}
+
+	coeffs, err := linalg.SolveLeastSquaresComplex(before, len(target), order, target)
+	if err != nil {
+		return 0, err
+	}
+
+	left, total := 0.0, 0.0
+
+	for i, v := range target {
+		total += power(v)
+
+		for j, c := range coeffs {
+			v -= c * before[i*order+j]
+		}
+
+		left += power(v)
+	}
+
+	return left / total, nil
 }
 
 // undershoot returns the share of the time and the frequencies at which the
