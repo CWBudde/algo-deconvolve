@@ -511,6 +511,16 @@ test("tells two estimates from one and from none", async ({ page }) => {
   for (const band of ["1k", "2k", "4k", "8k"])
     expect(inColumn(band)).toEqual([]);
 
+  // The same in words, for those who do not see the plot.
+  await expect(page.locator("#t60-plot")).toHaveAccessibleName(
+    "Reverberation time per octave band, channel 1: " +
+      "63 Hz 1.00 s from 1.00 s and 2.00 s; " +
+      "125 Hz 1.00 s from 1.05 s and 0.95 s; " +
+      "250 Hz 1.00 s from one estimate only; " +
+      "500 Hz 1.00 s from one estimate only; " +
+      "1 kHz none; 2 kHz none; 4 kHz none; 8 kHz none",
+  );
+
   await page.getByLabel("Channel in the plots").selectOption("Channel 2");
   const none = await read(page, "t60-plot");
   expect(none.texts.map((t) => t.text)).toContain("No T60 in this channel");
