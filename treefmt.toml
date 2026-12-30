@@ -18,6 +18,11 @@ excludes = [
     "dist/**",
     "coverage.out",
     "coverage.html",
+
+    # Written by npm and copied from GOROOT.
+    "package-lock.json",
+    "node_modules/**",
+    "web/wasm_exec.js",
 ]
 
 [formatter.gofumpt]
@@ -44,5 +49,5 @@ priority = 1
 [formatter.prettier]
 command = "prettier"
 options = ["-w"]
-includes = ["*.md", "*.yaml", "*.yml", "*.json"]
+includes = ["*.md", "*.yaml", "*.yml", "*.json", "*.js", "*.html", "*.css"]
 excludes = ["**/*.sops.*"]

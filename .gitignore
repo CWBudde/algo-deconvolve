@@ -32,3 +32,9 @@ coverage.html
 # External test audio, fetched by cmd/corpus (see testdata/README.md)
 /testdata/external/
 /testdata/generated/
+
+# Web demo: built by web/build-wasm.sh, installed by npm, written by Playwright
+/web/*.wasm
+/web/wasm_exec.js
+/node_modules/
+/web/test/output/
