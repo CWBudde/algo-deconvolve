@@ -535,6 +535,10 @@ test("has words for a silent channel and no control for a single one", async ({
   await expectReadable(page);
   const decay = await read(page, "decay-plot");
   expect(decay.texts.map((t) => t.text)).toContain("No energy in this channel");
+  const response = await read(page, "response-plot");
+  expect(response.texts.map((t) => t.text)).toContain(
+    "This channel is below \u221280 dB",
+  );
 
   await openFile(page, "mono.wav", wavFile(24000, [channels[0]]));
   await split(page);
@@ -579,6 +583,11 @@ test("draws sharp plots at every width and on every screen", async ({
     [360, 3],
     [360, 1],
     [500, 1.25],
+    // Only the width changes.
+    [420, 1.25],
+    [300, 1.25],
+    // A page that is zoomed out.
+    [1000, 0.25],
   ]) {
     await cdp.send("Emulation.setDeviceMetricsOverride", {
       width,
@@ -632,7 +641,7 @@ test("draws sharp plots at every width and on every screen", async ({
       ),
     ).toBeLessThanOrEqual(0);
   }
-  expect(seen).toEqual([1, 2, 1.5, 3, 1, 1.25]);
+  expect(seen).toEqual([1, 2, 1.5, 3, 1, 1.25, 1.25, 1.25, 0.25]);
   await expect(state(page)).toHaveText(/^Done/);
 });
 
@@ -669,7 +678,7 @@ test("loses nothing where a pixel stands for several values", async ({
   await open(page);
   // One loud value after the other in more columns, and more rows, than there are pixels.
   const lost = await page.evaluate(async () => {
-    const { drawMatrix, drawWave } = await import("/canvas.js");
+    const { drawArea, drawMatrix, drawWave } = await import("/canvas.js");
     const canvas = document.createElement("canvas");
     canvas.width = 97;
     canvas.height = 41;
@@ -679,10 +688,12 @@ test("loses nothing where a pixel stands for several values", async ({
       right: 97,
       top: 0,
       bottom: 41,
+      x: (v) => v,
       y: (v) => 20 - 20 * v,
     };
     const map = Array.from({ length: 256 }, (_, i) => [i, i, i]);
-    const [columns, rows, low] = [211, 90, -80];
+    // The last column stands for less time than the others.
+    const [columns, rows, low, cells] = [211, 90, -80, 210.3];
     const has = (wanted) => {
       const { data } = context.getImageData(0, 0, 97, 41);
 
@@ -697,7 +708,7 @@ test("loses nothing where a pixel stands for several values", async ({
       drawMatrix(
         { context, ratio: 1 },
         axes,
-        { levels, columns, rows, cells: columns, low },
+        { levels, columns, rows, cells, low },
         map,
       );
       if (!has(255)) missing.push(`cell ${k}, ${row}`);
@@ -705,9 +716,14 @@ test("loses nothing where a pixel stands for several values", async ({
       const [min, max] = [new Float32Array(columns), new Float32Array(columns)];
       max[k] = 1;
       context.clearRect(0, 0, 97, 41);
+      const isDrawn = () =>
+        context.getImageData(0, 0, 97, 1).data.some((v) => v === 128);
       drawWave({ context, ratio: 1 }, axes, { min, max }, "#800000");
-      const top = context.getImageData(0, 0, 97, 1).data;
-      if (!top.some((v) => v === 128)) missing.push(`sample ${k}`);
+      if (!isDrawn()) missing.push(`sample ${k}`);
+
+      context.clearRect(0, 0, 97, 41);
+      drawArea({ context, ratio: 1 }, axes, max, 97 / columns, "#800000");
+      if (!isDrawn()) missing.push(`level ${k}`);
     }
 
     return missing;

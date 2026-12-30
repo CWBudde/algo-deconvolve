@@ -27,7 +27,7 @@ type Grid struct {
 	// Columns and Rows are its numbers of cells.
 	Columns, Rows int
 	// Step is the width of a column in seconds; column 0 starts at time 0. The
-	// last column can end after the signal.
+	// last column can end after the signal, or up to a quarter of a frame before it.
 	Step float64
 	// LowHz and HighHz are the lower edge of row 0 and the upper edge of the last
 	// row, which is half the sample rate. The rows between them have equal widths
@@ -59,9 +59,10 @@ func newSpectrogram(n, sampleRate int) (*spectrogram, error) {
 		nfft *= 2
 	}
 
-	// Frames that overlap by half at least, so that no sample is left out.
+	// Frames a quarter of their length apart at most. Every sample, the last one too,
+	// is then at most that far from the centre of a frame, where its window is 0.5.
 	column := max(1, ceilDiv(n, spectrogramColumns))
-	perColumn := ceilDiv(column, nfft/2)
+	perColumn := ceilDiv(column, nfft/4)
 	half := ceilDiv(column, 2*perColumn)
 
 	t, err := stft.New(nfft, half)
