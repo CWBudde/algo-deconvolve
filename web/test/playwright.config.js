@@ -7,6 +7,8 @@ export default defineConfig({
   testDir: ".",
   outputDir: "output",
   fullyParallel: true,
+  // The longest test takes 9 s on a desktop.
+  timeout: 90_000,
   forbidOnly: !!process.env.CI,
   reporter: "list",
   use: {
