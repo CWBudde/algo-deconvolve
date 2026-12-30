@@ -5,6 +5,8 @@ in. Two things come out: the **direct sound** (the recording with the room
 removed) and an **impulse response** that a convolution reverb can load to put any
 other dry signal into the same space.
 
+**Try it in the browser**: <https://cwbudde.github.io/algo-deconvolve/>
+
 **Module**: `github.com/cwbudde/algo-deconvolve`
 
 > **Status: research.** `deconvolve.Split` splits a recording of one source with
@@ -72,11 +74,15 @@ one, and with this option it comes back unchanged, with a unit impulse.
 
 ## Browser demo
 
-`just web-demo` builds the library to WebAssembly and serves a page at
-<http://127.0.0.1:8790> that splits an audio file, or a built-in synthetic recording,
-shows the estimated room and offers the direct sound and the impulse response as WAV
-files. The recording stays in the browser. It needs Go and Python 3. Listening on the
-page is planned. See [web/README.md](web/README.md).
+<https://cwbudde.github.io/algo-deconvolve/> runs the library, compiled to
+WebAssembly, on an audio file of yours or on a built-in synthetic recording. It shows
+the estimated room and offers the direct sound and the impulse response as WAV files.
+The recording stays in the browser: nothing is uploaded. It takes one or two channels
+of up to 3 minutes at 48 kHz. Listening on the page is planned.
+
+`just web-demo` builds the page and serves it at <http://127.0.0.1:8790>; this needs Go
+and Python 3. Every push to `main` publishes it once its browser test has passed. See
+[web/README.md](web/README.md).
 
 ## The problem in one paragraph
 

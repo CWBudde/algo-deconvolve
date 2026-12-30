@@ -5,6 +5,8 @@ library compiled to WebAssembly, and offers the result as WAV files. The recordi
 stays in the browser: nothing is uploaded. Plain HTML, CSS and ES modules: no framework, no bundler,
 nothing from npm in the page and nothing loaded from another host.
 
+The page of `main` is at <https://cwbudde.github.io/algo-deconvolve/>.
+
 ## Run
 
 ```bash
@@ -31,6 +33,13 @@ just web-check     # web-vet, web-lint and web-test; part of just ci
   audio files themselves, and compare the page with the same module run in node.
 - `go test ./internal/webdemo ./internal/wavfile` tests the engine and the WAV files
   without a browser.
+
+## Deployment
+
+`.github/workflows/pages.yml` publishes the page to GitHub Pages on every push to
+`main`, after `test-web.yml` has passed. It copies `index.html` and the `*.css`, `*.js`
+and `*.wasm` of this directory, not its subdirectories: a file of another kind or place
+that the page loads has to be added there.
 
 ## Files
 
