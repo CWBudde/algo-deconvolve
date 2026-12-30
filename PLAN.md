@@ -336,6 +336,10 @@ item names the phase that needs it; nothing here blocks Phase 1 except 0.7.
       itself. Also there: `bank.Octave` selects bands by a range of centre
       frequencies, so tiling a given octave band needs a margin against
       rounding. Nothing here needs it.
+- [ ] 0.19 `wav` — The `fact` chunk. Found in 3.2: the encoder writes files of
+      32-bit float samples without the `fact` chunk (number of samples per
+      channel) that the WAV specification asks for in every format but PCM.
+      Nothing here needs it.
 
 ## Phase 1: Bench
 
@@ -1217,9 +1221,28 @@ strings out of it; every later phase adds its layer to it.
       from the bench, where the true `h` and `T60(f)` are drawn over the
       estimate. Hand-drawn canvas plots, as in the siblings.
       **Reuse:** `algo-dsp/dsp/effects/reverb.NewConvolutionReverb` for audition.
-- [ ] 3.4 `web` deployment — `pages.yml` (GitHub Pages on push to `main`) and a
+      **Decided** (2026-12-30): two halves, the plots and then the sound. The
+      residual to listen to is `y − ŝ`, "what was removed". `y − ŝ * ĥ` is left
+      out, because the tail of `ĥ` is noise with the right decay and not the
+      true response: on the built-in recording that residual is −2.4 and +0.8 dB
+      relative to `y`. `T60(f)` shows the span of the two estimates that it is
+      fused from; 2.2 gives no confidence interval for it.
+      (2026-12-30) — partial: the plots are done (algo-deconvolve#20):
+      waveform, spectrogram, `ĥ` as a level in dB, one decay curve per octave
+      band and `T60(f)`, for one channel at a time, with the truth over them for
+      the built-in recording. At the limit of 3 minutes they add about 3 % to the
+      time and nothing measurable to the peak memory. What remains: playback of
+      `y`, `ŝ`, `ŝ * ĥ` and `y − ŝ`, at their true levels, and the audition slot.
+- [x] 3.4 `web` deployment — `pages.yml` (GitHub Pages on push to `main`) and a
       link to the page from the README. `test-web.yml` came with 3.1.
       **Reuse:** `algo-dsp/.github/workflows/pages.yml`.
+      (2026-12-30) — done (algo-deconvolve#19):
+      <https://cwbudde.github.io/algo-deconvolve/>, linked from the README. Only
+      a page that passed `test-web.yml` is published. On the live page Chromium
+      splits the built-in recording in 0.9 s without an error. The first
+      deployment failed: `deploy-pages` did not find the artifact that the step
+      before it had uploaded. A new run succeeded, and since
+      algo-deconvolve#20 upload and deployment are two jobs.
 
 ## Phase 4: Linear prediction and pseudo-intrusive IR (§5.2)
 
