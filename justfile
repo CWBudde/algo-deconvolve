@@ -71,8 +71,39 @@ corpus-list:
 corpus-verify:
     go run ./cmd/corpus verify
 
-# Run all checks (formatting, linting, tests, tidiness)
-ci: check-formatted test lint check-tidy
+# Install the npm tools of the web demo and the browser of its test
+web-install:
+    npm ci
+    npx playwright install --only-shell chromium
+
+# Build the web demo: web/algo_deconvolve.wasm and web/wasm_exec.js
+web-wasm:
+    ./web/build-wasm.sh
+
+# Serve the web demo on this machine
+web-demo port="8790": web-wasm
+    @echo "Serving the web demo at http://127.0.0.1:{{ port }}"
+    python3 -m http.server {{ port }} --bind 127.0.0.1 -d web
+
+# Check the code for js/wasm, which the other recipes never compile: web/wasm is
+# behind a build constraint.
+web-vet:
+    GOOS=js GOARCH=wasm go vet ./web/wasm ./internal/webdemo
+    GOOS=js GOARCH=wasm golangci-lint run --timeout=2m ./web/wasm ./internal/webdemo
+
+# Lint the JavaScript of the web demo. Its formatting is part of check-formatted.
+web-lint:
+    npm run lint
+
+# Test the web demo in Chromium
+web-test: web-wasm
+    npm test
+
+# Run all checks of the web demo; needs web-install once
+web-check: web-vet web-lint web-test
+
+# Run all checks (formatting, linting, tests, tidiness, web demo)
+ci: check-formatted test lint check-tidy web-check
 
 fix:
     just lint-fix
@@ -81,4 +112,5 @@ fix:
 # Clean build artifacts
 clean:
     rm -f coverage.out coverage.html
+    rm -f web/algo_deconvolve.wasm web/wasm_exec.js
 

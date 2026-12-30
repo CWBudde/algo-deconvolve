@@ -38,3 +38,13 @@ jobs:
           version: v2.12.2
           working-directory: bench
           args: ./...
+
+      # web/wasm is behind a build constraint that the steps above never meet.
+      - name: golangci-lint (js/wasm)
+        uses: golangci/golangci-lint-action@v8
+        env:
+          GOOS: js
+          GOARCH: wasm
+        with:
+          version: v2.12.2
+          args: ./web/wasm ./internal/webdemo
