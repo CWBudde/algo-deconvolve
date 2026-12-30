@@ -9,7 +9,7 @@ import (
 )
 
 // This file scores the second blind T60 estimator of package params,
-// EstimateT60Distribution, and the fusion of the two, FuseT60 (PLAN item 2.2),
+// EstimateT60Distribution, and the fusion of the two, FuseT60 (docs/decisions.md item 2.2),
 // next to EstimateT60 alone, on the cells of paramst60_test.go. The rules
 // decided for its "Done when" (2026-12-22):
 //

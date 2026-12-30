@@ -10,7 +10,7 @@ import (
 
 const testRate = 48000
 
-// tailTolerances are the acceptance limits of PLAN item 1.1 for Polack tails.
+// tailTolerances are the acceptance limits of docs/decisions.md item 1.1 for Polack tails.
 const (
 	tailT60Tolerance = 0.05 // relative
 	tailDRRTolerance = 0.5  // dB

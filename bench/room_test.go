@@ -285,7 +285,7 @@ func TestRoomIRDirectPathNearTwoWalls(t *testing.T) {
 }
 
 // TestRoomIRNearTwoWallsWithBandAbsorption pins the open finding of PLAN
-// item 1.4 (c): the geometries of TestRoomIRDirectPathNearTwoWalls and
+// item 0.12: the geometries of TestRoomIRDirectPathNearTwoWalls and
 // TestRoomIRReflectionOnTheDirectSample fail once the absorption depends on
 // frequency. The first reflections graze the two walls and arrive within a
 // millisecond of the direct path; algo-acoustics renders each through
@@ -344,7 +344,7 @@ func TestRoomIRNearTwoWallsWithBandAbsorption(t *testing.T) {
 // so the IR is 4.2 dB lower than if the direct path alone were 1.0. That is
 // the documented normalisation (see RoomIR); dividing by the gain of the
 // direct image source instead would change definition A for these cases and
-// is an open question of PLAN item 1.4.
+// was not chosen (docs/decisions.md item 1.4).
 func TestRoomIRReflectionOnTheDirectSample(t *testing.T) {
 	t.Parallel()
 

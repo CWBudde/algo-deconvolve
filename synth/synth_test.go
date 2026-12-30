@@ -296,7 +296,7 @@ const t60Seeds = 20
 // with metrics.Measure, the reading that defines Params.T60, against the
 // target, over t60Seeds seeds per row with the default options (third-octave
 // bands, two calibration passes), and holds the median and the largest
-// |error| per band. The criterion of PLAN item 2.4 is a median within 5 %
+// |error| per band. The criterion of docs/decisions.md item 2.4 is a median within 5 %
 // and a largest |error| within 15 %; it is asserted where the measurement
 // holds it with room (see t60Rows), and elsewhere the measured value is
 // pinned: in the 63 Hz band of the decays of 0.3 s, where a decaying noise
@@ -345,7 +345,7 @@ var (
 // each at 16 kHz and 44.1 kHz. The limits pin the measured value (in the
 // comments, per band from 63 Hz up) times 1.2 plus 1 point for the largest
 // |error| and plus 0.5 points for the median, rounded up. Where a limit is
-// at most 15 % (largest) and 5 % (median), the criterion of PLAN item 2.4
+// at most 15 % (largest) and 5 % (median), the criterion of docs/decisions.md item 2.4
 // holds there; it holds in every band of every row except the band of the
 // step, 8 kHz of step8k and 63 Hz of step63, where it is missed.
 func t60Rows() []t60Row {

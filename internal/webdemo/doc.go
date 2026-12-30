@@ -1,4 +1,4 @@
-// Package webdemo is the engine of the browser demo in web/ (PLAN Phase 3): the
+// Package webdemo is the engine of the browser demo in web/ (web/README.md): the
 // built-in recording, deconvolve.Split step by step so that the page can show how far
 // it is, the summary that the page shows, the split as WAV files, the split reduced to
 // what the plots show, and the step that turns a panic into an error.

@@ -16,7 +16,7 @@ import (
 const (
 	// eyringTolerance is the largest relative difference between the T30
 	// of a room with scattering walls and Eyring's formula with the air
-	// term (PLAN item 1.5).
+	// term (docs/decisions.md item 1.5).
 	eyringTolerance = 0.10
 	// scatteringWalls is the smallest scattering coefficient for which the
 	// late field is diffuse enough for Eyring's formula: algo-acoustics
@@ -187,7 +187,7 @@ func TestGridHallsAreNamedByTheirT60(t *testing.T) {
 
 // TestGridRoomsDecayLikeEyring holds the per-band T30 of every room of Grid
 // with scattering walls to Eyring's formula with the air term, within 10 %
-// from 63 Hz to 4 kHz (PLAN item 1.5), and logs the table of all bands and
+// from 63 Hz to 4 kHz (docs/decisions.md item 1.5), and logs the table of all bands and
 // rooms.
 //
 // The 8 kHz band is logged and not held. The air makes it decay about twice
@@ -280,7 +280,7 @@ func TestGridRoomsDecayLikeEyring(t *testing.T) {
 			}
 
 			// The T30 at 1 kHz with the default filters, and the DRR of
-			// measure/ir, are the numbers that PLAN item 1.1 quotes.
+			// measure/ir, are the numbers that docs/decisions.md item 1.1 quotes.
 			fmt.Fprintf(&table, " | %.2f s long, T30 at 1 kHz (order 4) %.2f s, DRR %+.1f dB", float64(len(x))/float64(h.SampleRate), plain[4], drr)
 		}
 	}
@@ -455,8 +455,8 @@ func histogramT30(hist *raytrace.EnergyHistogram, band int) float64 {
 	return -60 / ((n*stl - st*sl) / (n*stt - st*st))
 }
 
-// TestLateFieldFindingsOfAlgoAcoustics pins the two findings of PLAN item
-// 0.11 on algo-acoustics v0.3.0, which RoomIR works around, in the halls of
+// TestLateFieldFindingsOfAlgoAcoustics pins the two findings of PLAN
+// item 0.11 on algo-acoustics v0.3.0, which RoomIR works around, in the halls of
 // Grid and in its live room with the far microphone. If this test fails, algo-acoustics has changed, and the workaround
 // may no longer be needed.
 //

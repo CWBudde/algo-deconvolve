@@ -48,8 +48,8 @@ other dry signal into the same space.
 > deconvolution of y by the true source; `bench.OracleParams`, ĥ synthesised
 > by `synth` from the true `T60` per band and `DRR`) and the downloader for real
 > recordings in `cmd/corpus`. The literature review, the theory and the recommended approach
-> are in [docs/research.md](docs/research.md); the roadmap is in
-> [PLAN.md](PLAN.md).
+> are in [docs/research.md](docs/research.md); what was decided and why is in
+> [docs/decisions.md](docs/decisions.md), and open work in [PLAN.md](PLAN.md).
 
 ## Example
 

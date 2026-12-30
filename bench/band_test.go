@@ -154,7 +154,7 @@ var bandLimitedNPMMargin = map[DryKind]float64{
 	DrySustained: 1.11,
 }
 
-// TestOracleBandNPMBelowFloor checks the claim of PLAN item 1.6: restricted
+// TestOracleBandNPMBelowFloor checks the claim of docs/decisions.md item 1.6: restricted
 // to the band that s excites, the oracle source is a ceiling of the NPM for
 // every band-limited dry kind, where over the whole band it is not
 // (TestBaselineMargins). At 10 dB SNR the margins are logged without a

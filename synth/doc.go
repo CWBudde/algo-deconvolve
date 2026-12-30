@@ -1,6 +1,6 @@
 // Package synth synthesises a room impulse response from a few parameters:
 // a reverberation time per octave band, a direct-to-reverberant ratio and a
-// pre-delay (PLAN item 2.4, docs/research.md §5.1). It is the synthesis half
+// pre-delay (docs/decisions.md item 2.4, docs/research.md §5.1). It is the synthesis half
 // of the parametric layer: the parameters come from an estimator, the
 // response goes to a convolution reverb or to the scorer.
 //
@@ -60,7 +60,7 @@
 // other. What it gives is a decay curve without steps, which the
 // calibration can make read the target: with octave bands the reading of a
 // band whose neighbour decays more slowly does not follow its own envelope
-// (PLAN item 1.7), and a calibration on octave bands did not converge there.
+// (docs/decisions.md item 1.7), and a calibration on octave bands did not converge there.
 //
 // The third-octave filters of order 4 overlap far more than the octave
 // filters: three of them together pass 0.73 dB more power of a white noise

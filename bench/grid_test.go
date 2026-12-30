@@ -29,7 +29,7 @@ var (
 
 // gridCases returns every scenario of Grid, rendered once per test binary
 // and shared by all tests that walk the grid: TestGridGenerates and
-// TestScoreTruthOnGrid, and the estimators of PLAN item 1.3. The first call
+// TestScoreTruthOnGrid, and the estimators of docs/decisions.md item 1.3. The first call
 // renders the 120 cases, as many at a time as there are processors; later
 // calls wait for it and return the same slice. The cases stay in memory
 // until the test binary exits.

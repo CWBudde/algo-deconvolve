@@ -13,7 +13,7 @@ import (
 // dry signal and of the impulse response.
 //
 // A blind estimator reads only c.Y and c.SampleRate. The oracle estimators
-// that give the scores a scale (PLAN item 1.3) may read the truth, c.S and
+// that give the scores a scale (docs/decisions.md item 1.3) may read the truth, c.S and
 // c.H, as well; each says in its documentation what it reads. No estimator
 // may change the case.
 //

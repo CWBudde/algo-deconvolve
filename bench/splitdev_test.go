@@ -51,7 +51,7 @@ func splitVariants() []splitVariant {
 }
 
 // TestSplitDevelopment compares the settings of package dereverb on the
-// development set of PLAN item 2.3 (drrDevelopment), which shares no seed, no
+// development set of docs/decisions.md item 2.3 (drrDevelopment), which shares no seed, no
 // flat T60, no geometry and no DRR with Grid. It asserts only that the default
 // still satisfies the rule below, and takes minutes, so it runs only with
 // ALGO_DECONVOLVE_CALIBRATE=1:

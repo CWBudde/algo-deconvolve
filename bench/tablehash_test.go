@@ -12,7 +12,7 @@ import (
 
 // baselineTableHashes holds, per platform, the SHA-256 of the JSON of the
 // rows of TrivialSplit and OracleSource in baselineRows, as computed on the
-// base of PLAN item 2.4 (before metrics.Measure existed). The refactoring of
+// base of docs/decisions.md item 2.4 (before metrics.Measure existed). The refactoring of
 // Score onto Measure must leave every value of those rows bit for bit as it
 // was. The rendering of the truth and the arithmetic of the analysis differ
 // in their last bits between platforms, so the hash is pinned only where it
@@ -21,8 +21,8 @@ var baselineTableHashes = map[string]string{
 	"darwin/arm64": "3f02992e30d0563bf2df77619f780eeda56f4a492d5048a07251d990302afda9",
 }
 
-// TestBaselineTableHash checks that the rows of the two baselines of PLAN
-// item 1.3 (a) and (c) on Grid are bit for bit those of the base.
+// TestBaselineTableHash checks that the rows of the two baselines of
+// docs/decisions.md item 1.3 (a) and (c) on Grid are bit for bit those of the base.
 func TestBaselineTableHash(t *testing.T) {
 	t.Parallel()
 

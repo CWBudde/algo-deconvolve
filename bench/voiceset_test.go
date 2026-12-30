@@ -13,7 +13,7 @@ import (
 	"github.com/cwbudde/algo-deconvolve/params"
 )
 
-// This file holds what the tests of PLAN item 2.6 share: recordings of a voice,
+// This file holds what the tests of docs/decisions.md item 2.6 share: recordings of a voice,
 // synthetic (Voice) or read by a person (EARS), dry and in the responses of
 // drrDevelopment and drrSweep. The voices of the development set have the seeds 900000
 // to 999999, those of the test set 1100000 to 1129999, and no noise seed is
@@ -46,10 +46,10 @@ type voiceCell struct {
 }
 
 // fitted reports whether a ratio was fitted, whatever became of it: those are
-// the recordings that had an estimate before the check of PLAN item 2.6.
+// the recordings that had an estimate before the check of docs/decisions.md item 2.6.
 func (c voiceCell) fitted() bool { return !math.IsNaN(c.Estimate.Rest) }
 
-// borneOut reports whether the check of PLAN item 2.6 lets the ratio stand: those
+// borneOut reports whether the check of docs/decisions.md item 2.6 lets the ratio stand: those
 // are the recordings that had an estimate before the check of item 2.8.
 func (c voiceCell) borneOut() bool { return borneOut(c.Estimate) }
 

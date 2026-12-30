@@ -16,7 +16,7 @@ import (
 	"github.com/cwbudde/algo-dsp/dsp/conv"
 )
 
-// This file scores deconvolve.Split (PLAN item 2.5) on Grid by the criterion
+// This file scores deconvolve.Split (docs/decisions.md item 2.5) on Grid by the criterion
 // decided for its "Done when" (2026-12-25), on the SI-SDR of ŝ as metrics.Score
 // reports it, blind and with default options. The scenarios that count have a
 // whole-band DRR below 5 dB in channel 0, one of the five sparse dry kinds and
@@ -235,7 +235,7 @@ var splitPins = map[string]splitStats{
 	"counted tails": {N: 45, Improved: 44, Median: 0.91, Told: 1.10, Lowest: 0.00},
 	"counted rooms": {N: 40, Improved: 38, Median: 1.11, Told: 1.24, Lowest: -15.23},
 	"dry control":   {N: 6, Improved: 0, Median: 0.00, Told: math.NaN(), Lowest: 0.00},
-	// 6 before the check of PLAN item 2.8, which refuses the chords in the tilted tail.
+	// 6 before the check of docs/decisions.md item 2.8, which refuses the chords in the tilted tail.
 	"sustained chords":             {N: 22, Improved: 5, Median: 0.00, Told: 0.08, Lowest: -0.04},
 	"counted impulses":             {N: 17, Improved: 17, Median: 1.80, Told: 1.97, Lowest: 0.82},
 	"counted chirps":               {N: 17, Improved: 17, Median: 2.88, Told: 2.51, Lowest: 1.23},

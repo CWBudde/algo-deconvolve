@@ -13,7 +13,7 @@ import (
 // t60GuardSeeds is the number of seed groups of the guard set.
 const t60GuardSeeds = 3
 
-// t60GuardScenarios returns the second set of scenarios of PLAN item 2.1, the
+// t60GuardScenarios returns the second set of scenarios of docs/decisions.md item 2.1, the
 // guard against fitting Grid: Polack tails that Grid does not hold (T60 of
 // 0.45, 0.9 and 1.6 s in every band, and a tilted profile from 1.1 s at
 // 63 Hz to 0.4 s at 8 kHz, which falls faster above 1 kHz as air absorption

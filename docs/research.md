@@ -800,7 +800,7 @@ pins `algo-dsp` v0.18.0).
 | WAV I/O                                                                             | `github.com/cwbudde/wav`                            | `NewDecoder(...).FullPCMBuffer`, `NewEncoder(...).Write`                                                     |
 
 Missing in every sibling, and therefore upstream work before the layer that
-needs it (PLAN Phase 0):
+needs it (PLAN, upstream items):
 
 - **IR analysis**: nothing is missing any more. `DRR`, Lundeby truncation,
   the noise-compensated EDC and band-wise metrics arrived with `algo-dsp`
@@ -822,9 +822,9 @@ needs it (PLAN Phase 0):
   harmonicity prior are not available; `algo-tensor` lacks GroupNorm, GELU and a
   weight reader, so no U-Net or diffusion prior can run.
 
-A browser demo with the same build as `algo-dsp/web` (Go → WebAssembly,
-`web/wasm/main.go`, plain JS, GitHub Pages) and the Web Worker of
-`algo-mixedphase/web` is PLAN Phase 3.
+The browser demo in [web/](../web/README.md) has the same build as `algo-dsp/web`
+(Go → WebAssembly, `web/wasm/main.go`, plain JS, GitHub Pages) and the Web Worker of
+`algo-mixedphase/web`.
 
 API sketch (subject to design review):
 

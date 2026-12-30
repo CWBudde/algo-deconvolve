@@ -139,7 +139,7 @@ func (e *DistributionEstimate) T60s() []float64 {
 
 // EstimateT60Distribution estimates the reverberation time per octave band
 // from one channel x of a recording at the given sample rate by the
-// distribution of the slopes of its short-time energy (PLAN item 2.2, after
+// distribution of the slopes of its short-time energy (docs/decisions.md item 2.2, after
 // Wen et al. 2008 and Eaton et al. 2013). It looks for no onsets and no
 // decays and shares no step with EstimateT60, except for the bands. See the
 // package comment for the method.

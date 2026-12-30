@@ -6,7 +6,7 @@ import (
 )
 
 // This file scores the check of params.EstimateRoom against dry string instruments
-// (PLAN item 2.8) by the criterion decided for it (2026-12-29), on the test set of
+// (docs/decisions.md item 2.8) by the criterion decided for it (2026-12-29), on the test set of
 // stringset_test.go with default options at 30, 40 and 60 dB SNR. "Had" means an
 // estimate before the check, which Agreement and Rest still tell.
 //

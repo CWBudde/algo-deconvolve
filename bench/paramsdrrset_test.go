@@ -15,7 +15,7 @@ import (
 )
 
 // This file holds what the tests of the blind DRR and gap of package params
-// (PLAN item 2.3) share: the two sets of scenarios and the scoring of one
+// (docs/decisions.md item 2.3) share: the two sets of scenarios and the scoring of one
 // recording. The development set served to choose the method and to calibrate
 // the intervals (paramsdrrdev_test.go); the sweep measures the result
 // (paramsdrr_test.go) and was run only after every parameter was fixed. The

@@ -7,7 +7,7 @@ import (
 	"github.com/cwbudde/algo-deconvolve/metrics"
 )
 
-// Split is the blind estimator of PLAN item 2.5, deconvolve.Split: ŝ by the
+// Split is the blind estimator of docs/decisions.md item 2.5, deconvolve.Split: ŝ by the
 // suppression of the late reverberation, ĥ synthesised from the estimated room
 // parameters. It reads c.Y and c.SampleRate only. The zero value uses the
 // default options.

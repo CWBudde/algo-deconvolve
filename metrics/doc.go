@@ -1,6 +1,6 @@
 // Package metrics scores an estimate (ŝ, ĥ) of a blind deconvolution against
-// the ground truth (s, h) and the observation y (docs/research.md §7, PLAN
-// item 1.2).
+// the ground truth (s, h) and the observation y (docs/research.md §7,
+// docs/decisions.md item 1.2).
 //
 // Score compares one estimate with one truth and returns a Report: per
 // channel the error of the room-acoustic quantities of ĥ, the distance of ĥ
@@ -134,9 +134,8 @@
 //     (LSDEarlySmoothed, LSDLateSmoothed; 1/1 octave by default,
 //     Options.LSDSmoothing), where the same pair reads 0.7 dB and 0.3 dB.
 //     The smoothing is algo-dsp/dsp/spectrum.SmoothFractionalOctave, a
-//     rectangular mean of the power over ±1/(2N) octave around each bin;
-//     its cost grows with the square of the FFT length, about 2 s for one
-//     spectrum of 2^18 bins at 1/1 octave.
+//     rectangular mean of the power over ±1/(2N) octave around each bin,
+//     at a cost that grows linearly with the number of bins.
 //
 //   - The band DRR (ChannelReport.DRRBand) limits each whole response to the
 //     band with a zero-phase brick wall before it measures the DRR, so the

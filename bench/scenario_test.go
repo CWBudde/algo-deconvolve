@@ -266,7 +266,7 @@ func TestGridCoversTheAxes(t *testing.T) {
 		t.Errorf("%d scenarios, want 138", len(grid))
 	}
 
-	// The rooms cover the T60 axis too (PLAN item 1.5).
+	// The rooms cover the T60 axis too (docs/decisions.md item 1.5).
 	if roomT60 < 2.9 {
 		t.Errorf("the longest room has %.2f s, want 3 s", roomT60)
 	}

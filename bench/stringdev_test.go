@@ -123,7 +123,7 @@ func playedNotes(conditions []drrCondition, responses []*IR, seed int64) []voice
 }
 
 // TestStringDevelopment shows the choice of the limits against ringing sources
-// (PLAN item 2.8) on the development set of stringset_test.go: 225 dry recordings,
+// (docs/decisions.md item 2.8) on the development set of stringset_test.go: 225 dry recordings,
 // 240 of strings and 40 of winds in the responses of drrDevelopment, and 136 of notes,
 // clicks and viols in longConditions. The other kinds
 // are those of TestVoiceDevelopment, which logs what this check takes from them. It

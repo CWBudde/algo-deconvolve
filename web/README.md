@@ -141,8 +141,8 @@ AGENTS.md rule 7: every public layer is shown here or listed below.
 
 | Layer                                                                 | Where                                                                    |
 | --------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `Result.Direct`, `Result.IR`: playback, `Direct * IR`, the residual   | PLAN 3.3, second half; the page plots them and offers them as files      |
-| `Result.IR` for another recording                                     | PLAN 3.3, second half: an audition slot                                  |
+| `Result.Direct`, `Result.IR`: playback, `Direct * IR`, the residual   | PLAN 3.3; the page plots them and offers them as files                   |
+| `Result.IR` for another recording                                     | PLAN 3.3: an audition slot                                               |
 | `Result.PreDelay`                                                     | In the files, and as time 0 of the plots; not shown as a number          |
 | `params`: `FusedBand.Confidence`                                      | As the two estimates themselves, in the plot of `T60(f)`; not as a ratio |
 | `params`: the intervals, `Gap`, `ChannelDelay` and the other readings | Out of scope                                                             |
