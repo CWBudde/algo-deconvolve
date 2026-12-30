@@ -1,14 +1,18 @@
-// Loads the WebAssembly module and calls it. See web/wasm/main.go for the
-// functions. Nothing here touches the document.
+// Runs the functions of the WebAssembly module (see web/wasm/main.go), each call in
+// a worker of its own (worker.js). Nothing here touches the document.
+//
+// Go code that runs cannot be interrupted from outside, so a call is cancelled by
+// ending its worker. With one worker per call, nothing of a call outlives it: no
+// late result, no state of an engine that has stopped, and none of the memory, which
+// a WebAssembly module can only grow. The module is compiled once.
 
-const STOPPED = "The engine has stopped. Reload the page to start it again.";
+/** What a cancelled call rejects with. */
+export class Cancelled extends Error {}
 
-let go;
-
-/** Loads and starts the module. Rejects with a reason that can be shown. */
-export async function load(url) {
-  if (typeof WebAssembly !== "object" || typeof globalThis.Go !== "function") {
-    throw new Error("WebAssembly or wasm_exec.js is missing.");
+/** Loads and compiles the module. Rejects with a reason that can be shown. */
+export async function compile(url) {
+  if (typeof WebAssembly !== "object" || typeof Worker !== "function") {
+    throw new Error("This browser has no WebAssembly or no workers.");
   }
 
   const response = await fetch(url);
@@ -16,47 +20,78 @@ export async function load(url) {
     throw new Error(`${url} could not be loaded (HTTP ${response.status}).`);
   }
 
-  go = new globalThis.Go();
-  const { instance } = await instantiate(response, go.importObject);
-
-  // Runs the Go program up to the point where it waits for calls. The promise
-  // settles only when the program ends.
-  const ended = go.run(instance);
-  if (!globalThis.algoDeconvolve) {
-    await ended;
-    throw new Error("The engine ended before it was ready.");
-  }
+  // Streaming needs exactly the MIME type of WebAssembly, which not every server
+  // sends.
+  return response.headers.get("Content-Type") === "application/wasm"
+    ? WebAssembly.compileStreaming(response)
+    : WebAssembly.compile(await response.arrayBuffer());
 }
 
 /**
- * Streaming needs exactly the MIME type of WebAssembly, which not every server
- * sends.
+ * Starts a call and returns { result, cancel }. The promise result gives what the
+ * function returns, and rejects with what it returns as { error }, with Cancelled
+ * after cancel(), and with a reason that can be shown if the engine has stopped.
+ * After that onStage is not called any more.
  */
-async function instantiate(response, imports) {
-  if (response.headers.get("Content-Type") === "application/wasm") {
-    return WebAssembly.instantiateStreaming(response, imports);
-  }
+function start(module, name, args, transfer, onStage) {
+  const worker = new Worker(new URL("worker.js", import.meta.url), {
+    type: "module",
+  });
+  let cancel;
 
-  return WebAssembly.instantiate(await response.arrayBuffer(), imports);
+  const result = new Promise((resolve, reject) => {
+    // A message that is on its way already finds no receiver.
+    const end = (settle, value) => {
+      worker.onmessage = null;
+      worker.onerror = null;
+      worker.terminate();
+      settle(value);
+    };
+
+    cancel = () => end(reject, new Cancelled("Cancelled."));
+    worker.onerror = () =>
+      end(reject, new Error("The engine could not be started."));
+    worker.onmessage = ({ data }) => {
+      if (data.stage !== undefined) {
+        onStage(data.stage);
+      } else if (data.stopped) {
+        end(
+          reject,
+          new Error(
+            "The engine has stopped, perhaps because the memory ran out. The next split starts a new one.",
+          ),
+        );
+      } else if (data.out.error !== undefined) {
+        end(reject, new Error(data.out.error));
+      } else {
+        end(resolve, data.out);
+      }
+    };
+  });
+
+  worker.postMessage({ module, name, args }, transfer);
+
+  return { result, cancel };
+}
+
+/** Returns the built-in recording, { sampleRate, channels }. */
+export function example(module) {
+  return start(module, "example", [], [], () => {}).result;
 }
 
 /**
- * Calls a function of the module and throws what it returns as { error }. After
- * an end of the Go program (see web/wasm/main.go) it says that it has stopped.
+ * Starts a split and returns { result, cancel }. onStage is called with "room",
+ * "split" and "files" as these begin. The recording stays as it is: a copy goes to
+ * the worker, so that it can be split again.
  */
-export function call(name, ...args) {
-  if (go.exited) {
-    throw new Error(STOPPED);
-  }
+export function split(module, { sampleRate, channels }, options, onStage) {
+  const copies = channels.map((x) => x.slice());
 
-  const out = globalThis.algoDeconvolve[name](...args);
-  if (go.exited || out === undefined) {
-    throw new Error(STOPPED);
-  }
-
-  if (out.error !== undefined) {
-    throw new Error(out.error);
-  }
-
-  return out;
+  return start(
+    module,
+    "split",
+    [{ sampleRate, channels: copies }, options],
+    copies.map((x) => x.buffer),
+    onStage,
+  );
 }

@@ -1,56 +1,25 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures.js";
+import {
+  button,
+  expectNoRawValues,
+  expectResult,
+  open,
+  openFile,
+  split,
+  state,
+} from "./page.js";
+import { loadEngine, wavFile } from "./support.js";
 
-const state = (page) => page.getByRole("status");
-const button = (page) =>
-  page.getByRole("button", { name: "Split the recording" });
-
-// The console errors of the page of a test. A test that provokes one empties it.
-let errors;
-
-test.beforeEach(({ page }) => {
-  errors = [];
-  page.on("console", (msg) => {
-    if (msg.type() === "error") errors.push(msg.text());
-  });
-  page.on("pageerror", (error) => errors.push(String(error)));
-});
-
-test.afterEach(() => {
-  expect(errors).toEqual([]);
-});
-
-/** Opens the page and waits until it is ready. */
-async function open(page) {
-  await page.goto("/");
-  await expect(state(page)).toHaveText("Ready.");
-}
-
-/** Splits the built-in recording by the button. */
-async function split(page) {
-  await button(page).click();
-  await expect(state(page)).toHaveText(/^Done in \d+\.\d s\.$/, {
-    timeout: 20_000,
-  });
-}
-
-/** Expects that the page shows no value that is none. */
-async function expectNoRawValues(page) {
-  expect(await page.locator("body").innerText()).not.toMatch(
-    /NaN|null|undefined|Infinity|\[object/,
-  );
-}
-
-/** Makes the page split what the function returns instead of the example. */
-const replaceExample = (page, source) =>
-  page.evaluate((body) => {
-    const api = globalThis.algoDeconvolve;
-    globalThis.builtIn ??= api.example;
-    api.example = new Function(`return ${body}`);
-  }, source);
-
-const restoreExample = (page) =>
-  page.evaluate(() => {
-    globalThis.algoDeconvolve.example = globalThis.builtIn;
+/** Loads the module into the page itself, where a test can call it. */
+const loadInPage = (page) =>
+  page.evaluate(async () => {
+    await import("/wasm_exec.js");
+    const go = new globalThis.Go();
+    const module = await fetch("/algo_deconvolve.wasm");
+    go.run(
+      (await WebAssembly.instantiateStreaming(module, go.importObject))
+        .instance,
+    );
   });
 
 test("becomes ready without errors and without other hosts", async ({
@@ -69,6 +38,10 @@ test("becomes ready without errors and without other hosts", async ({
   await expect(state(page)).toHaveAttribute("data-state", "ready");
   await expect(button(page)).toBeEnabled();
   await expect(page.locator("#results")).toBeHidden();
+  await expect(page.locator("#recording")).toHaveText(
+    "Built-in recording: 4.0 s, 24 kHz, two channels",
+  );
+  await expect(page.locator("main")).toContainText("nothing is uploaded");
   await expect(page.getByRole("link", { name: "Repository" })).toHaveAttribute(
     "href",
     "https://github.com/cwbudde/algo-deconvolve",
@@ -100,12 +73,8 @@ test("shows the numbers that the engine returns", async ({ page }) => {
   await expect(state(page)).toHaveText(/^Done/, { timeout: 20_000 });
   await expect(button(page)).toBeFocused();
 
-  const want = await page.evaluate(() => {
-    const api = globalThis.algoDeconvolve;
-    const { drr, status, found, bands } = api.split(api.example());
-
-    return { drr, status, found, bands };
-  });
+  const engine = await loadEngine();
+  const want = engine.split(engine.example());
 
   expect(want.found).toBe(true);
   expect(want.status).toBe("ok");
@@ -135,114 +104,11 @@ test("shows the numbers that the engine returns", async ({ page }) => {
   await expectNoRawValues(page);
 });
 
-test("paints the state before the split and runs one at a time", async ({
-  page,
-}) => {
-  await open(page);
-  await button(page).focus();
-  await page.evaluate(() => {
-    const api = globalThis.algoDeconvolve;
-    const line = document.getElementById("state");
-    const real = api.split;
-    let laidOut = false;
-    globalThis.calls = [];
-    globalThis.clicks = [];
-    addEventListener(
-      "click",
-      (event) => globalThis.clicks.push(event.timeStamp),
-      true,
-    );
-
-    new MutationObserver((_, self) => {
-      self.disconnect();
-      // A second click before the split starts.
-      document.getElementById("split").click();
-      // A ResizeObserver reports a new target in the next frame, after its
-      // animation callbacks and its layout. A task that runs later than that
-      // runs after the paint of this frame.
-      new ResizeObserver(() => (laidOut = true)).observe(line);
-    }).observe(line, { childList: true });
-
-    api.split = (recording) => {
-      const call = {
-        laidOut,
-        state: line.dataset.state,
-        from: performance.now(),
-      };
-      const out = real(recording);
-      // Blocks the page until the test has sent its input, see below.
-      const request = new XMLHttpRequest();
-      request.open("GET", "/blocked", false);
-      request.send();
-      globalThis.calls.push({ ...call, to: performance.now() });
-
-      return out;
-    };
-  });
-
-  // Input as the operating system gives it, with the time at which it was made.
-  // The mouse and the keyboard of Playwright wait until the page responds.
-  const cdp = await page.context().newCDPSession(page);
-  const box = await button(page).boundingBox();
-  const timestamp = () => Date.now() / 1000;
-  const mouse = (type) =>
-    cdp.send("Input.dispatchMouseEvent", {
-      type,
-      x: box.x + 10,
-      y: box.y + 10,
-      button: "left",
-      clickCount: 1,
-      timestamp: timestamp(),
-    });
-  const enter = (type) =>
-    cdp.send("Input.dispatchKeyEvent", {
-      type,
-      key: "Enter",
-      code: "Enter",
-      windowsVirtualKeyCode: 13,
-      text: type === "keyDown" ? "\r" : undefined,
-      timestamp: timestamp(),
-    });
-
-  let held = [];
-  await page.route("**/blocked", async (route) => {
-    held = [
-      mouse("mousePressed"),
-      mouse("mouseReleased"),
-      enter("keyDown"),
-      enter("keyUp"),
-    ];
-    // The clocks of the test and of the browser agree to about a millisecond.
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    await route.fulfill({ body: "" });
-  });
-
-  await button(page).click();
-  await expect(state(page)).toHaveText(/^Done/, { timeout: 20_000 });
-  await Promise.all(held);
-  await expect(button(page)).toBeEnabled();
-
-  const { calls, clicks } = await page.evaluate(() => ({
-    calls: globalThis.calls,
-    clicks: globalThis.clicks,
-  }));
-  expect(calls).toHaveLength(1);
-  expect(calls[0]).toMatchObject({ laidOut: true, state: "working" });
-  expect(clicks).toHaveLength(4);
-  for (const at of clicks.slice(2)) {
-    expect(at).toBeGreaterThan(calls[0].from);
-    expect(at).toBeLessThan(calls[0].to);
-  }
-
-  // A new click works at once.
-  await split(page);
-  await expect.poll(() => page.evaluate(() => globalThis.calls.length)).toBe(2);
-});
-
 test("returns errors for wrong arguments and works after them", async ({
   page,
 }) => {
   await open(page);
+  await loadInPage(page);
 
   const messages = await page.evaluate(() => {
     const { split } = globalThis.algoDeconvolve;
@@ -257,6 +123,7 @@ test("returns errors for wrong arguments and works after them", async ({
     });
 
     const of = (sampleRate, ...channels) => split({ sampleRate, channels });
+    const recording = { sampleRate: 24000, channels: [second()] };
 
     return {
       nothing: split(),
@@ -277,6 +144,16 @@ test("returns errors for wrong arguments and works after them", async ({
       notFinite: of(24000, second().fill(NaN)),
       detached: of(24000, detached),
       panic: of(24000, fake),
+      optionsText: split(recording, "dry"),
+      optionsNull: split(recording, null),
+      dryNumber: split(recording, { dry: 1 }),
+      amountText: split(recording, { amount: "1" }),
+      amountHigh: split(recording, { amount: 1.01 }),
+      amountNaN: split(recording, { amount: NaN }),
+      onStageText: split(recording, {}, "stage"),
+      onStageThrows: split(recording, {}, (stage) => {
+        throw new Error(`thrown at ${stage}`);
+      }),
     };
   });
 
@@ -287,42 +164,65 @@ test("returns errors for wrong arguments and works after them", async ({
 
   expect(messages.panic.error).toContain("panic");
   expect(messages.unequal.error).toContain("equal length");
+  expect(messages.onStageThrows.error).toContain("thrown at room");
 
-  await split(page);
+  // The module works after all of these, and calls onStage during the call.
+  const after = await page.evaluate(() => {
+    const { example, split } = globalThis.algoDeconvolve;
+    const stages = [];
+    const out = split(example(), { dry: false }, (stage) => stages.push(stage));
+
+    return { drr: out.drr, stages };
+  });
+  const engine = await loadEngine();
+  expect(after.drr).toBe(engine.split(engine.example()).drr);
+  expect(after.stages).toEqual(["room", "split", "files"]);
 });
 
-test("shows an error and splits again after it", async ({ page }) => {
+test("shows an error of the engine and splits again after it", async ({
+  page,
+}) => {
+  // While broken is set, the conversion of the recording panics in Go.
+  let broken = false;
+  await page.route("**/worker.js", async (route) => {
+    const response = await route.fetch();
+    const panic =
+      'Object.defineProperty(Object.getPrototypeOf(Float32Array.prototype), "byteLength", { get: () => "many" });';
+    await route.fulfill({
+      response,
+      body: (await response.text()) + (broken ? panic : ""),
+    });
+  });
   await open(page);
   await split(page);
 
-  for (const [recording, message] of [
-    // Of the wrong type, and one that deconvolve.Split refuses.
-    ["{ sampleRate: '24000', channels: [] }", /^Error: .*sampleRate/],
-    [
-      "{ sampleRate: 24000, channels: [new Float32Array(10)] }",
-      /^Error: .*short/,
-    ],
-    // A panic in Go.
-    [
-      "{ sampleRate: 24000, channels: [Object.create(Float32Array.prototype, { byteLength: { value: 'many' } })] }",
-      /^Error: .*panic/,
-    ],
+  broken = true;
+  await button(page).click();
+  await expect(state(page)).toHaveText(/^Error: .*panic/);
+  await expect(state(page)).toHaveAttribute("data-state", "error");
+  await expect(page.locator("#results")).toBeHidden();
+  await expectNoRawValues(page);
+  broken = false;
+
+  // Recordings that deconvolve.Split refuses.
+  for (const [samples, message] of [
+    [new Float32Array(10), /^Error: .*shorter/],
+    [new Float32Array(24000).fill(NaN, 5, 6), /^Error: .*NaN/],
   ]) {
-    await replaceExample(page, recording);
+    await openFile(page, "x.wav", wavFile(24000, [samples]));
     await button(page).click();
     await expect(state(page)).toHaveText(message);
-    await expect(state(page)).toHaveAttribute("data-state", "error");
     await expect(page.locator("#results")).toBeHidden();
-    await expectNoRawValues(page);
   }
 
-  await restoreExample(page);
+  await page.getByRole("button", { name: "Use the built-in" }).click();
   await split(page);
-  await expect(page.locator("#results")).toBeVisible();
+  await expectResult(page, "built-in");
 });
 
 test("splits a recording that the caller brings", async ({ page }) => {
   await open(page);
+  await loadInPage(page);
 
   const got = await page.evaluate(() => {
     const api = globalThis.algoDeconvolve;
@@ -370,36 +270,44 @@ test("splits a recording that the caller brings", async ({ page }) => {
   expect(got.offsetCounts).toBe(true);
 });
 
-test("says in words what has no number", async ({ page }) => {
-  await open(page);
+test("says only why there is no room", async ({ page }) => {
   // Two clicks per second, one channel, without a room.
-  await replaceExample(
-    page,
-    "{ sampleRate: 24000, channels: [new Float32Array(48000).map((_, i) => (i % 12000 === 6000 ? 0.5 : 0))] }",
+  const clicks = new Float32Array(48000).map((_, i) =>
+    i % 12000 === 6000 ? 0.5 : 0,
   );
-
-  const raw = await page.evaluate(() => {
-    const api = globalThis.algoDeconvolve;
-    const { drr, found, bands } = api.split(api.example());
-
-    return { drr, found, t60: bands.map((band) => band.t60[0]) };
-  });
+  const engine = await loadEngine();
+  const raw = engine.split({ sampleRate: 24000, channels: [clicks] });
   expect(raw.found).toBe(false);
   expect(raw.drr).toBe(Infinity);
-  expect(raw.t60).toContainEqual(NaN);
+  // One band has a T60 by chance. It is not that of a room, and not shown.
+  expect(raw.bands.some((band) => Number.isFinite(band.t60[0]))).toBe(true);
 
+  await open(page);
+  await openFile(page, "clicks.wav", wavFile(24000, [clicks]));
   await split(page);
-  await expect(page.locator("#status")).toHaveText("no free decay");
-  await expect(page.locator("#drr")).toHaveText("no reverberation found");
-  await expect(page.locator("#bands tr")).toHaveCount(8);
-  await expect(page.locator("#bands td")).toHaveCount(8);
-  await expect(
-    page.locator("#bands td", { hasText: /^none: [a-z ]+$/ }),
-  ).toHaveCount(raw.t60.filter(Number.isNaN).length);
+  await expect(page.locator("#reason")).toHaveText(
+    "No room was found, and none was taken out. The reason: no free decay.",
+  );
+  await expect(page.locator("#room")).toBeHidden();
+  await expect(page.locator("#downloads a")).toHaveText([
+    "clicks-direct.wav",
+    "clicks-ir.wav",
+  ]);
   await expectNoRawValues(page);
+});
+
+test("has words for what has no number", async ({ page }) => {
+  await open(page);
 
   const texts = await page.evaluate(async () => {
-    const { formatDRR, formatHz, formatT60 } = await import("/view.js");
+    const {
+      formatChannels,
+      formatDRR,
+      formatHz,
+      formatLength,
+      formatRate,
+      formatT60,
+    } = await import("/view.js");
 
     return [
       formatDRR(-0.04),
@@ -410,6 +318,15 @@ test("says in words what has no number", async ({ page }) => {
       formatT60(Infinity, "fit failed"),
       formatHz(500),
       formatHz(8000),
+      formatLength(0.04),
+      formatLength(59.94),
+      formatLength(59.96),
+      formatLength(3723),
+      formatRate(500),
+      formatRate(44100),
+      formatChannels(1),
+      formatChannels(2),
+      formatChannels(6),
     ];
   });
   expect(texts).toEqual([
@@ -421,6 +338,15 @@ test("says in words what has no number", async ({ page }) => {
     "none: fit failed",
     "500 Hz",
     "8 kHz",
+    "0.0 s",
+    "59.9 s",
+    "1 min 0.0 s",
+    "62 min 3.0 s",
+    "500 Hz",
+    "44.1 kHz",
+    "one channel",
+    "two channels",
+    "6 channels",
   ]);
 });
 
@@ -436,27 +362,41 @@ test("fits a width of 360 px", async ({ page }) => {
   await split(page);
   expect(await overflow()).toBeLessThanOrEqual(0);
 
-  // The longest status in every cell.
+  // The longest status in every cell, and a file name without a space.
   await page.evaluate(async () => {
-    const { showSplit } = await import("/view.js");
+    const { showRecording, showSplit } = await import("/view.js");
     const status = Array(2).fill("no energy above the noise");
-    showSplit({
-      status: "the source itself decays",
-      drr: Infinity,
-      ir: [0, 0],
-      bands: [63, 8000].map((hz) => ({ hz, t60: [NaN, NaN], status })),
+    const stem = "x".repeat(200);
+    const file = new Uint8Array(1);
+    showRecording({
+      name: stem,
+      sampleRate: 11025,
+      channels: [[0], [0]],
+      note: "",
     });
+    showSplit(
+      {
+        status: "the source itself decays",
+        found: true,
+        drr: NaN,
+        ir: [0, 0],
+        bands: [63, 8000].map((hz) => ({ hz, t60: [NaN, NaN], status })),
+        files: { direct: file, ir: file, irWet: file },
+      },
+      { dry: false, stem },
+    );
   });
+  await expect(page.locator("#room")).toBeVisible();
   expect(await overflow()).toBeLessThanOrEqual(0);
 
-  await replaceExample(page, "{ sampleRate: 0.5 }");
-  await button(page).click();
+  await openFile(page, "x.txt", "x");
   await expect(state(page)).toHaveAttribute("data-state", "error");
   expect(await overflow()).toBeLessThanOrEqual(0);
 });
 
 test("is readable in light and dark", async ({ page }) => {
   await open(page);
+  await split(page);
 
   /** The contrast ratio of WCAG 2 of each kind of text on the page. */
   const contrasts = () =>
@@ -483,9 +423,19 @@ test("is readable in light and dark", async ({ page }) => {
       };
       const line = document.getElementById("state");
       const button = document.getElementById("split");
-      const all = ["h1", "dt", "a", "#state", "#split"].map((selector) =>
-        contrast(document.querySelector(selector)),
-      );
+      const all = [
+        "h1",
+        "dt",
+        "a",
+        "#state",
+        "#split",
+        "#drop",
+        "#built-in",
+        "#cancel",
+        "legend",
+        ".quiet",
+        "#downloads a",
+      ].map((selector) => contrast(document.querySelector(selector)));
       const before = line.dataset.state;
       line.dataset.state = "error";
       button.setAttribute("aria-disabled", "true");
@@ -508,7 +458,7 @@ test("is readable in light and dark", async ({ page }) => {
   expect(dark.lowest).toBeGreaterThan(4.5);
 });
 
-test("says so if the module cannot be loaded", async ({ page }) => {
+test("says so if the module cannot be loaded", async ({ page, errors }) => {
   await page.route("**/*.wasm", (route) => route.fulfill({ status: 404 }));
   await page.goto("/");
   await expect(state(page)).toHaveText(
@@ -518,7 +468,7 @@ test("says so if the module cannot be loaded", async ({ page }) => {
 
   // Chromium reports the 404 itself.
   expect(errors).toHaveLength(1);
-  errors = [];
+  errors.length = 0;
 });
 
 for (const type of [
@@ -537,35 +487,12 @@ for (const type of [
   });
 }
 
-test("asks for a reload once the Go program has ended", async ({ page }) => {
-  // Keeps the instance of Go that the page makes. The flag is what wasm_exec.js
-  // sets when the program ends, as it does when it runs out of memory.
-  await page.addInitScript(() => {
-    let Go;
-    Object.defineProperty(globalThis, "Go", {
-      get: () => Go,
-      set: (Original) => {
-        Go = class extends Original {
-          constructor() {
-            super();
-            globalThis.program = this;
-          }
-        };
-      },
-    });
-  });
-  await open(page);
-  await page.evaluate(() => {
-    globalThis.algoDeconvolve.split = () => {
-      globalThis.program.exited = true;
-    };
-  });
-
-  // The call during which it ends, and one after that.
-  for (let i = 0; i < 2; i += 1) {
-    await button(page).click();
-    await expect(state(page)).toHaveText(
-      "Error: The engine has stopped. Reload the page to start it again.",
-    );
-  }
+test("says so if the worker cannot be loaded", async ({ page, errors }) => {
+  await page.route("**/worker.js", (route) => route.fulfill({ status: 404 }));
+  await page.goto("/");
+  await expect(state(page)).toHaveText(
+    "Error: The engine could not be started.",
+  );
+  await expect(button(page)).toBeDisabled();
+  errors.length = 0;
 });

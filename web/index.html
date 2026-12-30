@@ -8,8 +8,6 @@
     <!-- No icon, and no request for one either. -->
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="styles.css" />
-    <!-- wasm_exec.js is the only classic script: it sets the global Go. -->
-    <script src="wasm_exec.js" defer></script>
     <script type="module" src="app.js"></script>
   </head>
   <body>
@@ -21,36 +19,89 @@
         estimates the room from the recording alone.
       </p>
 
-      <h2>Built-in recording</h2>
-      <p>
-        Four seconds of short noise bursts in a synthetic room, two channels.
-        The split runs in this browser.
+      <h2>Recording</h2>
+      <p id="recording" hidden>
+        <bdi id="name"></bdi>: <span id="facts"></span>
       </p>
+      <p id="note" class="quiet" hidden></p>
+      <label id="drop">
+        <input type="file" id="file" accept="audio/*" disabled />
+        Open an audio file, or drop one here
+      </label>
+      <p class="quiet">
+        One or two channels. The recording stays in this browser: nothing is
+        uploaded.
+      </p>
+      <button type="button" id="built-in" class="plain" disabled>
+        Use the built-in recording
+      </button>
+
+      <!-- Without autocomplete="off" a browser can restore old values on reload. -->
+      <fieldset id="options" disabled>
+        <legend>Options</legend>
+        <label>
+          <input type="checkbox" id="dry" autocomplete="off" />
+          The recording is dry: take no room out of it
+        </label>
+        <label for="amount">
+          Suppression of the reverberation in the direct sound, from 0 (none) to
+          1
+        </label>
+        <div>
+          <input
+            type="range"
+            id="amount"
+            min="0"
+            max="1"
+            step="0.05"
+            value="1"
+            autocomplete="off"
+            aria-describedby="amount-note"
+          />
+          <span id="amount-value" aria-hidden="true">1.00</span>
+        </div>
+        <p id="amount-note" class="quiet" hidden>
+          No effect on a recording that is treated as dry.
+        </p>
+      </fieldset>
+
       <button type="button" id="split" disabled>Split the recording</button>
-      <p id="state" role="status" data-state="loading">
-        Loading the WebAssembly module.
+      <button type="button" id="cancel" class="plain" aria-disabled="true">
+        Cancel
+      </button>
+      <p>
+        <span id="state" role="status" data-state="loading"
+          >Loading the WebAssembly module.</span
+        >
+        <span id="elapsed" class="quiet"></span>
       </p>
       <noscript><p>This page needs JavaScript and WebAssembly.</p></noscript>
 
-      <section id="results" aria-labelledby="results-title" hidden>
-        <h2 id="results-title">Estimated room</h2>
-        <dl>
-          <div>
-            <dt>Status of the estimate</dt>
-            <dd id="status"></dd>
-          </div>
-          <div>
-            <dt>Direct-to-reverberant ratio (DRR)</dt>
-            <dd id="drr"></dd>
-          </div>
-        </dl>
-        <table>
-          <caption>
-            Reverberation time (T60) per octave band
-          </caption>
-          <thead id="bands-head"></thead>
-          <tbody id="bands"></tbody>
-        </table>
+      <section id="results" aria-label="Result" hidden>
+        <h2>Estimated room</h2>
+        <p id="reason"></p>
+        <div id="room">
+          <dl>
+            <div>
+              <dt>Status of the estimate</dt>
+              <dd id="status"></dd>
+            </div>
+            <div>
+              <dt>Direct-to-reverberant ratio (DRR)</dt>
+              <dd id="drr"></dd>
+            </div>
+          </dl>
+          <table>
+            <caption>
+              Reverberation time (T60) per octave band
+            </caption>
+            <thead id="bands-head"></thead>
+            <tbody id="bands"></tbody>
+          </table>
+        </div>
+        <h2>Downloads</h2>
+        <p class="quiet">WAV files of 32-bit float samples, not normalised.</p>
+        <ul id="downloads"></ul>
       </section>
     </main>
     <footer>

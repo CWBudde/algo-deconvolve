@@ -1,58 +1,179 @@
-import { call, load } from "./engine.js";
-import { hideSplit, showSplit, showState } from "./view.js";
+import { Cancelled, compile, example, split } from "./engine.js";
+import { openRecording } from "./recording.js";
+import {
+  hideSplit,
+  showElapsed,
+  showRecording,
+  showSplit,
+  showState,
+} from "./view.js";
 
-const button = document.getElementById("split");
+const byId = (id) => document.getElementById(id);
 
-let running = false;
-// When the last split ended, on the clock of Event.timeStamp.
-let ended = 0;
+const area = byId("drop");
+const input = byId("file");
+const builtInButton = byId("built-in");
+const options = byId("options");
+const dry = byId("dry");
+const amount = byId("amount");
+const splitButton = byId("split");
+const cancelButton = byId("cancel");
 
-/**
- * Resolves after the browser has painted: an animation frame comes before the
- * paint, the task that it queues comes after it.
- */
-const painted = () =>
-  new Promise((resolve) => {
-    requestAnimationFrame(() => setTimeout(resolve));
-  });
+const STAGES = {
+  room: "Step 1 of 3: estimating the room, which takes most of the time.",
+  split: "Step 2 of 3: splitting the recording.",
+  files: "Step 3 of 3: writing the files.",
+};
 
-async function splitExample(event) {
-  // The page is blocked during a split, and the browser delivers a click that was
-  // made meanwhile when it is over, with the time at which it was made. That
-  // click must not start another split.
-  if (running || event.timeStamp < ended) return;
+let module;
+let builtIn;
+let recording;
+// The split that runs, if one does.
+let job;
+// Whether the page loads, opens a file or splits: it does one of them at a time.
+let busy = true;
 
-  running = true;
-  // Not disabled: that would take the focus away from the button.
-  button.setAttribute("aria-disabled", "true");
-  showState(
-    "working",
-    "Working. The page does not respond until the split is done.",
-  );
-  await painted();
+function setBusy(value) {
+  busy = value;
+  options.disabled = busy;
+  // Not disabled: that would take the focus away from the one that was used.
+  for (const button of [splitButton, builtInButton]) {
+    if (busy) button.setAttribute("aria-disabled", "true");
+    else button.removeAttribute("aria-disabled");
+  }
+  area.toggleAttribute("data-busy", busy);
+}
+
+/** Runs work alone. Whatever was shown before belongs to something else then. */
+async function alone(text, work) {
+  if (busy) return;
+
+  setBusy(true);
+  hideSplit();
+  showState("working", text);
 
   try {
-    const started = performance.now();
-    const split = call("split", call("example"));
-    const seconds = (performance.now() - started) / 1000;
-
-    showSplit(split);
-    showState("done", `Done in ${seconds.toFixed(1)} s.`);
+    await work();
   } catch (error) {
-    hideSplit();
-    showState("error", `Error: ${error.message}`);
+    if (error instanceof Cancelled) {
+      showState("ready", error.message);
+    } else {
+      showState("error", `Error: ${error.message}`);
+    }
   } finally {
-    ended = performance.now();
-    running = false;
-    button.removeAttribute("aria-disabled");
+    setBusy(false);
   }
 }
 
-try {
-  await load("algo_deconvolve.wasm");
-  button.addEventListener("click", splitExample);
-  button.disabled = false;
+function select(selected) {
+  recording = selected;
+  showRecording(recording);
   showState("ready", "Ready.");
+}
+
+const open = (file) =>
+  alone("Reading the file.", async () => select(await openRecording(file)));
+
+const splitRecording = () =>
+  alone("Starting.", async () => {
+    const started = performance.now();
+    const seconds = () => (performance.now() - started) / 1000;
+    const clock = setInterval(() => showElapsed(seconds()), 1000);
+    const chosen = { dry: dry.checked, amount: amount.valueAsNumber };
+
+    try {
+      job = split(module, recording, chosen, (stage) =>
+        showState("working", STAGES[stage]),
+      );
+      cancelButton.removeAttribute("aria-disabled");
+
+      const result = await job.result;
+      showSplit(result, { dry: chosen.dry, stem: recording.stem });
+      showState("done", `Done in ${seconds().toFixed(1)} s.`);
+    } finally {
+      job = undefined;
+      cancelButton.setAttribute("aria-disabled", "true");
+      clearInterval(clock);
+      showElapsed();
+    }
+  });
+
+function showOptions() {
+  amount.disabled = dry.checked;
+  byId("amount-note").hidden = !dry.checked;
+  byId("amount-value").textContent = amount.valueAsNumber.toFixed(2);
+}
+
+options.addEventListener("input", () => {
+  showOptions();
+  // The result is that of the old options.
+  hideSplit();
+  showState("ready", "Ready.");
+});
+
+input.addEventListener("click", (event) => {
+  if (busy) event.preventDefault();
+});
+input.addEventListener("change", () => {
+  const [file] = input.files;
+  if (file) open(file);
+  // So that choosing the same file again is a change.
+  input.value = "";
+});
+builtInButton.addEventListener("click", () => {
+  if (busy) return;
+
+  hideSplit();
+  select(builtIn);
+});
+splitButton.addEventListener("click", splitRecording);
+cancelButton.addEventListener("click", () => job?.cancel());
+
+// On the whole window, because a browser leaves the page for a file that is dropped
+// where nobody takes it.
+const holdsFiles = (event) => event.dataTransfer?.types.includes("Files");
+const isTarget = (event) => !busy && area.contains(event.target);
+
+for (const type of ["dragenter", "dragover"]) {
+  window.addEventListener(type, (event) => {
+    if (!holdsFiles(event)) return;
+
+    event.preventDefault();
+    event.dataTransfer.dropEffect = isTarget(event) ? "copy" : "none";
+    area.toggleAttribute("data-over", isTarget(event));
+  });
+}
+window.addEventListener("dragleave", () => area.removeAttribute("data-over"));
+window.addEventListener("drop", (event) => {
+  area.removeAttribute("data-over");
+  if (!holdsFiles(event)) return;
+
+  event.preventDefault();
+  if (!isTarget(event)) return;
+
+  const { files } = event.dataTransfer;
+  if (files.length === 1) {
+    open(files[0]);
+  } else {
+    hideSplit();
+    showState("error", "Error: Drop one file at a time.");
+  }
+});
+
+try {
+  module = await compile("algo_deconvolve.wasm");
+  builtIn = {
+    name: "Built-in recording",
+    stem: "built-in",
+    note: "Short noise bursts in a synthetic room.",
+    ...(await example(module)),
+  };
+  for (const element of [input, builtInButton, splitButton]) {
+    element.disabled = false;
+  }
+  showOptions();
+  select(builtIn);
+  setBusy(false);
 } catch (error) {
   showState("error", `Error: ${error.message}`);
 }
