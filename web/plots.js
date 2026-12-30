@@ -2,6 +2,7 @@
 // the numbers already (webdemo.Plots), and canvas.js draws axes and marks.
 import {
   colourMap,
+  drawArea,
   drawAxes,
   drawLine,
   drawMatrix,
@@ -92,6 +93,7 @@ function drawT60(on) {
 
   const radius = 0.35 * em;
   const found = [];
+  let pairs = 0;
 
   shown.bands.forEach((b, i) => {
     const t60 = b.t60[c];
@@ -102,6 +104,7 @@ function drawT60(on) {
     const both = ends.every(Number.isFinite);
 
     if (both) {
+      pairs += 1;
       const [from, to] = ends.map(axes.y);
       drawLine(
         on,
@@ -142,7 +145,7 @@ function drawT60(on) {
     formatT60(v),
   );
 
-  return `Reverberation time per octave band${ofChannel()}: ${range.join(" to ")}, with the agreement of two estimates${truth ? " and the true values" : ""}`;
+  return `Reverberation time per octave band${ofChannel()}: ${range.join(" to ")}${pairs > 0 ? ", with the agreement of two estimates" : ""}${truth ? ", and the true values" : ""}`;
 }
 
 /** The energy decay curve of the band that is chosen. */
@@ -177,8 +180,9 @@ function drawDecay(on) {
 
 /** The level of the impulse response over time. */
 function drawResponse(on) {
-  const { context, colour } = on;
+  const { colour } = on;
   const { seconds, levelStep, floor, channels } = shown.plots.response;
+  const own = channels[channel()].levels;
   const all = [...channels, ...(shown.truth?.channels ?? [])];
   // A second channel can be louder than the first, which has 0 dB at its peak.
   const loudest = Math.max(0, ...all.map(({ levels }) => Math.max(...levels)));
@@ -188,18 +192,18 @@ function drawResponse(on) {
     timeAxis(-0.02 * seconds, seconds),
     levelAxis(floor, loudest),
   );
+  const what = `Level of the impulse response${ofChannel()}`;
+
+  // A second channel that is silent, or nearly.
+  if (own.every((level) => level <= floor)) {
+    const least = `below \u2212${-floor} dB`;
+    drawNote(on, axes, `This channel is ${least}`);
+
+    return `${what}: ${least}`;
+  }
 
   inside(on, axes, () => {
-    context.fillStyle = colour("estimate");
-    channels[channel()].levels.forEach((level, k) => {
-      const [from, to] = [k, k + 1].map((i) => on.snap(axes.x(i * levelStep)));
-      context.fillRect(
-        from,
-        axes.y(level),
-        to - from,
-        axes.bottom - axes.y(level),
-      );
-    });
+    drawArea(on, axes, own, levelStep, colour("estimate"));
 
     if (shown.truth) {
       const { levels } = shown.truth.channels[channel()];
@@ -217,7 +221,7 @@ function drawResponse(on) {
     }
   });
 
-  return `Level of the impulse response${ofChannel()}: ${shown.truth ? "estimate and truth" : "estimate"}`;
+  return `${what}: ${shown.truth ? "estimate and truth" : "estimate"}`;
 }
 
 /** A waveform. Those of a split have the same axes. */

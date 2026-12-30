@@ -73,14 +73,11 @@ export function isStale(canvas) {
 }
 
 /** Draws a line with sharp edges, one CSS pixel wide, along x or along y. */
-function hairline({ context, snap, colour }, x, y, width, height) {
+function hairline({ context, ratio, snap, colour }, x, y, width, height) {
+  // Also where a pixel of the screen is more than one of CSS.
+  const thin = Math.max(1 / ratio, snap(1));
   context.fillStyle = colour("line");
-  context.fillRect(
-    snap(x),
-    snap(y),
-    snap(width) || snap(1),
-    snap(height) || snap(1),
-  );
+  context.fillRect(snap(x), snap(y), snap(width) || thin, snap(height) || thin);
 }
 
 /**
@@ -211,6 +208,36 @@ export function colourMap(stops) {
   });
 }
 
+/**
+ * Returns the first value that pixel i of n covers and the one after the last, of count
+ * values of which all fit the pixels: a last one can stand for less than the others. If
+ * the pixels are fewer than the values, every value belongs to one pixel.
+ */
+function covered(i, n, all, count) {
+  const from = Math.min(Math.floor((i * all) / n + 1e-9), count - 1);
+  const end = i === n - 1 ? count : Math.floor(((i + 1) * all) / n + 1e-9);
+
+  return [from, Math.min(Math.max(from + 1, end), count)];
+}
+
+/**
+ * Fills the area under levels from the lower axis up. Level k stands for the time from
+ * k · step to (k + 1) · step. A pixel shows the highest level that it covers.
+ */
+export function drawArea({ context, ratio }, axes, levels, step, colour) {
+  const from = Math.round(axes.x(0) * ratio);
+  const pixels = Math.round(axes.x(levels.length * step) * ratio) - from;
+  context.fillStyle = colour;
+
+  for (let p = 0; p < pixels; p += 1) {
+    const part = levels.subarray(
+      ...covered(p, pixels, levels.length, levels.length),
+    );
+    const top = axes.y(Math.max(...part));
+    context.fillRect((from + p) / ratio, top, 1 / ratio, axes.bottom - top);
+  }
+}
+
 /** The colour of a level from low to 0. */
 const colourOf = (map, level, low) => map[Math.round(255 * (1 - level / low))];
 
@@ -227,14 +254,6 @@ export function drawMatrix({ context, ratio }, axes, matrix, map) {
   const height = Math.round((bottom - top) * ratio);
   const image = new ImageData(width, height);
 
-  // The first cell of pixel i of n, and the one after the last. If the pixels are
-  // fewer than the cells, every cell belongs to one pixel.
-  const covered = (i, n, all, most) => {
-    const from = Math.min(Math.floor((i * all) / n + 1e-9), most - 1);
-    const end = Math.floor(((i + 1) * all) / n + 1e-9);
-
-    return [from, Math.min(Math.max(from + 1, end), most)];
-  };
   const parts = Array.from({ length: height }, (_, y) =>
     covered(height - 1 - y, height, rows, rows),
   );

@@ -296,29 +296,46 @@ func TestSpectrogramOfSines(t *testing.T) {
 func TestSpectrogramMissesNothing(t *testing.T) {
 	t.Parallel()
 
-	const fs, seconds = 8000, 120
+	const fs = 8000
 
-	s, err := newSpectrogram(seconds*fs, fs)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if s.perColumn < 2 {
-		t.Fatalf("%d frame per column shows nothing", s.perColumn)
-	}
-
-	for _, at := range []int{0, 1, 777, 12345, 400000 + s.t.Hop(), seconds*fs - 1} {
-		x := make([]float64, seconds*fs)
-		x[at] = 1
-
-		cells, err := s.power(x)
+	// The lengths move the end of the signal against the frames.
+	for n := 960000; n < 960000+4096; n += 341 {
+		s, err := newSpectrogram(n, fs)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		loudest := slices.Index(cells, slices.Max(cells)) / s.grid.Rows
-		if got := at / (s.perColumn * 2 * s.t.Hop()); slices.Max(cells) == 0 || loudest < got-1 || loudest > got+1 {
-			t.Errorf("the click at %d is in column %d, want %d", at, loudest, got)
+		if s.perColumn < 2 {
+			t.Fatalf("%d frame per column shows nothing", s.perColumn)
+		}
+
+		// A click at the centre of a frame, which all others are compared with. The
+		// smallest share is that of the window at a quarter of its length, 0.25 of the
+		// power. A last column of fewer frames reads higher.
+		centre := 0.0
+
+		for _, at := range []int{s.t.Hop(), 0, 1, 777, 12345, n / 2, n - 2, n - 1} {
+			x := make([]float64, n)
+			x[at] = 1
+
+			cells, err := s.power(x)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			largest := slices.Max(cells)
+			if centre == 0 {
+				centre = largest
+			}
+
+			loudest := slices.Index(cells, largest) / s.grid.Rows
+			if want := at / (s.perColumn * 2 * s.t.Hop()); loudest < want-1 || loudest > want+1 {
+				t.Errorf("%d samples: the click at %d is in column %d, want %d", n, at, loudest, want)
+			}
+
+			if largest < 0.2*centre {
+				t.Errorf("%d samples: the click at %d has %.2g of the power of another", n, at, largest/centre)
+			}
 		}
 	}
 }
@@ -362,8 +379,8 @@ func TestDecayOfExponential(t *testing.T) {
 	}
 
 	for b, curve := range p.Estimate[0].Decay {
-		if curve[0] != 0 {
-			t.Errorf("band %d starts at %g dB", b, curve[0])
+		if points := math.Ceil(p.ResponseSeconds / p.DecayStep); curve[0] != 0 || float64(len(curve)) != points {
+			t.Errorf("band %d starts at %g dB and has %d points, want %g", b, curve[0], len(curve), points)
 		}
 
 		// Between two times, not two levels.
