@@ -127,7 +127,7 @@ The built-in recording takes 1.1 s in Chromium (Apple M5 Pro, Go 1.27.1).
   memory if it is hours long.
 - **At most 8 640 000 samples per channel**, `MAX_FRAMES` in `recording.js`: 3 minutes
   at 48 kHz. Two channels of that length take 43 s and 2.2 GiB in Chromium (Apple M5
-  Pro), the plots 2 s of it, of the 4 GiB that a WebAssembly module can have. One channel gets no more than
+  Pro), the plots 1.6 s of it, of the 4 GiB that a WebAssembly module can have. One channel gets no more than
   two, because it needs about as much memory: 1.7 GiB at 48 kHz, and 2.7 GiB for the
   18 minutes at 8 kHz (in node). With twice the length the memory ran out at 32 kHz
   and below. If an engine stops all the same, the page says so and goes on with a new
