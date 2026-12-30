@@ -92,19 +92,18 @@ function drawT60(on) {
   }
 
   const radius = 0.35 * em;
-  const found = [];
-  let pairs = 0;
+  let found = false;
 
-  shown.bands.forEach((b, i) => {
+  // Returns each band in words: the plot has more than the table above it.
+  const words = shown.bands.map((b, i) => {
     const t60 = b.t60[c];
-    if (!Number.isFinite(t60)) return;
+    if (!Number.isFinite(t60)) return `${formatHz(b.hz)} none`;
 
-    found.push(t60);
+    found = true;
     const ends = [b.decays[c], b.distribution[c]];
     const both = ends.every(Number.isFinite);
 
     if (both) {
-      pairs += 1;
       const [from, to] = ends.map(axes.y);
       drawLine(
         on,
@@ -133,19 +132,21 @@ function drawT60(on) {
     context.strokeStyle = colour("estimate");
     context.lineWidth = 2;
     context.stroke();
+
+    const source = both
+      ? ends.map((v) => formatT60(v)).join(" and ")
+      : "one estimate only";
+
+    return `${formatHz(b.hz)} ${formatT60(t60)} from ${source}`;
   });
 
-  if (found.length === 0) {
+  if (!found) {
     drawNote(on, axes, "No T60 in this channel");
 
     return `Reverberation time${ofChannel()}: none was found`;
   }
 
-  const range = [Math.min(...found), Math.max(...found)].map((v) =>
-    formatT60(v),
-  );
-
-  return `Reverberation time per octave band${ofChannel()}: ${range.join(" to ")}${pairs > 0 ? ", with the agreement of two estimates" : ""}${truth ? ", and the true values" : ""}`;
+  return `Reverberation time per octave band${ofChannel()}: ${words.join("; ")}${truth ? "; and the true values" : ""}`;
 }
 
 /** The energy decay curve of the band that is chosen. */
