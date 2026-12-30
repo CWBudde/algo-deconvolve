@@ -1,0 +1,57 @@
+name: Web Demo
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: WASM and Chromium
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache-dependency-path: "**/go.sum"
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      # web/wasm is behind a build constraint, so no other job compiles it.
+      - name: Vet (js/wasm)
+        run: GOOS=js GOARCH=wasm go vet ./web/wasm ./internal/webdemo
+
+      - name: Build (js/wasm)
+        run: ./web/build-wasm.sh | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Install the npm tools
+        run: npm ci
+
+      # The formatting is checked by treefmt (test-format.yml).
+      - name: Lint
+        run: npm run lint
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps --only-shell chromium
+
+      - name: Test in Chromium
+        run: npm test
+
+      - name: Upload the traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-output
+          path: web/test/output/
+          if-no-files-found: ignore
+          retention-days: 7

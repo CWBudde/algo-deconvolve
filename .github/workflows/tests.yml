@@ -27,3 +27,7 @@ jobs:
   format:
     name: Format Check
     uses: ./.github/workflows/test-format.yml
+
+  web:
+    name: Web Demo
+    uses: ./.github/workflows/test-web.yml
