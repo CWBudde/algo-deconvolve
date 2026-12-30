@@ -95,6 +95,10 @@ The built-in recording takes 0.9 s in Chromium (Apple M5 Pro, Go 1.27.1).
 - **Sample rates**: Chromium decodes 3 to 768 kHz, and `Split` takes that whole range.
   Outside it the page refuses the file.
 - **One or two channels.** More are refused.
+- **At most 200 MB** (`MAX_BYTES`), because a file is in memory as a whole while it is
+  decoded. A compressed file that does not say how long it is, as recordings made in a
+  browser often do not, is decoded before its length is checked: it can take much
+  memory if it is hours long.
 - **At most 8 640 000 samples per channel**, `MAX_FRAMES` in `recording.js`: 3 minutes
   at 48 kHz. Two channels of that length take 43 s and 2.2 GiB in Chromium (Apple M5
   Pro), of the 4 GiB that a WebAssembly module can have. One channel gets no more than

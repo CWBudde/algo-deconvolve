@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -243,5 +244,26 @@ func BenchmarkEncode(b *testing.B) {
 		if err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+// Input that does not make a file must not cost the memory of one.
+func TestEncodeChecksBeforeItAllocates(t *testing.T) {
+	x := make([]float64, 1<<22)
+
+	var before, after runtime.MemStats
+
+	runtime.ReadMemStats(&before)
+
+	_, err := Encode(48000, [][]float64{x, x, x})
+
+	runtime.ReadMemStats(&after)
+
+	if !errors.Is(err, ErrChannels) {
+		t.Errorf("got %v, want ErrChannels", err)
+	}
+
+	if got := after.TotalAlloc - before.TotalAlloc; got > 1<<20 {
+		t.Errorf("%d bytes allocated for a file that is not written", got)
 	}
 }
