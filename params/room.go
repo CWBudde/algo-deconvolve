@@ -145,7 +145,7 @@ type RoomEstimate struct {
 // or two channels at the given sample rate, without knowing the source: the
 // reverberation time per octave band, the direct-to-reverberant ratio, the
 // gap before the first reflection and, for two channels, the delay between
-// them, all but the first with an interval (PLAN item 2.3, docs/research.md
+// them, all but the first with an interval (docs/decisions.md item 2.3, docs/research.md
 // §5.1). The options are those of EstimateT60. See the package comment for
 // the method and its limits.
 //

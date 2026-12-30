@@ -11,8 +11,8 @@ import (
 	"github.com/cwbudde/algo-deconvolve/params"
 )
 
-// This file scores the check of params.EstimateRoom against dry voices (PLAN
-// item 2.6) by the criterion decided for it (2026-12-26):
+// This file scores the check of params.EstimateRoom against dry voices
+// (docs/decisions.md item 2.6) by the criterion decided for it (2026-12-26):
 //
 //	(a) no dry synthetic voice of the test set gets an estimate or falls in
 //	    SI-SDR under Split with default options;
@@ -210,7 +210,7 @@ func TestVoiceSpeech(t *testing.T) {
 // how many lose the estimate they have without the check, and the gain of Split.
 // The dry part has no limit but is a finding: 13 of its 135 recordings have an
 // estimate without the check and 2 keep it, which Split lowers by 19 and
-// 21 dB (3 before the check of PLAN item 2.8). In the sweep 1 of 105 loses its estimate. It runs only with ALGO_DECONVOLVE_CALIBRATE=1.
+// 21 dB (3 before the check of docs/decisions.md item 2.8). In the sweep 1 of 105 loses its estimate. It runs only with ALGO_DECONVOLVE_CALIBRATE=1.
 func TestVoiceSpeechReverberant(t *testing.T) {
 	if os.Getenv("ALGO_DECONVOLVE_CALIBRATE") == "" {
 		t.Skip("set ALGO_DECONVOLVE_CALIBRATE=1 to report on reverberant speech")

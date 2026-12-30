@@ -15,7 +15,7 @@ import (
 	"github.com/cwbudde/algo-deconvolve/metrics"
 )
 
-// baselines returns the three estimators of PLAN item 1.3: the floor, the
+// baselines returns the three estimators of docs/decisions.md item 1.3: the floor, the
 // ceiling of a method told the source, and the ceiling of a parametric
 // method told the room.
 func baselines() []Estimator {
@@ -643,7 +643,7 @@ func TestTrivialSplitOnGrid(t *testing.T) {
 
 			// Every decay time of ĥ is that of the octave filter and
 			// marked as such; no true decay time of Grid is marked
-			// (PLAN 1.4 b). Per band the T60 error reads −99.98 … −80.10 %,
+			// (docs/decisions.md item 1.4 b). Per band the T60 error reads −99.98 … −80.10 %,
 			// the highest at 63 Hz on the tail of 0.3 s, where the filter
 			// decays in 0.066 s.
 			for _, band := range cr.Bands {

@@ -1,7 +1,7 @@
 // Package dereverb suppresses the late reverberation of a recording from two
 // room parameters, the reverberation time (T60) per octave band and the
 // direct-to-reverberant ratio (DRR), by a gain per bin and frame of a
-// short-time Fourier transform (PLAN item 2.5, docs/research.md §5.1). It gives
+// short-time Fourier transform (docs/decisions.md item 2.5, docs/research.md §5.1). It gives
 // the ŝ of the parametric layer; package params estimates the parameters and
 // package synth makes the matching impulse response.
 //

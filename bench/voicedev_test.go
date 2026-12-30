@@ -11,7 +11,7 @@ import (
 	"github.com/cwbudde/algo-deconvolve/params"
 )
 
-// voiceDevelopment returns the development set of PLAN item 2.6 that has no room
+// voiceDevelopment returns the development set of docs/decisions.md item 2.6 that has no room
 // in it: voices of Voice at 25 to 60 dB SNR with one and two channels, and
 // the speakers p001 and p003 of EARS, cut every 2.5 s, with several noises.
 func voiceDevelopment(speech []segment) []voiceSource {
@@ -109,7 +109,7 @@ func voiceDevelopmentReverberant(speech []segment, responses []*IR) []voiceSourc
 // voiceEvidence is roomEvidence of the estimate of a recording.
 func voiceEvidence(c voiceCell) float64 { return roomEvidence(c.Estimate) }
 
-// roomEvidence is the reading that decides in the check of PLAN item 2.6: Rest,
+// roomEvidence is the reading that decides in the check of docs/decisions.md item 2.6: Rest,
 // weighted by Agreement below 0.4 as in package params, −1 where Agreement is
 // below its own limit, NaN without a ratio.
 func roomEvidence(e *params.RoomEstimate) float64 {
@@ -140,7 +140,7 @@ func roomEvidence(e *params.RoomEstimate) float64 {
 // the first form of the prediction (see TestRestStable of params), under which
 // these figures were 3 of 109, 0.054 and 0.063.
 //
-// The check of PLAN item 2.8 runs after this one and is logged on its own. It takes 5
+// The check of docs/decisions.md item 2.8 runs after this one and is logged on its own. It takes 5
 // more of the chords, 1 of the 403 (a plucked one) and no voice.
 func TestVoiceDevelopment(t *testing.T) {
 	if os.Getenv("ALGO_DECONVOLVE_CALIBRATE") == "" {
@@ -162,7 +162,7 @@ func TestVoiceDevelopment(t *testing.T) {
 		}
 	}
 
-	// The check of PLAN item 2.8 comes after the one studied here.
+	// The check of docs/decisions.md item 2.8 comes after the one studied here.
 	for _, set := range []string{"voice", "speech", "sustained", "impulses", "chirps", "notes-hard", "notes-soft", "plucked", "gated-noise"} {
 		n := tallyOf(wet, func(c voiceCell) bool { return c.Set == set }, voiceCell.borneOut)
 		t.Logf("%-22s %d of %d lose their estimate to the check of item 2.8", set, n.refused, n.fitted)

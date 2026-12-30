@@ -1,6 +1,6 @@
 // Package bench generates the synthetic ground truth of algo-deconvolve: a dry
 // signal s, an impulse response h and the observation y = s * h + v that an
-// estimator is given (docs/research.md §7, PLAN item 1.1).
+// estimator is given (docs/research.md §7, docs/decisions.md item 1.1).
 //
 // A Scenario names a dry signal (Dry), an impulse response (PolackIR or
 // RoomIR, or none for the dry control) and a noise level; Scenario.Generate
@@ -31,7 +31,7 @@
 // (C. F. Eyring, 1930) with the absorption of the air (H. Kuttruff, Room
 // Acoustics, 6th ed., 2016, chapter 5), which RoomConfig.EyringT60 computes: in the three
 // halls of Grid, of 1.2 s, 2 s and 3 s, the T30 of every octave band from
-// 63 Hz to 4 kHz is within 3.7 % of it. The six rooms of PLAN item 1.1 have
+// 63 Hz to 4 kHz is within 3.7 % of it. The six rooms of docs/decisions.md item 1.1 have
 // walls that scatter little and decay more slowly than the formula. The
 // rooms of Grid reach a T30 of 0.37 s to 3.02 s at 1 kHz and a DRR of
 // −11.5 dB to +7.9 dB.
@@ -41,10 +41,10 @@
 // An Estimator turns a Case into an estimate of the dry signal and of the
 // impulse response. Run generates a set of scenarios, scores every estimator
 // on each with the metrics package of the library and returns one table, to
-// be written as text or JSON (PLAN item 1.2). Case.Truth hands the ground
+// be written as text or JSON (docs/decisions.md item 1.2). Case.Truth hands the ground
 // truth to the scorer for a single case.
 //
-// Three estimators give every score a scale (PLAN item 1.3). TrivialSplit is
+// Three estimators give every score a scale (docs/decisions.md item 1.3). TrivialSplit is
 // the floor: ĥ = δ and ŝ = y, what a method scores that does nothing.
 // OracleSource is the ceiling of a method that is told the dry signal:
 // ŝ = s, and ĥ by Wiener deconvolution of y by s. It is no perfect score:
@@ -56,7 +56,7 @@
 // ceiling of a parametric method that is told the room: it measures the
 // T60 per octave band, the DRR and the pre-delay of the true h with
 // metrics.Measure and synthesises ĥ from them with the package synth of the
-// library (PLAN item 2.4), keeping ŝ = y. Its DRR is exact. synth
+// library (docs/decisions.md item 2.4), keeping ŝ = y. Its DRR is exact. synth
 // calibrates its response against metrics.Measure, so its decay times read
 // close to the truth by construction: on Grid, per class and octave band,
 // the median error is within 3.9 % and the largest within 12.6 % (63 Hz on
@@ -65,21 +65,21 @@
 // with the true one, so its NPM is no better than the floor's.
 //
 // TestParamsT60Criterion and TestParamsT60Guard score the blind T60 estimator
-// of package params (PLAN item 2.1) on Grid and on a second set of 72 tails
+// of package params (docs/decisions.md item 2.1) on Grid and on a second set of 72 tails
 // that Grid does not hold. TestParamsT60Fused and TestParamsT60FusedGuard
-// score the second estimator and the fusion of the two (PLAN item 2.2) on the
+// score the second estimator and the fusion of the two (docs/decisions.md item 2.2) on the
 // same cells. TestParamsDRRCriterion and TestParamsDRRGrid score the blind DRR
-// and the blind gap (PLAN item 2.3) on a sweep of the DRR and on Grid, and
+// and the blind gap (docs/decisions.md item 2.3) on a sweep of the DRR and on Grid, and
 // TestParamsDRRCalibration derives their intervals on a development set.
 //
 // Split is the first blind estimator of both ŝ and ĥ, deconvolve.Split of the
-// library (PLAN item 2.5). TestSplitCriterion scores its ŝ on Grid against
+// library (docs/decisions.md item 2.5). TestSplitCriterion scores its ŝ on Grid against
 // TrivialSplit and against the same suppression told the true room,
 // TestSplitScores its ĥ next to the baselines, and TestSplitDevelopment compares
 // its settings on the development set.
 //
 // Voice is a synthetic voice, a dry source of its own next to those of Dry and
-// not part of DryKinds or Grid (PLAN item 2.6). TestVoiceCriterion and
+// not part of DryKinds or Grid (docs/decisions.md item 2.6). TestVoiceCriterion and
 // TestVoiceSpeech check that a dry voice, synthetic or read by a person, does not
 // read as a room and that one in a room does; TestVoiceDevelopment shows how the
 // limits of package params against it were chosen, and TestVoiceStability how
@@ -88,7 +88,7 @@
 // # Module
 //
 // The package is a module of its own, so that algo-acoustics does not become a
-// dependency of the library (PLAN, open decisions). It uses the library
+// dependency of the library (docs/decisions.md, General). It uses the library
 // module from the directory above it (the replace directive in go.mod), not a
 // released version.
 package bench

@@ -2,7 +2,7 @@
 // convolution-ready impulse response by blind deconvolution.
 //
 // Split is the end-to-end call of the parametric layer (docs/research.md §5.1,
-// PLAN item 2.5). From one or two channels of one source in one room it
+// docs/decisions.md item 2.5). From one or two channels of one source in one room it
 //
 //  1. estimates the reverberation time per octave band, the
 //     direct-to-reverberant ratio (DRR), the gap before the first reflection and
@@ -24,5 +24,5 @@
 // recording holds no room: it comes back unchanged, with a unit impulse.
 //
 // Package metrics is the scorer, and the nested module bench holds the synthetic
-// ground truth and the scores of Split; see docs/research.md and PLAN.md.
+// ground truth and the scores of Split; see docs/research.md and docs/decisions.md.
 package deconvolve

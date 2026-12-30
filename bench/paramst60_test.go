@@ -15,7 +15,7 @@ import (
 	"github.com/cwbudde/algo-dsp/dsp/filter/bank"
 )
 
-// This file scores the blind T60 estimator of package params (PLAN item 2.1)
+// This file scores the blind T60 estimator of package params (docs/decisions.md item 2.1)
 // on the bench, by the rules decided for its "Done when" (2026-12-21):
 //
 //   - Sparse are the five dry kinds other than DrySustained; the sustained
@@ -392,7 +392,7 @@ func t60Grid(t *testing.T) t60Run {
 }
 
 // TestParamsT60Criterion scores params.EstimateT60 on Grid by the rules at
-// the top of this file and pins what it measures. The criterion of PLAN item
+// the top of this file and pins what it measures. The criterion of docs/decisions.md item
 // 2.1 is MISSED in the three lowest bands (63, 125 and 250 Hz) and held from
 // 500 Hz to 8 kHz; see the comments at the pinned values.
 func TestParamsT60Criterion(t *testing.T) {

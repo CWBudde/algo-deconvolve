@@ -170,7 +170,7 @@ type classBand struct {
 	band  int
 }
 
-// TestOracleParamsDoneWhen is the criterion of PLAN item 2.4, as revised
+// TestOracleParamsDoneWhen is the criterion of docs/decisions.md item 2.4, as revised
 // on 2026-12-21: with oracle parameters, on every scenario of Grid that has
 // a tail or a room, in every channel, per class of scenario and octave
 // band, the median of the T60 error of the synthesised response is within
@@ -287,7 +287,7 @@ func TestOracleParamsDoneWhen(t *testing.T) {
 	}
 }
 
-// doneWhenMedian and doneWhenLargest are the criterion of PLAN item 2.4 on
+// doneWhenMedian and doneWhenLargest are the criterion of docs/decisions.md item 2.4 on
 // the T60 of the oracle parameters, in %, per class of Grid and octave band:
 // the median of the error and the largest |error| over the channels. With
 // the defaults of synth (third-octave bands, two calibration passes) the

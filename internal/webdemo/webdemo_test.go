@@ -120,7 +120,7 @@ func TestExample(t *testing.T) {
 	}
 }
 
-// TestSplitIsDeconvolveSplit is the first half of "Done when" of PLAN 3.1.
+// TestSplitIsDeconvolveSplit is the first half of "Done when" of docs/decisions.md item 3.1.
 func TestSplitIsDeconvolveSplit(t *testing.T) {
 	t.Parallel()
 

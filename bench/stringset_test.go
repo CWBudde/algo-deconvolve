@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// This file holds the recordings of PLAN item 2.8: string and wind instruments
+// This file holds the recordings of docs/decisions.md item 2.8: string and wind instruments
 // recorded without a room, dry and in the responses of drrDevelopment and
 // drrSweep. They come from the external corpus, so every test that uses them
 // skips without it.

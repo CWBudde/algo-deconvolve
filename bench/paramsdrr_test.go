@@ -11,7 +11,7 @@ import (
 )
 
 // This file scores the blind DRR and the blind gap of params.EstimateRoom
-// (PLAN item 2.3) by the rules decided for its "Done when" (2026-12-24), on
+// (docs/decisions.md item 2.3) by the rules decided for its "Done when" (2026-12-24), on
 // the sweep of paramsdrrset_test.go:
 //
 //   - A cell is one recording: one channel, or a stereo pair, for which the
@@ -51,7 +51,7 @@ import (
 // algo-dsp and the interval factor for one channel derived again on the
 // development set (1.49 and 2.59 dB, 93.3 and 91.1 %, 10.98 and 10.99 dB, 100 %
 // of the gaps). The figures above are those with the check against dry voices of
-// PLAN item 2.6, which takes back three estimates of the sweep: hard notes in
+// docs/decisions.md item 2.6, which takes back three estimates of the sweep: hard notes in
 // the tail of +10 dB at 30 dB SNR, and two sustained chords, which do not
 // count. The check of item 2.8 takes back four more sustained chords, in the tails of
 // one channel at −5 to +2.5 dB, and leaves every figure above as it was. A first form
@@ -211,7 +211,7 @@ func TestParamsDRRCriterion(t *testing.T) {
 	logRefused(t, cells)
 }
 
-// logRefused logs the cells whose estimate the checks of PLAN items 2.6 and 2.8
+// logRefused logs the cells whose estimate the checks of docs/decisions.md items 2.6 and 2.8
 // take back: those with a ratio fitted and no estimate.
 func logRefused(t *testing.T, cells []drrCell) {
 	t.Helper()
@@ -261,7 +261,7 @@ type drrPin struct {
 	median, constant, covered, width, gapCovered float64
 }
 
-// drrPins holds the rows as measured, those of the sweep again with PLAN item
+// drrPins holds the rows as measured, those of the sweep again with docs/decisions.md item
 // 2.6: per class all cells, one channel and two channels; for "other" 10 dB SNR, 20 dB SNR and
 // the sustained chords.
 var drrPins = map[string][]drrPin{

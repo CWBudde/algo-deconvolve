@@ -66,7 +66,7 @@ func ringingStrings(seconds, beat float64, seed uint64) []float64 {
 }
 
 // stringSeeds are seeds of ringingStrings(8, 4, seed). Of the first 32, 16 had an
-// estimate before the check of PLAN item 2.8, and none has one with it.
+// estimate before the check of docs/decisions.md item 2.8, and none has one with it.
 func stringSeeds() []uint64 { return []uint64{3, 7, 28} }
 
 // TestStringRefused checks that a string whose partials beat has no estimate, and

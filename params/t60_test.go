@@ -209,7 +209,7 @@ func TestT60Bursts(t *testing.T) {
 }
 
 // TestT60BurstsTilted checks a T60 that falls with frequency. The octave
-// filters let a slower band below into a band (PLAN item 1.7), so the upper
+// filters let a slower band below into a band (docs/decisions.md item 1.7), so the upper
 // bands read somewhat long.
 func TestT60BurstsTilted(t *testing.T) {
 	t.Parallel()

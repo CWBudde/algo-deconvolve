@@ -1,0 +1,241 @@
+# Decisions and findings
+
+What was decided for `algo-deconvolve`, why, and what was accepted as it is. The
+theory is in [research.md](research.md), the methods and their limits are in the
+package comments, and open work is in [PLAN.md](../PLAN.md).
+
+The numbers of the items are those that comments in the code cite ("docs/decisions.md
+item 2.5"). They share one numbering with PLAN.md: an item is in one of the two, and
+no number is used again. Measured numbers are those of the pinned tests that are
+named with them; where the two differ, the test is right.
+
+## General
+
+- **Definition of "direct sound"** (research §3): A, the anechoic source, so the
+  impulse response includes a unit direct path. The bench stores its truth by A and
+  `Split` returns A. Definition B follows from that pair; it is a later option (PLAN
+  2.9).
+- **Scope of v0.1**: mono and stereo recordings of one source in one room (research §4,
+  cases a to c). Full mixes only after source separation, and `algo-separate` is a
+  skeleton.
+- **Module layout**: the scenario generator is the nested module `bench/`, so that
+  `algo-acoustics` stays out of the `go.mod` of the library. The consequence: packages
+  of the root module cannot import the bench in their tests, so scoring runs live in
+  `bench/`.
+- **Linear algebra** has a home of its own, the public module
+  `github.com/cwbudde/algo-linalg`. Not chosen: a package in `algo-vecmath`, or
+  `internal/linalg` here, which would be a third copy.
+- **Scale of an impulse response**: the sample at `PreDelay` is 1.0, whatever arrives on
+  it. See item 1.4.
+- **Learned prior**: in scope only if the classical layers plateau (PLAN 9.1).
+- **How a criterion is judged**: it is decided before the test set is run. Settings are
+  chosen on a development set that shares no seed with the test set, and a missed part
+  is pinned to what is measured, not tuned away.
+
+## Bench and scorer
+
+### Item 1.1: synthetic ground truth
+
+Package `bench` generates everything from seeds; see [bench/doc.go](../bench/doc.go) and
+`Grid`. Two choices are not obvious:
+
+- Stereo is a spaced pair of omnidirectional microphones, not `Renderer.RenderStereo` of
+  `algo-acoustics`, which is binaural and needs a set of HRTFs.
+- The six small rooms keep walls that scatter little (0.1) as the case of a field that
+  is not diffuse. They decay more slowly than Eyring's formula and are logged without a
+  criterion. Raising the scattering would change their responses and every pinned
+  score.
+
+### Item 1.2: scorer
+
+Package `metrics` holds `Score` and `Table`, `bench.Run` fills the table. The responses
+are compared from their direct paths, the pre-delay error is a number of its own, and no
+lag is searched. A value that does not exist is NaN (`null` in JSON). The re-synthesis
+error of the truth itself is the noise level, not zero. The window of the `DRR` sits at
+`PreDelay` and not at the largest sample, which can be a reflection.
+
+### Item 1.3: floor and ceilings
+
+Every score is read against three baselines: (a) `TrivialSplit`, `ĥ = δ` and `ŝ = y`,
+the floor; (b) `OracleParams`, a synthesised `ĥ` from the true `T60` and `DRR`, the
+ceiling of a parametric `ĥ`; (c) `OracleSource`, `ĥ` by Wiener deconvolution of `y` by
+the true `s`.
+
+None of them is a ceiling of every score. For band-limited sources the oracle source is
+one for the decay times only (item 1.6). The NPM of a synthesised tail is no better than
+that of the floor, because it shares no sample with the true one.
+
+### Item 1.4: spectral distance, filter limit, scale
+
+- (a) The log-spectral distances are reported raw and smoothed in octaves. On raw bins
+  two realisations of one tail are 7 to 8 dB apart, so a perfect parametric response
+  could not read near 0.
+- (b) A decay time shorter than three times that of the octave filter itself is marked,
+  not changed (`T60FilterLimited`, `EDTFilterLimited`).
+- (c) A reflection that falls on the sample of the direct path is part of it: that
+  sample is 1.0. Not chosen: dividing by the gain of the direct image source, which
+  would change definition A for these cases. It matters only where a reflection is less
+  than a sample behind the direct path (`TestRoomIRReflectionOnTheDirectSample`).
+  `RoomIR` refuses geometries close to two walls whose absorption depends on the
+  frequency, until PLAN 0.12 is done.
+
+### Item 1.5: halls
+
+The three halls of `Grid` hold the `T30` to Eyring's formula with the air term within
+10 % from 63 Hz to 4 kHz; it reads within 3.7 %. The 8 kHz band is logged and not held:
+it reads up to 11.4 % long because energy of the slower 4 kHz band reaches it (PLAN
+0.15). `RoomIR` works around two findings in the late field of `algo-acoustics`, and
+`TestLateFieldFindingsOfAlgoAcoustics` fails once they are fixed (PLAN 0.11).
+
+### Item 1.6: scores in the band that the source excites
+
+NPM, `DRR` and the log-spectral distances have a twin restricted to the band that `s`
+excites, since no method recovers `h` where `s` has no energy (research §1.2, §7; the
+definition is in [metrics/doc.go](../metrics/doc.go)). Not chosen: a broadband variant
+of each dry kind, which grows the grid and leaves the band-limited cases without a
+ceiling. The band distances of the oracle are a scale, not a ceiling at 0.
+
+### Item 1.7: a band next to one that decays more slowly
+
+The octave filters of order 4 pass enough of a slower neighbour that a band reads long.
+In the rooms this happens at 8 kHz. The scorer stays as it is: steeper filters (order 8
+and 12) were measured and made the oracle worse, because the decay of the filter itself
+grows at 63 Hz while the leak falls only slowly. Two consequences:
+
+- Truth and estimate are read the same way, so estimators are scored against that
+  reading.
+- No response can be made to read a target that steps down next to a slower band.
+
+## Parametric layer
+
+"Sparse" means the five dry kinds of `Grid` other than the sustained chords. They count
+from 30 dB SNR on. Sustained chords and lower SNR are reported without a limit. A
+missing estimate counts as an infinite error. Bands that the source does not excite over
+at least half their width do not count for the `T60`.
+
+### Item 2.1: `T60` from free decays
+
+- **Criterion**: a median error of at most 10 % per octave band, judged on the fused
+  estimate of item 2.2.
+- **Accepted miss**: 250 Hz, with 11.8 % on `Grid`. The other seven bands hold, 125 Hz
+  by only 0.2 points (`TestParamsT60Fused`). Not chosen: another fusion rule picked for
+  that number, which would tune to the bench, or a target without the plucked tones.
+- **What limits it**: sources that decay on their own read long; in the halls the next
+  event comes before the decay has shown enough range; and the floor of minimum
+  statistics reads low in the bands at 63 and 125 Hz (PLAN 0.9).
+
+### Item 2.2: `T60` from the distribution of the slopes, and the fusion
+
+- **Criterion**: in each class (tails, rooms, halls) the fused median is at most one
+  point above the better single estimator. It holds, and the fused one is the best in
+  all three. In single bands it is not always (250 Hz, 500 Hz to 2 kHz).
+- Nothing is trained: the mode of the slopes is the decay rate by the model itself.
+- **Known limit**: the confidence orders the errors, but it does not see a source that
+  decays on its own. Both estimators then agree on the wrong decay. The checks of items
+  2.6 and 2.8 exist for that. Decays above 5 s are out of reach.
+
+### Item 2.3: `DRR`, gap and channel delay
+
+- **Criterion**, per class (tails, rooms) on a sweep that spreads the `DRR` from about
+  −10 to +10 dB: (a) a median error of at most 3 dB and (b) at most half that of the
+  best constant guess; (c) the true value in the interval in 90 % of the cases; (d) a
+  median width of at most 10 dB; (e) the same coverage for the gap. The `DRR` is that of
+  the band that `s` excites. `Grid` alone would prove little, because most of its tails
+  sit at 0 dB and a constant guess does well there.
+- **Accepted misses**: (b) in the rooms, 2.59 against 2.54 dB, which is within the
+  scatter of the seeds; and (d) with about 11 dB in both classes, given up for (c)
+  (`TestParamsDRRCriterion`).
+- **Known limits**: one channel is much weaker than two, 2.3 and 3.5 dB against 1.1 and
+  1.9 dB, with intervals of 14 dB. The gap is mostly the prior of 1 to 16 ms. The
+  pre-delay in the sense of the travel time to the microphone cannot be known blindly.
+
+### Item 2.4: synthesis
+
+- **Criterion**, with oracle parameters per class of `Grid` and octave band: a median
+  `T60` error within 5 %, the largest within 15 %, the `DRR` within 1 dB. It holds
+  (`TestOracleParamsDoneWhen`). A limit of 5 % for every response is out of reach: a
+  decaying noise is one realisation, and a narrow band of a short decay has few
+  independent values.
+- `synth` interpolates the `T60` over third-octave bands and calibrates the response
+  against `metrics.Measure`, so `Params.T60` is by definition the reading of that
+  function and not the time constant of an envelope. Neither half is enough alone.
+- The response goes up to half the sample rate, since one for a convolution reverb
+  should have no hole at the top. Not chosen: an end at the top band, or an option.
+- An echo-density check belongs upstream (PLAN 0.16).
+
+### Item 2.5: dereverberation and `Split`
+
+- **Criterion** on the SI-SDR of `ŝ` over the 85 sparse scenarios with a `DRR` below
+  5 dB: (a) each improves; (b) the median gain is at least half that of the same
+  suppression told the true room; (c) no dry control falls; (d) no sustained chord falls
+  by more than 0.5 dB.
+- **Accepted miss** of (a): 82 of 85 improve. The hard and the soft notes in the hall of
+  1.2 s hardly correlate with the source, and there the suppression told the room makes
+  them worse too. The soft notes in the tail of 0.3 s get no estimate and come back
+  unchanged (`splitMissed` in `TestSplitCriterion`).
+- The gains are small, about 1 dB, and knowing the true room adds little. More has to
+  come from linear prediction (PLAN 4.x).
+
+### Item 2.6: a dry voice is no room
+
+- `EstimateRoom` takes an estimate back unless `Agreement` and `Rest` bear it out; see
+  [params/doc.go](../params/doc.go).
+- **Criterion**: no dry voice of the test set, synthetic or of EARS, gets an estimate or
+  falls; at most 5 % of the reverberant voices lose theirs; items 2.3 and 2.5 hold and
+  miss the same parts. It holds (`TestVoiceCriterion`, `TestVoiceSpeech`). The voice has
+  scenarios of its own, so that `Grid` and its pinned values stay.
+- **Known limit**: dry speech is not always caught. Of 135 dry recordings of two
+  speakers that the limits were not chosen on, 2 keep an estimate, and `Split` lowers
+  them by 19 and 21 dB (`TestVoiceSpeechReverberant`). The margin is narrow. Some true
+  rooms with a `T60` of 0.1 to 0.2 s and a `DRR` of −7 dB and less are refused.
+
+### Item 2.8: a dry string instrument is no room
+
+- An estimate is also taken back when two modes explain the decays, when no band
+  confirms it and those there scatter, or when two microphones hear one signal. A caller
+  who knows better has `Options.Dry`.
+- **Criterion**: (a) at most 5 % of the dry guitar phrases have an estimate; (b) at
+  least half of the dry viol segments that had one lose it; (c) at most 25 % of the
+  reverberant strings and (d) at most 5 % of all other reverberant recordings lose
+  theirs; (e) items 2.3, 2.5 and 2.6 hold as before, which goes first. It holds
+  (`TestStringCriterion`): 0 of 60, 24 of 28, 11 of 97 and 0 of 310.
+- The test set was not unseen for one rule: a first form broke (e), and the rule was
+  chosen again on the development set.
+- **Known limits**: some bowed viols with one channel still read as a room, and `Split`
+  lowers them by 8 to 40 dB. Strings with one channel in a room lose their estimate now
+  and then. A mono recording of a room on two channels, with a delay and separate noise,
+  reads as dry.
+
+## Browser demo
+
+The page, its limits and its files are described in [web/README.md](../web/README.md).
+
+### Item 3.1: stack and skeleton
+
+- Go compiled to WebAssembly, plain HTML, CSS and ES modules, canvas plots drawn by
+  hand, GitHub Pages: the way of `algo-dsp`, with the Web Worker of `algo-mixedphase`.
+  npm is for tooling only. Not chosen: the React, Vite and TypeScript stack of
+  `algo-audio-editor`, which is much heavier.
+- prettier is not an npm package here. treefmt formats everything, so that two versions
+  of prettier cannot disagree.
+- The engine returns exactly what `Split` returns (`TestSplitIsDeconvolveSplit`).
+- The built-in recording has two channels because the `DRR` of one reads too low on its
+  noise bursts.
+
+### Item 3.2: worker and audio files
+
+- Every split gets a worker of its own, so that Cancel, a stopped engine and the memory
+  of the split before are one case.
+- Progress is by stage, which leaves the public API as it is.
+- The page reads PCM of 8 and 16 bits itself, because `decodeAudioData` of Chromium
+  scales positive samples.
+- The limit is 3 minutes at 48 kHz, for one channel as for two, because of the 4 GiB
+  that a WebAssembly module can have.
+- `ir-wet` is the response with the direct path of every channel set to 0, timing and
+  level unchanged. Without a room the page shows only the reason, no `T60`.
+
+### Item 3.4: deployment
+
+Only a page that passed `test-web.yml` is published. Upload and deployment are two jobs:
+in one job, `deploy-pages` once did not find the artifact that the step before it had
+uploaded.

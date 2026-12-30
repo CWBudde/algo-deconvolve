@@ -1,7 +1,7 @@
 // Package params estimates room parameters blindly, from a reverberant
 // recording alone, for the parametric layer of docs/research.md §5.1. It
 // holds two independent estimators of the reverberation time per octave band,
-// EstimateT60 from the free decays (PLAN item 2.1) and EstimateT60Distribution
+// EstimateT60 from the free decays (docs/decisions.md item 2.1) and EstimateT60Distribution
 // from the slopes of the energy (item 2.2), and their fusion with a
 // confidence value, EstimateT60Fused, which is the one to call for a T60.
 // EstimateRoom adds the direct-to-reverberant ratio (DRR), the gap before the

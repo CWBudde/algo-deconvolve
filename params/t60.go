@@ -59,7 +59,7 @@ const (
 
 // EstimateT60 estimates the reverberation time per octave band from one
 // channel x of a recording at the given sample rate, without knowing the
-// source: blindly, from the free decays the recording contains (PLAN item
+// source: blindly, from the free decays the recording contains (docs/decisions.md item
 // 2.1, docs/research.md §5.1). See the package comment for the method.
 //
 // The bands are the octave bands from 63 Hz to 8 kHz whose upper edge lies

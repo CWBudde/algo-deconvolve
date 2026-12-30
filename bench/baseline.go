@@ -11,7 +11,7 @@ import (
 	"github.com/cwbudde/algo-dsp/dsp/conv"
 )
 
-// TrivialSplit is the floor of the bench (PLAN item 1.3 a): the estimate of
+// TrivialSplit is the floor of the bench (docs/decisions.md item 1.3 a): the estimate of
 // a method that does nothing, ĥ = δ and ŝ = y.
 //
 // It reads c.Y and c.SampleRate only. Estimate.S is channel 0 of c.Y, not a
@@ -69,7 +69,7 @@ func (TrivialSplit) Estimate(c *Case) (*metrics.Estimate, error) {
 const oracleNoiseFloor = 1e-30
 
 // OracleSource is the ceiling of the bench for a method that is told the dry
-// signal (PLAN item 1.3 c): ŝ = s, and ĥ by non-blind Wiener deconvolution of
+// signal (docs/decisions.md item 1.3 c): ŝ = s, and ĥ by non-blind Wiener deconvolution of
 // y by the true s, channel by channel (conv.Deconvolve with DeconvWiener of
 // algo-dsp).
 //
@@ -167,8 +167,8 @@ func oracleEstimate(c *Case, scale float64) (*metrics.Estimate, error) {
 }
 
 // OracleParams is the estimate of a method that is told the room parameters
-// of the truth and synthesises an impulse response from them (PLAN item
-// 1.3 b): the parametric layer of PLAN Phase 2 with perfect parameter
+// of the truth and synthesises an impulse response from them (docs/decisions.md item
+// 1.3 b): the parametric layer of docs/research.md §5.1 with perfect parameter
 // estimates, its ceiling.
 //
 // It reads c.H, c.Y, c.SampleRate and c.Scenario.Name. It does not read c.S
@@ -211,7 +211,7 @@ func oracleEstimate(c *Case, scale float64) (*metrics.Estimate, error) {
 //     direct path of 0, which would scale ĥ to zero.
 //
 // ŝ is channel 0 of c.Y, not a copy, as in TrivialSplit: there is no
-// dereverberation before PLAN item 2.5, and the estimator is told
+// dereverberation before docs/decisions.md item 2.5, and the estimator is told
 // parameters of the room, not of the source. So only the scores of ĥ are a
 // ceiling, and only of a parametric ĥ: a synthesised tail shares no sample
 // with the true one. SI-SDR and the re-synthesis error are those of a
