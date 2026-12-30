@@ -31,12 +31,36 @@ const recordMessages = (page) =>
     };
   });
 
+/** Keeps the object URLs and the timers that are in use in globalThis. */
+const trackLeaks = (page) =>
+  page.addInitScript(() => {
+    const track = (object, make, end) => {
+      const used = new Set();
+      const { [make]: makeOne, [end]: endOne } = object;
+      object[make] = (...args) => {
+        const one = makeOne.apply(object, args);
+        used.add(one);
+
+        return one;
+      };
+      object[end] = (one) => {
+        used.delete(one);
+        endOne.call(object, one);
+      };
+
+      return used;
+    };
+    globalThis.urls = track(URL, "createObjectURL", "revokeObjectURL");
+    globalThis.timers = track(globalThis, "setInterval", "clearInterval");
+  });
+
 /** Drags files over the page and drops them, as the browser gets it from outside. */
-async function drop(page, target, paths) {
+async function drop(page, target, paths, beforeDrop = async () => {}) {
   const cdp = await page.context().newCDPSession(page);
   const box = await target.boundingBox();
   const data = { items: [], files: paths, dragOperationsMask: 1 };
   for (const type of ["dragEnter", "dragOver", "drop"]) {
+    if (type === "drop") await beforeDrop();
     await cdp.send("Input.dispatchDragEvent", {
       type,
       x: box.x + box.width / 2,
@@ -63,6 +87,9 @@ async function samples(channels, bits) {
     exact: written.map((x) => Float32Array.from(x, (v) => v / scale)),
   };
 }
+
+const NO_AUDIO =
+  "The browser cannot decode the file. It is no audio, or of a format or a length that the browser does not take.";
 
 for (const { how, rate, channels, format, bits, extensible, facts } of [
   {
@@ -180,32 +207,20 @@ test("offers downloads that hold the result to the last bit", async ({
 test("applies the options and shows no result of other ones", async ({
   page,
 }) => {
-  // The object URLs that are in use.
-  await page.addInitScript(() => {
-    globalThis.urls = new Set();
-    const { createObjectURL, revokeObjectURL } = URL;
-    URL.createObjectURL = (object) => {
-      const url = createObjectURL.call(URL, object);
-      globalThis.urls.add(url);
-
-      return url;
-    };
-    URL.revokeObjectURL = (url) => {
-      globalThis.urls.delete(url);
-      revokeObjectURL.call(URL, url);
-    };
-  });
+  await trackLeaks(page);
   const urls = () => page.evaluate(() => globalThis.urls.size);
   const expectNoResult = async () => {
     await expect(page.locator("#results")).toBeHidden();
     await expect(state(page)).toHaveText("Ready.");
     expect(await urls()).toBe(0);
+    expect(await page.evaluate(() => globalThis.timers.size)).toBe(0);
   };
   const slider = page.getByRole("slider");
   const dry = page.getByRole("checkbox");
 
   await open(page);
   await expect(slider).toHaveValue("1");
+  await expect(slider).toHaveAccessibleDescription("");
   await expect(dry).not.toBeChecked();
   await split(page);
   expect(await urls()).toBe(3);
@@ -220,6 +235,7 @@ test("applies the options and shows no result of other ones", async ({
   await expectNoResult();
   await expect(slider).toBeDisabled();
   await expect(page.locator("#amount-note")).toBeVisible();
+  await expect(slider).toHaveAccessibleDescription(/^No effect/);
   await split(page);
   // The engine has found a room, but it was not asked for.
   const want = await expectResult(page, "built-in", undefined, { dry: true });
@@ -233,6 +249,7 @@ test("applies the options and shows no result of other ones", async ({
   await dry.uncheck();
   await expectNoResult();
   await expect(slider).toBeEnabled();
+  await expect(slider).toHaveAccessibleDescription("");
   await split(page);
   await openFile(page, "x.wav", wavFile(24000, [new Float32Array(24000)]));
   await expectNoResult();
@@ -242,7 +259,6 @@ test("applies the options and shows no result of other ones", async ({
 });
 
 test("refuses what it cannot split and splits after it", async ({ page }) => {
-  test.slow();
   await recordMessages(page);
   await open(page);
 
@@ -252,19 +268,15 @@ test("refuses what it cannot split and splits after it", async ({ page }) => {
     wavFile(48000, [new Uint8Array(frames)], { format: "pcm8" });
   const noFormat = wavFile(48000, [second]);
   noFormat.write("junk", 12);
+  // Frames of 0 bytes, with samples of 0 bits.
+  const noSize = wavFile(48000, [second]);
+  noSize.writeUInt32LE(0, 32);
 
   for (const [name, content, message] of [
     ["empty.wav", "", "The file is empty."],
-    [
-      "notes.txt",
-      "no audio",
-      "The file is no audio that this browser can decode.",
-    ],
-    [
-      "broken.wav",
-      noFormat,
-      "The file is no audio that this browser can decode.",
-    ],
+    ["notes.txt", "no audio", NO_AUDIO],
+    ["broken.wav", noFormat, NO_AUDIO],
+    ["size.wav", noSize, NO_AUDIO],
     ["header.wav", wavFile(48000, [[]]), "The file holds no samples."],
     [
       "three.wav",
@@ -325,20 +337,61 @@ test("refuses what it cannot split and splits after it", async ({ page }) => {
   await expectResult(page, "song", { sampleRate: 44100, channels: exact });
 });
 
-test("reads WAV files whose header gives no length", async ({ page }) => {
+test("reads WAV files whose header gives no length or a wrong one", async ({
+  page,
+}) => {
   await open(page);
+  const mono = wavFile(8000, [new Int16Array(12000)], { format: "pcm16" });
 
-  for (const size of [0, 0xffffffff]) {
-    const file = wavFile(8000, [new Int16Array(12000)], { format: "pcm16" });
+  // The last one stands for a file that was cut off: 30000 bytes of which 24000 exist.
+  for (const size of [0, 0xffffffff, 30000]) {
+    const file = Buffer.from(mono);
     file.writeUInt32LE(size, 40);
     await openFile(page, "stream.wav", file);
     await expect(page.locator("#facts")).toHaveText(
       "1.5 s, 8 kHz, one channel",
     );
   }
+
+  // RF64 has its length in a chunk of its own; other chunks follow the samples.
+  const ds64 = Buffer.alloc(36);
+  ds64.write("ds64");
+  ds64.writeUInt32LE(28, 4);
+  ds64.writeBigUInt64LE(24000n, 16);
+  const list = Buffer.alloc(8 + 16000);
+  list.write("LIST");
+  list.writeUInt32LE(16000, 4);
+  const large = Buffer.concat([
+    mono.subarray(0, 12),
+    ds64,
+    mono.subarray(12),
+    list,
+  ]);
+  large.write("RF64");
+  large.writeUInt32LE(0xffffffff, 4);
+  large.writeUInt32LE(0xffffffff, 40 + ds64.length);
+  await openFile(page, "large.wav", large);
+  await expect(page.locator("#recording")).toHaveText(
+    "large.wav: 1.5 s, 8 kHz, one channel",
+  );
+});
+
+test("keeps the focus on an option while a file is read", async ({
+  page,
+}, testInfo) => {
+  await open(page);
+  const path = testInfo.outputPath("x.wav");
+  await writeFile(path, wavFile(24000, [new Float32Array(24000)]));
+  const slider = page.getByRole("slider");
+  await slider.focus();
+  await drop(page, page.locator("#drop"), [path]);
+  await expect(page.locator("#name")).toHaveText("x.wav");
+  await expect(state(page)).toHaveText("Ready.");
+  await expect(slider).toBeFocused();
 });
 
 test("says that another format is converted to 48 kHz", async ({ page }) => {
+  await trackLeaks(page);
   await open(page);
   await openFile(page, "song.flac", flacFile(44100, 2, 3));
   // 3 × 65535 samples at 44.1 kHz.
@@ -348,6 +401,8 @@ test("says that another format is converted to 48 kHz", async ({ page }) => {
   await expect(page.locator("#note")).toHaveText(
     "Converted to 48 kHz, unless the file has that rate already. Only a WAV file is split at its own rate.",
   );
+
+  expect(await page.evaluate(() => globalThis.urls.size)).toBe(0);
 
   await split(page);
   await expect(page.locator("#reason")).toContainText("No room was found");
@@ -371,7 +426,10 @@ test("stays on the page if a file is dropped next to the area", async ({
   const loads = [];
   page.on("framenavigated", (frame) => loads.push(frame.url()));
 
-  await drop(page, page.locator("h1"), [paths[0]]);
+  const area = page.locator("#drop");
+  await drop(page, page.locator("h1"), [paths[0]], () =>
+    expect(area).not.toHaveAttribute("data-over"),
+  );
   await expect(page.locator("#name")).toHaveText("Built-in recording");
 
   // A browser with a window would open the file, this one does nothing. So this looks
@@ -402,7 +460,9 @@ test("stays on the page if a file is dropped next to the area", async ({
   await expect(state(page)).toHaveText("Error: Drop one file at a time.");
 
   // It is still the same page, and it works.
-  await drop(page, page.locator("#drop"), [paths[1]]);
+  await drop(page, area, [paths[1]], () =>
+    expect(area).toHaveAttribute("data-over"),
+  );
   await expect(page.locator("#name")).toHaveText("b.wav");
   await expect(page.locator("#drop")).not.toHaveAttribute("data-over");
   expect(loads).toEqual([]);

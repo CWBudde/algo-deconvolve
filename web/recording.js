@@ -93,6 +93,8 @@ async function readWavHeader(file) {
   }
 
   let format;
+  // The size of the samples in an RF64 file, whose chunk "data" says 2³²−1.
+  let longSize;
 
   // No file has as many chunks as that before its samples.
   for (let at = 12, n = 0; at + 8 <= file.size && n < 1000; n += 1) {
@@ -112,6 +114,10 @@ async function readWavHeader(file) {
       };
     }
 
+    if (text(chunk, 0) === "ds64" && chunk.byteLength >= 24) {
+      longSize = Number(chunk.getBigUint64(16, true));
+    }
+
     if (text(chunk, 0) === "data") {
       if (!format) return undefined;
 
@@ -119,10 +125,11 @@ async function readWavHeader(file) {
       const from = at + 8;
       const rest = file.size - from;
       // A program that streams its output, or that crashed, leaves 0 or 2³²−1.
-      const bytes = size === 0 ? rest : Math.min(size, rest);
+      const said = size === 0xffffffff ? (longSize ?? rest) : size || rest;
+      const bytes = Math.min(said, rest);
       const fixed =
         [PCM, FLOAT, A_LAW, MU_LAW].includes(tag) &&
-        channels > 0 &&
+        frameBytes > 0 &&
         frameBytes * 8 === channels * bits;
 
       return {
@@ -232,7 +239,9 @@ async function decode(file, context) {
   try {
     buffer = await context.decodeAudioData(bytes);
   } catch {
-    throw new Error("The file is no audio that this browser can decode.");
+    throw new Error(
+      "The browser cannot decode the file. It is no audio, or of a format or a length that the browser does not take.",
+    );
   }
 
   const { sampleRate, numberOfChannels, length } = buffer;

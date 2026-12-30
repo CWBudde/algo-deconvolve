@@ -33,15 +33,27 @@ let job;
 // Whether the page loads, opens a file or splits: it does one of them at a time.
 let busy = true;
 
+// The option that had the focus when the options were disabled.
+let focused;
+
 function setBusy(value) {
   busy = value;
-  options.disabled = busy;
   // Not disabled: that would take the focus away from the one that was used.
-  for (const button of [splitButton, builtInButton]) {
-    if (busy) button.setAttribute("aria-disabled", "true");
-    else button.removeAttribute("aria-disabled");
+  for (const control of [input, splitButton, builtInButton]) {
+    if (busy) control.setAttribute("aria-disabled", "true");
+    else control.removeAttribute("aria-disabled");
   }
   area.toggleAttribute("data-busy", busy);
+
+  if (busy && options.contains(document.activeElement)) {
+    focused = document.activeElement;
+  }
+  options.disabled = busy;
+  if (!busy) {
+    // Unless the focus has gone to something else meanwhile.
+    if (document.activeElement === document.body) focused?.focus();
+    focused = undefined;
+  }
 }
 
 /** Runs work alone. Whatever was shown before belongs to something else then. */
@@ -101,6 +113,9 @@ const splitRecording = () =>
 function showOptions() {
   amount.disabled = dry.checked;
   byId("amount-note").hidden = !dry.checked;
+  // A description is read out even if it is hidden.
+  if (dry.checked) amount.setAttribute("aria-describedby", "amount-note");
+  else amount.removeAttribute("aria-describedby");
   byId("amount-value").textContent = amount.valueAsNumber.toFixed(2);
 }
 

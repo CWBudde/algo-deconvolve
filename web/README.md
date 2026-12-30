@@ -84,10 +84,12 @@ The built-in recording takes 0.9 s in Chromium (Apple M5 Pro, Go 1.27.1).
 
 ## Audio files
 
-- A **WAV file** is split at its own sample rate and with exactly its samples. Its rate
-  is read from the header, and the browser decodes it at that rate. The page reads
-  samples of 8 and 16 bits itself, because Chromium scales those above zero by
-  128/127 and 32768/32767.
+- A **WAV file** is split at its own sample rate, which is read from the header, and
+  the browser decodes it at that rate. PCM of 8 to 32 bits and 32-bit float keep exactly
+  their samples, as far as a float32 holds them. The page reads those of 8 and 16 bits
+  itself, because Chromium scales the ones above zero by 128/127 and 32768/32767; it
+  does so with A-law and µ-law too, which the page leaves to it. Chromium does not
+  decode 64-bit float.
 - **Every other format** that the browser decodes is converted to 48 kHz, because the
   browser does not tell the rate of the file. The page says so.
 - **Sample rates**: Chromium decodes 3 to 768 kHz, and `Split` takes that whole range.

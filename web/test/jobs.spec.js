@@ -165,6 +165,17 @@ test("runs one split at a time", async ({ page }) => {
       input.dispatchEvent(new MouseEvent("click", { cancelable: true })),
     );
   expect(opens).toBe(false);
+  await expect(page.getByLabel("Open an audio file")).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  // Nor does a drop, which with two files would be an error.
+  await page.locator("#drop").evaluate((area) => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(["x"], "a.wav"));
+    dataTransfer.items.add(new File(["x"], "b.wav"));
+    area.dispatchEvent(new DragEvent("drop", { dataTransfer, bubbles: true }));
+  });
   await expect(page.getByRole("checkbox")).toBeDisabled();
   await expect(page.getByRole("slider")).toBeDisabled();
 
