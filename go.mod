@@ -2,6 +2,9 @@ module github.com/cwbudde/algo-deconvolve
 
 go 1.25.0
 
+// The npm tools of the web demo; one of them ships Go files.
+ignore ./node_modules
+
 require (
 	github.com/cwbudde/algo-dsp v0.20.0
 	github.com/cwbudde/algo-fft v0.8.0

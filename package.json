@@ -1,0 +1,17 @@
+{
+  "name": "algo-deconvolve-web",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Tooling for the browser demo in web/. The page itself uses nothing from npm.",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint web eslint.config.js",
+    "test": "playwright test --config web/test/playwright.config.js"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.2",
+    "eslint": "10.17.0",
+    "globals": "17.15.1"
+  }
+}
