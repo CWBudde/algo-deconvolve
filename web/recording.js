@@ -3,10 +3,10 @@
 import { formatChannels, formatLength, formatRate } from "./view.js";
 
 /**
- * The most samples, over all channels, that the page splits: 3 minutes of stereo at
- * 48 kHz. See web/README.md for the reason.
+ * The most samples per channel that the page splits: 3 minutes at 48 kHz. One channel
+ * needs about as much memory as two of the same length. See web/README.md.
  */
-export const MAX_SAMPLES = 17_280_000;
+export const MAX_FRAMES = 8_640_000;
 
 /** The rate at which a file is decoded whose own rate the page does not know. */
 const DECODE_RATE = 48_000;
@@ -60,16 +60,16 @@ function checkChannels(channels) {
 }
 
 // Rounded so that a length above the limit never reads like the limit.
-const limit = (channels, rate) =>
-  formatLength(Math.floor((10 * MAX_SAMPLES) / channels / rate) / 10);
+const limit = (rate) => formatLength(Math.floor((10 * MAX_FRAMES) / rate) / 10);
 const above = (seconds) => formatLength(Math.ceil(10 * seconds) / 10);
 
-function checkLength(frames, channels, rate) {
+/** Checks the length of a recording, which is unknown if frames is NaN. */
+function checkLength(frames, rate) {
   if (frames === 0) throw new Error("The file holds no samples.");
-  if (frames * channels <= MAX_SAMPLES) return;
+  if (!(frames > MAX_FRAMES)) return;
 
   throw new Error(
-    `The recording is ${above(frames / rate)} long. The limit is ${limit(channels, rate)} for ${formatChannels(channels)} at ${formatRate(rate)}.`,
+    `The recording is ${above(frames / rate)} long. The limit is ${limit(rate)} at ${formatRate(rate)}.`,
   );
 }
 
@@ -163,7 +163,7 @@ async function openWav(file, wav) {
   }
 
   const frames = wav.frames ?? Math.ceil((await durationOf(file)) * sampleRate);
-  if (!Number.isNaN(frames)) checkLength(frames, wav.channels, sampleRate);
+  checkLength(frames, sampleRate);
 
   if (tag === PCM && (bits === 8 || bits === 16) && wav.frames !== undefined) {
     return { sampleRate, channels: await readIntegers(file, wav) };
@@ -197,20 +197,15 @@ async function readIntegers(file, wav) {
 
 async function openOther(file) {
   // A compressed file can be small and hours long, so its length is asked for
-  // before it is decoded. The number of channels is known only after that.
-  const seconds = await durationOf(file);
-  if (seconds * DECODE_RATE > MAX_SAMPLES) {
-    throw new Error(
-      `The recording is ${above(seconds)} long. The limit is ${limit(1, DECODE_RATE)} for one channel and ${limit(2, DECODE_RATE)} for two at ${formatRate(DECODE_RATE)}.`,
-    );
-  }
+  // before it is decoded.
+  checkLength((await durationOf(file)) * DECODE_RATE, DECODE_RATE);
 
   return decode(file, new OfflineAudioContext(1, 1, DECODE_RATE));
 }
 
 /**
  * Returns the length in seconds that the browser reads from the start of the file,
- * or NaN if the file does not say or cannot be played.
+ * or NaN if the file does not say, or says 0, or cannot be played.
  */
 async function durationOf(file) {
   const url = URL.createObjectURL(file);
@@ -219,7 +214,11 @@ async function durationOf(file) {
   try {
     return await new Promise((resolve) => {
       audio.onloadedmetadata = () =>
-        resolve(audio.duration === Infinity ? NaN : audio.duration);
+        resolve(
+          audio.duration > 0 && audio.duration < Infinity
+            ? audio.duration
+            : NaN,
+        );
       audio.onerror = () => resolve(NaN);
       audio.preload = "metadata";
       audio.src = url;
@@ -246,7 +245,7 @@ async function decode(file, context) {
 
   const { sampleRate, numberOfChannels, length } = buffer;
   checkChannels(numberOfChannels);
-  checkLength(length, numberOfChannels, sampleRate);
+  checkLength(length, sampleRate);
 
   return {
     sampleRate,

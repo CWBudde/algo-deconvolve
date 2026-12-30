@@ -145,9 +145,10 @@ function crc(bytes, width, polynomial) {
 
 /**
  * Returns a FLAC file in which every sample is 0: about 14 bytes for each 65535
- * samples, so that an hour of audio has some 40 kB. blocks counts these.
+ * samples, so that an hour of audio has some 40 kB. blocks counts these. Without
+ * saysLength the header leaves the length open, as that of a stream does.
  */
-export function flacFile(rate, channels, blocks) {
+export function flacFile(rate, channels, blocks, { saysLength = true } = {}) {
   const BLOCK = 65535;
   const info = Buffer.alloc(34);
   info.writeUInt16BE(BLOCK, 0);
@@ -157,7 +158,7 @@ export function flacFile(rate, channels, blocks) {
     (BigInt(rate) << 44n) |
       (BigInt(channels - 1) << 41n) |
       (15n << 36n) |
-      BigInt(blocks * BLOCK),
+      BigInt(saysLength ? blocks * BLOCK : 0),
     10,
   );
 
@@ -205,7 +206,8 @@ export function limitMemory(wasm, pages) {
   };
 
   // Sections of { id, size, content } after a header of 8 bytes.
-  for (let at = 8; at < wasm.length; ) {
+  let at = 8;
+  while (at < wasm.length) {
     const [size, from] = read(at + 1);
     // Memory, one of them, without a maximum.
     if (wasm[at] === 5 && wasm[from] === 1 && wasm[from + 1] === 0) {

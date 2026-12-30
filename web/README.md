@@ -95,14 +95,13 @@ The built-in recording takes 0.9 s in Chromium (Apple M5 Pro, Go 1.27.1).
 - **Sample rates**: Chromium decodes 3 to 768 kHz, and `Split` takes that whole range.
   Outside it the page refuses the file.
 - **One or two channels.** More are refused.
-- **At most 17 280 000 samples** over all channels, `MAX_SAMPLES` in `recording.js`:
-  3 minutes of stereo at 48 kHz. That takes 43 s and 2.2 GiB in Chromium (Apple M5
-  Pro), of the 4 GiB that a WebAssembly module can have. One channel needs more memory
-  for the same number of samples: 6 minutes at 48 kHz take 3.5 GiB, and at lower rates
-  the memory can run out within the limit. It did with 9 minutes at 32 kHz, 12 at
-  24 kHz, 18 at 16 kHz and 36 at 8 kHz, and did not with 8, 10, 16.5 and 30 minutes.
-  The page then says that the engine has stopped, and goes on with a new one.
-  A longer WAV file is refused by its header, another file by the length that the
+- **At most 8 640 000 samples per channel**, `MAX_FRAMES` in `recording.js`: 3 minutes
+  at 48 kHz. Two channels of that length take 43 s and 2.2 GiB in Chromium (Apple M5
+  Pro), of the 4 GiB that a WebAssembly module can have. One channel gets no more than
+  two, because it needs about as much memory: 1.7 GiB at 48 kHz, and 2.7 GiB for the
+  18 minutes at 8 kHz (in node). With twice the length the memory ran out at 32 kHz
+  and below. If an engine stops all the same, the page says so and goes on with a new
+  one. A longer WAV file is refused by its header, another file by the length that the
   browser reads from its start, before it is decoded, and again by its samples after
   that.
 

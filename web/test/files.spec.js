@@ -1,6 +1,6 @@
 // Recordings of the user: opening, dropping, refusing, and the downloads.
 import { writeFile } from "node:fs/promises";
-import { MAX_SAMPLES } from "../recording.js";
+import { MAX_FRAMES } from "../recording.js";
 import { expect, test } from "./fixtures.js";
 import {
   download,
@@ -300,20 +300,20 @@ test("refuses what it cannot split and splits after it", async ({ page }) => {
     ],
     [
       "long.wav",
-      mono(MAX_SAMPLES + 1),
-      "The recording is 6 min 0.1 s long. The limit is 6 min 0.0 s for one channel at 48 kHz.",
+      mono(MAX_FRAMES + 1),
+      "The recording is 3 min 0.1 s long. The limit is 3 min 0.0 s at 48 kHz.",
     ],
     // 37 kB, refused before it is decoded.
     [
       "hour.flac",
       flacFile(48000, 1, 2637),
-      "The recording is 60 min 0.4 s long. The limit is 6 min 0.0 s for one channel and 3 min 0.0 s for two at 48 kHz.",
+      "The recording is 60 min 0.4 s long. The limit is 3 min 0.0 s at 48 kHz.",
     ],
-    // Within the limit for one channel.
+    // Known to be too long only after it is decoded.
     [
-      "stereo.flac",
-      flacFile(48000, 2, 176),
-      "The recording is 4 min 0.3 s long. The limit is 3 min 0.0 s for two channels at 48 kHz.",
+      "stream.flac",
+      flacFile(48000, 2, 176, { saysLength: false }),
+      "The recording is 4 min 0.3 s long. The limit is 3 min 0.0 s at 48 kHz.",
     ],
   ]) {
     await openFile(page, name, content);
@@ -326,9 +326,9 @@ test("refuses what it cannot split and splits after it", async ({ page }) => {
   expect(await page.evaluate(() => globalThis.sent)).toEqual([]);
 
   // A recording of the largest length is taken.
-  await openFile(page, "limit.wav", mono(MAX_SAMPLES));
+  await openFile(page, "limit.wav", mono(MAX_FRAMES));
   await expect(page.locator("#facts")).toHaveText(
-    "6 min 0.0 s, 48 kHz, one channel",
+    "3 min 0.0 s, 48 kHz, one channel",
   );
 
   const { written, exact } = await samples(2);
