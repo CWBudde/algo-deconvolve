@@ -88,8 +88,8 @@ web-demo port="8790": web-wasm
 # Vet and lint the code for js/wasm: web/wasm is behind a build constraint that
 # `lint` does not meet.
 web-vet:
-    GOOS=js GOARCH=wasm go vet ./web/wasm ./internal/webdemo
-    GOOS=js GOARCH=wasm golangci-lint run --timeout=2m ./web/wasm ./internal/webdemo
+    GOOS=js GOARCH=wasm go vet ./web/wasm ./internal/webdemo ./internal/wavfile
+    GOOS=js GOARCH=wasm golangci-lint run --timeout=2m ./web/wasm ./internal/webdemo ./internal/wavfile
 
 # Lint the JavaScript of the web demo. Its formatting is part of check-formatted.
 web-lint:

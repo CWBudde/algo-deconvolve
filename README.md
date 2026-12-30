@@ -73,10 +73,10 @@ one, and with this option it comes back unchanged, with a unit impulse.
 ## Browser demo
 
 `just web-demo` builds the library to WebAssembly and serves a page at
-<http://127.0.0.1:8790> that splits a built-in synthetic recording and shows the
-estimated room. It needs Go and Python 3. Loading a recording, listening to the direct
-sound and exporting the impulse response are planned. See
-[web/README.md](web/README.md).
+<http://127.0.0.1:8790> that splits an audio file, or a built-in synthetic recording,
+shows the estimated room and offers the direct sound and the impulse response as WAV
+files. The recording stays in the browser. It needs Go and Python 3. Listening on the
+page is planned. See [web/README.md](web/README.md).
 
 ## The problem in one paragraph
 
