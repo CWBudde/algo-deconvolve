@@ -1,7 +1,8 @@
 # Browser demo
 
-A page that splits a short synthetic recording with `deconvolve.Split`, compiled
-to WebAssembly. Plain HTML, CSS and ES modules: no framework, no bundler,
+A page that splits a recording of the user, or a short synthetic one, with the
+library compiled to WebAssembly, and offers the result as WAV files. The recording
+stays in the browser: nothing is uploaded. Plain HTML, CSS and ES modules: no framework, no bundler,
 nothing from npm in the page and nothing loaded from another host.
 
 ## Run
@@ -25,47 +26,95 @@ just web-check     # web-vet, web-lint and web-test; part of just ci
   library leave out `web/wasm`, which is behind a build constraint.
 - `web-lint` runs eslint. The formatting is that of `just fmt` (treefmt with
   prettier), so npm installs no second prettier.
-- `web-test` builds the module and runs `web/test/demo.spec.js` in Chromium. Its
-  server uses port 8791 and fails if something else is on it.
-- `go test ./internal/webdemo` tests the engine without a browser.
+- `web-test` builds the module and runs `web/test/*.spec.js` in Chromium. Its
+  server uses port 8791 and fails if something else is on it. The tests make their
+  audio files themselves, and compare the page with the same module run in node.
+- `go test ./internal/webdemo ./internal/wavfile` tests the engine and the WAV files
+  without a browser.
 
 ## Files
 
 | File                       | What it does                                                    |
 | -------------------------- | --------------------------------------------------------------- |
 | `index.html`, `styles.css` | The page                                                        |
-| `app.js`                   | The button and the order of the states                          |
-| `engine.js`                | Loads the module, calls it, turns `{ error }` into an exception |
-| `view.js`                  | Writes a result into the page, with words for NaN and Infinity  |
+| `app.js`                   | The controls and the order of the states; one thing at a time   |
+| `recording.js`             | Opens an audio file: header, limit, decoding, messages          |
+| `engine.js`                | Compiles the module and runs each call in a worker of its own   |
+| `worker.js`                | The worker: one call of the module, its stages and its result   |
+| `view.js`                  | Writes recording and result into the page, with words for NaN   |
 | `wasm/main.go`             | Converts between JavaScript and Go; its comment lists the API   |
-| `../internal/webdemo`      | The engine: recording, split, summary, panics to errors         |
+| `../internal/webdemo`      | The engine: built-in recording, split by stages, summary, files |
+| `../internal/wavfile`      | Writes WAV files of 32-bit float samples                        |
 | `build-wasm.sh`            | Builds the two files below, both ignored by git                 |
-| `algo_deconvolve.wasm`     | The module: 6.1 MB, 1.6 MB gzipped                              |
+| `algo_deconvolve.wasm`     | The module: 6.5 MB, 1.7 MB gzipped                              |
 | `wasm_exec.js`             | The support code of the Go release that built the module        |
+
+`worker.js` is a module worker. `wasm_exec.js` is a classic script, but all it does is
+to set a global, so that `import` loads it as well.
+
+Go code that runs cannot be interrupted from outside, so Cancel ends the worker. Every
+split gets a new one, which takes some 40 ms because the module is compiled only once.
+That way no late result, no stopped engine and no memory of an earlier split is left:
+the memory of a WebAssembly module never shrinks.
 
 ## What the page shows
 
-The status of the room estimate (`Room.Status`), the direct-to-reverberant ratio
-of the impulse response (`Result.DRR`) and the reverberation time per octave band and
-channel (`Room.T60`), for the built-in recording: 4 s of noise bursts at 24 kHz
-in a synthetic room, two channels (`webdemo.Example`). A band without a `T60`
-says why, and a recording without a room has "no reverberation found" for its
-`DRR`.
+- **The recording**: the built-in one, 4 s of noise bursts at 24 kHz in a synthetic
+  room with two channels (`webdemo.Example`), or an audio file, opened or dropped.
+  Its name, length, sample rate and channels are shown.
+- **Two options**: `Options.Dry` and `Options.Dereverb.Amount`. As they stand at first,
+  the page returns what `Split` returns with the zero value of `Options`. Another
+  option or recording removes the result from the page.
+- **Progress** by stage, as `EstimateRoom` and `SplitRoom` start, with the time so far.
+  There is no percentage because the library does not give one.
+- **The room**: the status of the estimate (`Room.Status`), the direct-to-reverberant
+  ratio of the impulse response (`Result.DRR`) and the reverberation time per octave
+  band and channel (`Room.T60`). A band without a `T60` says why. Without a room, or
+  with `Dry`, the page says only that: single bands can have a `T60` then, but not that
+  of a room.
+- **Downloads**, WAV files of 32-bit float samples, neither clipped nor scaled:
 
-Making and splitting it takes 1.7 s in WebAssembly and 0.6 s natively (Apple
-silicon, Go 1.27.1; the split alone 1.5 s and 0.56 s), with the same numbers to
-within 1e-10. The page does not respond during that time.
+| File           | Content                                                                                                                                |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `…-direct.wav` | `Result.Direct`                                                                                                                        |
+| `…-ir.wav`     | `Result.IR`: the direct path of channel 1 of the file is 1.0 at `PreDelay[0]`                                                          |
+| `…-ir-wet.wav` | The same with the direct path of every channel set to 0, for a reverb on a send. Not offered without a room, where it would be silence |
+
+The built-in recording takes 0.9 s in Chromium (Apple M5 Pro, Go 1.27.1).
+
+## Audio files
+
+- A **WAV file** is split at its own sample rate and with exactly its samples. Its rate
+  is read from the header, and the browser decodes it at that rate. The page reads
+  samples of 8 and 16 bits itself, because Chromium scales those above zero by
+  128/127 and 32768/32767.
+- **Every other format** that the browser decodes is converted to 48 kHz, because the
+  browser does not tell the rate of the file. The page says so.
+- **Sample rates**: Chromium decodes 3 to 768 kHz, and `Split` takes that whole range.
+  Outside it the page refuses the file.
+- **One or two channels.** More are refused.
+- **At most 17 280 000 samples** over all channels, `MAX_SAMPLES` in `recording.js`:
+  3 minutes of stereo at 48 kHz. That takes 43 s and 2.2 GiB in Chromium (Apple M5
+  Pro), of the 4 GiB that a WebAssembly module can have. One channel needs more memory
+  for the same number of samples: 6 minutes at 48 kHz take 3.5 GiB, and at lower rates
+  the memory can run out within the limit. It did with 9 minutes at 32 kHz, 12 at
+  24 kHz, 18 at 16 kHz and 36 at 8 kHz, and did not with 8, 10, 16.5 and 30 minutes.
+  The page then says that the engine has stopped, and goes on with a new one.
+  A longer WAV file is refused by its header, another file by the length that the
+  browser reads from its start, before it is decoded, and again by its samples after
+  that.
 
 ## What it does not show
 
 AGENTS.md rule 7: every public layer is shown here or listed below.
 
-| Layer                                                                 | Where                                                                          |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `Split` of a recording of the user                                    | PLAN 3.2; the module takes any recording already                               |
-| `Result.Direct`, `Result.IR`, `Result.PreDelay`                       | PLAN 3.2 (download) and 3.3 (views, playback); the module returns them already |
-| `params`: `FusedBand.Confidence`                                      | PLAN 3.3, with the plot of `T60(f)`                                            |
-| `params`: the intervals, `Gap`, `ChannelDelay` and the other readings | Out of scope                                                                   |
-| `Options` (`Dry`, `Seed`, `Dereverb`) and `SplitRoom`                 | Out of scope until a plan item asks for controls; the page uses the defaults   |
-| `dereverb`, `synth` and the estimators of `params` by themselves      | Out of scope; `Split` runs them                                                |
-| `metrics`                                                             | Out of scope; it scores against a known truth                                  |
+| Layer                                                                 | Where                                                                |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `Result.Direct`, `Result.IR`: views and playback                      | PLAN 3.3; the page offers them as files                              |
+| `Result.PreDelay`                                                     | In the files, as the place of the direct path; not shown as a number |
+| `params`: `FusedBand.Confidence`                                      | PLAN 3.3, with the plot of `T60(f)`                                  |
+| `params`: the intervals, `Gap`, `ChannelDelay` and the other readings | Out of scope                                                         |
+| `Options.Seed` and the other fields of `Options.Dereverb`             | Out of scope; the page uses the defaults                             |
+| `SplitRoom` with other options for the same room                      | Out of scope; the page estimates the room again for each split       |
+| `dereverb`, `synth` and the estimators of `params` by themselves      | Out of scope; `Split` runs them                                      |
+| `metrics`                                                             | Out of scope; it scores against a known truth                        |
