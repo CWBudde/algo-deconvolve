@@ -1181,18 +1181,35 @@ strings out of it; every later phase adds its layer to it.
       everything and `web-lint` is eslint only, so that two versions of
       prettier cannot disagree. The recording has two channels because the `DRR`
       of one reads too low on such bursts, by up to 8 dB (see 2.3).
-- [ ] 3.2 `web` job runner and audio I/O — The WASM module runs in a Web Worker,
+- [x] 3.2 `web` job runner and audio I/O — The WASM module runs in a Web Worker,
       because a split takes seconds to minutes: progress events, cancel, one
       job at a time. File open and drag-and-drop with `decodeAudioData`,
       transfer of whole buffers with `js.CopyBytesToGo` / `js.CopyBytesToJS`
       (not element-wise), WAV download of `direct`, `ir` and `ir-wet`. None of
       the siblings has upload or WAV export yet.
-      To decide at the start: whether the page offers `Options` (`Dry` and
-      `Dereverb.Amount`), which `web/README.md` lists as out of scope until an
-      item asks for them, and what it shows for a band that has a `T60` although
-      no room was found (seen in 3.1 on clicks, 0.06 s at 63 Hz).
       **Reuse:** the worker pattern of `algo-mixedphase/web/design-worker.js`; the
       WAV encoder shared with 8.1.
+      **Done when:** decided (2026-12-30): the page responds during a split;
+      Cancel ends it at once and no late result appears; a WAV file is split at
+      its own rate with exactly its samples; the downloads equal the result to
+      the last bit of a float32; wrong, empty and too long files give a clear
+      message; a stopped engine is replaced. The page offers `Dry` and
+      `Dereverb.Amount`. Without a room it shows only the reason, no `T60`.
+      `ir-wet` is the IR with the direct path of every channel set to 0, timing
+      and level unchanged. The limit is 3 minutes at 48 kHz, that is 8 640 000
+      samples per channel, for one channel as for two.
+      (2026-12-30) — done (algo-deconvolve#18). Every split gets a worker of its
+      own, so that Cancel, a stopped engine and the memory of the split before
+      are one case. Progress is by stage (`EstimateRoom`, `SplitRoom`, files)
+      and leaves the public API as it is. `internal/wavfile` writes the files,
+      for 8.1 too. At the limit two channels take 43 s and 2.2 GiB in Chromium,
+      one channel up to 2.7 GiB; with twice the length one channel ran out of
+      the 4 GiB. Two real recordings (DIFFRIR) give in the page what `Split`
+      gives natively, to within 2e-8. Deviation: the page reads PCM of 8 and 16
+      bits itself, because `decodeAudioData` of Chromium scales positive samples
+      by 128/127 and 32768/32767. Other formats than WAV are converted to
+      48 kHz, because the browser does not tell their rate. Open: a second split
+      of the same recording estimates the room again, about 90 % of the time.
 - [ ] 3.3 `web` views — Waveform and spectrogram of `y` and `ŝ`; `ĥ` with its
       energy decay curve per band; `T60(f)` with the confidence band of 2.2;
       A/B playback of `y`, `ŝ`, `ŝ * ĥ` and the residual; an audition slot that
