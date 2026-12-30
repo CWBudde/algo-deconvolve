@@ -70,6 +70,14 @@ again with other options without estimating the room again. `Options.Dry`
 says that a recording holds no room: a string instrument that rings on can read as
 one, and with this option it comes back unchanged, with a unit impulse.
 
+## Browser demo
+
+`just web-demo` builds the library to WebAssembly and serves a page at
+<http://127.0.0.1:8790> that splits a built-in synthetic recording and shows the
+estimated room. It needs Go and Python 3. Loading a recording, listening to the direct
+sound and exporting the impulse response are planned. See
+[web/README.md](web/README.md).
+
 ## The problem in one paragraph
 
 A recording is `y = s * h + v`: the dry source `s` convolved with the room's
@@ -87,11 +95,6 @@ early part becomes identifiable from the cross-relation between the channels.
 3. Joint refinement with a subband decay operator and an NMF source prior.
 4. Stereo refinement of the early reflections from the cross-relation.
 5. An informed mode for the case where the dry signal is known.
-
-A browser demo (Go compiled to WebAssembly, like the
-[algo-dsp demo](https://cwbudde.github.io/algo-dsp/)) is planned on top of the
-public API: load a recording, listen to the direct sound, inspect and export the
-impulse response.
 
 Built on [algo-fft](https://github.com/cwbudde/algo-fft),
 [algo-dsp](https://github.com/cwbudde/algo-dsp),

@@ -23,6 +23,10 @@ just lint   # golangci-lint
 just fmt    # treefmt: gofumpt, gci, shfmt, prettier
 just ci     # everything CI runs
 
+just web-install   # once: npm tools and Chromium for web-check, which ci runs
+just web-demo      # build the browser demo and serve it
+just web-check     # vet, lint and browser test of the demo
+
 just corpus-fetch    # download the real test audio into testdata/external/
 just corpus-verify   # compare it with testdata/external.sha256
 ```
