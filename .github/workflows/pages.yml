@@ -1,0 +1,63 @@
+name: Deploy Web Demo to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A deployment that runs is finished; of those that wait only the newest is kept.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  # Only a page that passed its test in Chromium is published.
+  web:
+    name: Web Demo
+    uses: ./.github/workflows/test-web.yml
+
+  deploy:
+    name: Deploy
+    needs: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache-dependency-path: "**/go.sum"
+
+      - name: Build (js/wasm)
+        run: ./web/build-wasm.sh
+
+      # The page without its tests, its Go code and its README.
+      - name: Collect the page
+        run: |
+          mkdir _site
+          cp web/index.html web/*.css web/*.js web/*.wasm _site/
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload the page
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
