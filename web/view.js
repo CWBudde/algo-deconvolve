@@ -1,5 +1,5 @@
-// Writes a split into the page. This is the one place that turns its numbers
-// into text, NaN and Infinity included.
+// Writes a recording and its split into the page. This is the one place that turns
+// numbers into text, NaN and Infinity included.
 
 const byId = (id) => document.getElementById(id);
 
@@ -7,10 +7,8 @@ const byId = (id) => document.getElementById(id);
 const fixed = (x, digits) =>
   (Number(x.toFixed(digits)) + 0).toFixed(digits).replace("-", "\u2212");
 
-/** The DRR in dB. It is Infinity if no room was found. */
+/** The DRR in dB. */
 export function formatDRR(drr) {
-  if (drr === Infinity) return "no reverberation found";
-
   return Number.isFinite(drr) ? `${fixed(drr, 1)} dB` : "no estimate";
 }
 
@@ -21,6 +19,23 @@ export function formatT60(t60, status) {
 
 export function formatHz(hz) {
   return hz < 1000 ? `${hz} Hz` : `${hz / 1000} kHz`;
+}
+
+/** A length in seconds, to a tenth. */
+export function formatLength(seconds) {
+  const tenths = Math.round(10 * seconds);
+  const minutes = Math.floor(tenths / 600);
+  const rest = `${((tenths % 600) / 10).toFixed(1)} s`;
+
+  return minutes > 0 ? `${minutes} min ${rest}` : rest;
+}
+
+export function formatRate(rate) {
+  return rate < 1000 ? `${rate} Hz` : `${rate / 1000} kHz`;
+}
+
+export function formatChannels(n) {
+  return n === 1 ? "one channel" : `${n === 2 ? "two" : n} channels`;
 }
 
 function cell(tag, text, scope) {
@@ -38,8 +53,24 @@ function row(...cells) {
   return element;
 }
 
-/** Shows what algoDeconvolve.split returned. */
-export function showSplit(split) {
+// The name of a file is text of somebody else: it goes into the page as
+// textContent, never as HTML.
+
+/** Shows a recording as openRecording returns it. */
+export function showRecording({ name, sampleRate, channels, note }) {
+  byId("name").textContent = name;
+  byId("facts").textContent = [
+    formatLength(channels[0].length / sampleRate),
+    formatRate(sampleRate),
+    formatChannels(channels.length),
+  ].join(", ");
+  byId("recording").hidden = false;
+  byId("note").textContent = note;
+  byId("note").hidden = note === "";
+}
+
+/** Shows the numbers of a room. */
+function showRoom(split) {
   const names = split.ir.length === 1 ? ["T60"] : ["Channel 1", "Channel 2"];
 
   byId("status").textContent = split.status;
@@ -58,16 +89,97 @@ export function showSplit(split) {
       ),
     ),
   );
+}
+
+// The object URLs of the downloads that are shown. The browser keeps the data of
+// each until it is revoked.
+let urls = [];
+
+function download(name, bytes, text) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
+  urls.push(url);
+
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.textContent = name;
+
+  const item = document.createElement("li");
+  item.append(link, document.createElement("br"), text);
+
+  return item;
+}
+
+/**
+ * Shows what algoDeconvolve.split returned: the numbers of the room, or why there is
+ * none. dry is the option it was called with, and the names of the downloads begin
+ * with stem.
+ */
+export function showSplit(split, { dry, stem }) {
+  hideSplit();
+
+  const room = split.found && !dry;
+  byId("room").hidden = !room;
+  byId("reason").hidden = room;
+
+  if (room) {
+    showRoom(split);
+  } else {
+    byId("reason").textContent = dry
+      ? "The recording was treated as dry, as you asked: no room was taken out."
+      : `No room was found, and none was taken out. The reason: ${split.status}.`;
+  }
+
+  const { direct, ir, irWet } = split.files;
+  const items = [
+    download(
+      `${stem}-direct.wav`,
+      direct,
+      room
+        ? "The direct sound, one channel."
+        : "The first channel of the recording, unchanged.",
+    ),
+    download(
+      `${stem}-ir.wav`,
+      ir,
+      room
+        ? "The impulse response of the room, direct path included."
+        : "A single impulse, which stands for no room.",
+    ),
+  ];
+
+  if (irWet) {
+    items.push(
+      download(
+        `${stem}-ir-wet.wav`,
+        irWet,
+        "The impulse response without its direct path, for a reverb on a send.",
+      ),
+    );
+  }
+
+  byId("downloads").replaceChildren(...items);
   byId("results").hidden = false;
 }
 
 export function hideSplit() {
   byId("results").hidden = true;
+  byId("downloads").replaceChildren();
+  urls.forEach((url) => URL.revokeObjectURL(url));
+  urls = [];
+}
+
+/** Shows the whole seconds that a split has taken, or nothing. */
+export function showElapsed(seconds) {
+  // Outside the live region, which would be read out every second.
+  byId("elapsed").textContent =
+    seconds === undefined ? "" : `${Math.floor(seconds)} s`;
 }
 
 /** Sets the state line; state is loading, ready, working, done or error. */
 export function showState(state, text) {
   const line = byId("state");
   line.dataset.state = state;
-  line.textContent = text;
+  // Writing the same text again could have it read out again.
+  if (line.textContent !== text) line.textContent = text;
 }
