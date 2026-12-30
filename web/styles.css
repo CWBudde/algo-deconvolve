@@ -7,6 +7,11 @@
   --accent: #0a5ca8;
   --on-accent: #ffffff;
   --error: #a8201a;
+  /* The marks of the plots. */
+  --estimate: #0a5ca8;
+  --truth: #b8500a;
+  /* The colours of a spectrogram, from the lowest level to the highest. */
+  --levels: #ffffff, #a9cbec, #3d85c6, #0a4a8a, #071a30;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -18,11 +23,19 @@
     --accent: #7ab7f0;
     --on-accent: #10202f;
     --error: #ff9a92;
+    --estimate: #3d8fd9;
+    --truth: #d9762b;
+    --levels: #16191c, #1c3f63, #2f78b8, #8cc0ee, #f7fbff;
   }
 }
 
 * {
   box-sizing: border-box;
+}
+
+/* Also where a rule below sets another display. */
+[hidden] {
+  display: none !important;
 }
 
 body {
@@ -218,6 +231,91 @@ th:first-child {
 
 tbody th {
   font-weight: normal;
+}
+
+h3 {
+  margin: 1.75rem 0 0.25rem;
+  font-size: 1rem;
+}
+
+.control {
+  margin: 1.5rem 0 0;
+}
+
+select {
+  margin-left: 0.25rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--quiet);
+  border-radius: 4px;
+  color: var(--text);
+  background: var(--page);
+  font: inherit;
+}
+
+figure {
+  margin: 0.5rem 0 0;
+}
+
+figcaption {
+  color: var(--quiet);
+}
+
+/* plots.js reads the size and the font. */
+canvas {
+  display: block;
+  width: 100%;
+  height: 14rem;
+  font-size: 0.75rem;
+}
+
+canvas.spectrogram {
+  height: 18rem;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legend li::before {
+  display: inline-block;
+  width: 1.5rem;
+  margin-right: 0.5rem;
+  vertical-align: middle;
+  content: "";
+}
+
+.legend .line::before {
+  border-top: 2px solid var(--estimate);
+}
+
+.legend .dashes::before {
+  border-top: 2px dashed var(--truth);
+}
+
+.legend .thin::before {
+  border-top: 1px solid var(--truth);
+}
+
+.legend .area::before {
+  height: 0.75rem;
+  background: var(--estimate);
+}
+
+.legend .point::before,
+.legend .hollow::before {
+  width: 0.6rem;
+  height: 0.6rem;
+  border: 2px solid var(--estimate);
+  border-radius: 50%;
+}
+
+.legend .point::before {
+  background: var(--estimate);
 }
 
 #downloads {

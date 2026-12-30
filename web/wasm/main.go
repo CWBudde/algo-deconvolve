@@ -7,23 +7,38 @@
 // it runs in a page and in a worker:
 //
 //	algoDeconvolve.example()
-//	  -> { sampleRate, channels }
-//	algoDeconvolve.split({ sampleRate, channels }, { dry, amount }, onStage)
-//	  -> { sampleRate, direct, ir, preDelay, drr, status, found, bands, files }
+//	  -> { sampleRate, channels, builtIn }
+//	algoDeconvolve.split({ sampleRate, channels, builtIn }, { dry, amount }, onStage)
+//	  -> { sampleRate, direct, ir, preDelay, drr, status, found, bands, files, plots, truth }
 //
 // example returns the built-in recording, and split takes any recording: one or two
 // channels of equal length, each a Float32Array. direct is a Float32Array, and ir
 // holds one per channel, normalised as deconvolve.Result says (definition A of
 // docs/research.md §3): the direct path of channel 0 is exactly 1.0 at preDelay[0].
-// drr is in dB. bands is an array of { hz, t60, status }, low to high, where t60 (in
-// seconds) and status are arrays with one element per channel. files holds WAV files,
-// each a Uint8Array: direct, ir and, if a room was taken out, irWet, which is ir with
-// its direct paths set to 0 (webdemo.Files).
+// drr is in dB. bands is an array of { hz, t60, decays, distribution, status }, low to
+// high, whose fields but hz are arrays with one element per channel: t60 is in seconds,
+// and so are the two estimates that it comes from (webdemo.Band). files holds WAV
+// files, each a Uint8Array: direct, ir and, if a room was taken out, irWet, which is ir
+// with its direct paths set to 0 (webdemo.Files).
+//
+// plots holds what the page draws (webdemo.Plots, where each number is explained), with
+// every array of numbers a Float32Array:
+//
+//	{ seconds, peak, recording, grid, direct, response }
+//	recording: [{ min, max, levels }], one per channel; direct is one such object
+//	grid: { columns, rows, step, low, high, range }
+//	response: { seconds, levelStep, decayStep, floor, channels: [{ levels, decay }] }
+//
+// where decay is an array with one curve per band. Without a room there is neither
+// direct nor response. truth is { t60, channels }, with t60 per band and channels as in
+// response. It is there only if a room was taken out and builtIn is true, by which the
+// caller says that the recording is the one of example; with another one that is an
+// error.
 //
 // The second and the third argument of split, and both fields of the second, can be
 // left out. dry is deconvolve.Options.Dry and amount, from 0 to 1, is
 // dereverb.Options.Amount. onStage is called during the call with the name of each
-// stage as it starts: "room", "split" and "files" (webdemo.Stage). If it throws, the
+// stage as it starts: "room", "split", "files" and "plots" (webdemo.Stage). If it throws, the
 // split ends with an error.
 //
 // Numbers without a value stay NaN (the T60 of a band without an estimate) or
@@ -80,6 +95,7 @@ func example([]js.Value) (js.Value, error) {
 	return js.ValueOf(map[string]any{
 		"sampleRate": rec.SampleRate,
 		"channels":   float32Arrays(rec.Channels),
+		"builtIn":    true,
 	}), nil
 }
 
@@ -104,7 +120,25 @@ func split(args []js.Value) (js.Value, error) {
 		return js.Undefined(), err
 	}
 
-	return js.ValueOf(map[string]any{
+	if progress != nil {
+		progress(webdemo.StagePlots)
+	}
+
+	var truth *webdemo.Truth
+
+	if args[0].Get("builtIn").Truthy() {
+		truth, err = webdemo.ExampleTruth(rec)
+		if err != nil {
+			return js.Undefined(), err
+		}
+	}
+
+	p, err := webdemo.Plot(rec, out.Split, truth)
+	if err != nil {
+		return js.Undefined(), err
+	}
+
+	result := map[string]any{
 		"sampleRate": out.Split.SampleRate,
 		"direct":     float32Array(out.Split.Direct),
 		"ir":         float32Arrays(out.Split.IR),
@@ -114,7 +148,14 @@ func split(args []js.Value) (js.Value, error) {
 		"found":      out.Summary.Found,
 		"bands":      bands(out.Summary.Bands),
 		"files":      files(out.Files),
-	}), nil
+		"plots":      plots(p),
+	}
+
+	if p.Truth != nil {
+		result["truth"] = map[string]any{"t60": array(truth.T60), "channels": responses(p.Truth)}
+	}
+
+	return js.ValueOf(result), nil
 }
 
 // recording converts the first argument of split. What it does not check itself, such
@@ -254,7 +295,50 @@ func array[T any](x []T) []any {
 func bands(x []webdemo.Band) []any {
 	out := make([]any, len(x))
 	for i, b := range x {
-		out[i] = map[string]any{"hz": b.Hz, "t60": array(b.T60), "status": array(b.Status)}
+		out[i] = map[string]any{
+			"hz": b.Hz, "t60": array(b.T60), "decays": array(b.Decays),
+			"distribution": array(b.Distribution), "status": array(b.Status),
+		}
+	}
+
+	return out
+}
+
+func plots(p *webdemo.Plots) map[string]any {
+	recording := make([]any, len(p.Recording))
+	for c, s := range p.Recording {
+		recording[c] = signal(s)
+	}
+
+	out := map[string]any{
+		"seconds":   p.Seconds,
+		"peak":      p.Peak,
+		"recording": recording,
+		"grid": map[string]any{
+			"columns": p.Grid.Columns, "rows": p.Grid.Rows, "step": p.Grid.Step,
+			"low": p.Grid.LowHz, "high": p.Grid.HighHz, "range": p.Grid.RangeDB,
+		},
+	}
+
+	if p.Direct != nil {
+		out["direct"] = signal(*p.Direct)
+		out["response"] = map[string]any{
+			"seconds": p.ResponseSeconds, "levelStep": p.LevelStep, "decayStep": p.DecayStep,
+			"floor": webdemo.ResponseFloorDB, "channels": responses(p.Estimate),
+		}
+	}
+
+	return out
+}
+
+func signal(s webdemo.Signal) map[string]any {
+	return map[string]any{"min": float32Array(s.Min), "max": float32Array(s.Max), "levels": float32Array(s.Levels)}
+}
+
+func responses(x []webdemo.Response) []any {
+	out := make([]any, len(x))
+	for c, r := range x {
+		out[c] = map[string]any{"levels": float32Array(r.Levels), "decay": float32Arrays(r.Decay)}
 	}
 
 	return out

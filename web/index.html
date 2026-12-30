@@ -98,6 +98,104 @@
             <tbody id="bands"></tbody>
           </table>
         </div>
+
+        <p class="control" id="channel-control">
+          <label for="channel">Channel in the plots</label>
+          <select id="channel" autocomplete="off"></select>
+        </p>
+
+        <div data-needs="room">
+          <h3>Reverberation time</h3>
+          <figure>
+            <ul class="legend">
+              <li class="point">T60, with a bar between the two estimates</li>
+              <li class="hollow">T60 from one estimate only</li>
+              <li class="dashes" data-needs="truth">True T60</li>
+            </ul>
+            <canvas id="t60-plot" role="img"></canvas>
+            <figcaption>
+              The bar shows the agreement of the two estimates that a T60 comes
+              from: the shorter it is, the better they agree.
+            </figcaption>
+          </figure>
+
+          <h3>Energy decay curve</h3>
+          <p class="control">
+            <label for="band">Octave band</label>
+            <select id="band" autocomplete="off"></select>
+          </p>
+          <figure>
+            <ul class="legend" data-needs="truth">
+              <li class="line">Estimate</li>
+              <li class="dashes">Truth</li>
+            </ul>
+            <canvas id="decay-plot" role="img"></canvas>
+            <figcaption>
+              The energy of the impulse response that is still to come: after a
+              first step, which is the direct sound, it should fall in a
+              straight line, by 60 dB within the T60.
+            </figcaption>
+          </figure>
+
+          <h3>Impulse response</h3>
+          <figure>
+            <ul class="legend" data-needs="truth">
+              <li class="area">Estimate</li>
+              <li class="thin">Truth</li>
+            </ul>
+            <canvas id="response-plot" role="img"></canvas>
+            <figcaption>
+              The direct path stands at 0 s, and the reverberation after it is
+              noise with the decay that was estimated.
+              <span data-needs="truth"
+                >It does not match the true response sample by sample, while the
+                decay curves should match.</span
+              >
+            </figcaption>
+          </figure>
+        </div>
+
+        <h2>Recording<span data-needs="room"> and direct sound</span></h2>
+        <h3>Waveforms</h3>
+        <figure>
+          <canvas id="recording-wave" role="img"></canvas>
+          <figcaption>
+            The recording: look at the pauses, where the reverberation is on its
+            own.
+          </figcaption>
+        </figure>
+        <figure data-needs="room">
+          <canvas id="direct-wave" role="img"></canvas>
+          <figcaption>
+            The direct sound on the same axes: the pauses should be quieter. It
+            is one signal for all channels, taken from channel 1.
+          </figcaption>
+        </figure>
+        <h3>Spectrograms</h3>
+        <figure>
+          <canvas
+            id="recording-spectrogram"
+            class="spectrogram"
+            role="img"
+          ></canvas>
+          <figcaption>
+            The recording: look at how the sounds end, because reverberation
+            draws them out to the right. 0 dB is the loudest spot of the
+            recording.
+          </figcaption>
+        </figure>
+        <figure data-needs="room">
+          <canvas
+            id="direct-spectrogram"
+            class="spectrogram"
+            role="img"
+          ></canvas>
+          <figcaption>
+            The direct sound with the same axes and colours: the sounds should
+            end sooner.
+          </figcaption>
+        </figure>
+
         <h2>Downloads</h2>
         <p class="quiet">WAV files of 32-bit float samples, not normalised.</p>
         <ul id="downloads"></ul>

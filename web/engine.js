@@ -74,23 +74,31 @@ function start(module, name, args, transfer, onStage) {
   return { result, cancel };
 }
 
-/** Returns the built-in recording, { sampleRate, channels }. */
+/**
+ * Returns the built-in recording, { sampleRate, channels, builtIn }. By builtIn the
+ * engine knows that it has the true room to draw as well.
+ */
 export function example(module) {
   return start(module, "example", [], [], () => {}).result;
 }
 
 /**
  * Starts a split and returns { result, cancel }. onStage is called with "room",
- * "split" and "files" as these begin. The recording stays as it is: a copy goes to
+ * "split", "files" and "plots" as these begin. The recording stays as it is: a copy goes to
  * the worker, so that it can be split again.
  */
-export function split(module, { sampleRate, channels }, options, onStage) {
+export function split(
+  module,
+  { sampleRate, channels, builtIn = false },
+  options,
+  onStage,
+) {
   const copies = channels.map((x) => x.slice());
 
   return start(
     module,
     "split",
-    [{ sampleRate, channels: copies }, options],
+    [{ sampleRate, channels: copies, builtIn }, options],
     copies.map((x) => x.buffer),
     onStage,
   );
