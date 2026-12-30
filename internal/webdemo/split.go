@@ -54,6 +54,11 @@ type Band struct {
 	// there is none. Without a room estimate a band can still have one, of
 	// decays that are not those of a room.
 	T60 []float64
+	// Decays and Distribution are the two estimates that T60 comes from, in
+	// seconds per channel: that of the free decays and that of the distribution of
+	// the slopes (params.FusedBand). Each is NaN where it does not exist. T60 lies
+	// between the two, or equals the only one.
+	Decays, Distribution []float64
 	// Status says per channel why there is no T60, or "ok".
 	Status []string
 }
@@ -106,6 +111,8 @@ func summarise(res *deconvolve.Result) Summary {
 			}
 
 			s.Bands[i].T60 = append(s.Bands[i].T60, b.T60)
+			s.Bands[i].Decays = append(s.Bands[i].Decays, b.Decays.T60)
+			s.Bands[i].Distribution = append(s.Bands[i].Distribution, b.Distribution.T60)
 			s.Bands[i].Status = append(s.Bands[i].Status, b.Status.String())
 		}
 	}
