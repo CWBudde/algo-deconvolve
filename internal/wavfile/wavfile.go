@@ -92,6 +92,12 @@ func Write(w io.WriteSeeker, sampleRate int, channels [][]float64) error {
 
 // Encode returns the file that Write writes.
 func Encode(sampleRate int, channels [][]float64) ([]byte, error) {
+	// Before the memory is allocated, whose size check bounds.
+	err := check(sampleRate, channels)
+	if err != nil {
+		return nil, err
+	}
+
 	size := headerSize
 	for _, x := range channels {
 		size += bytesPerSample * len(x)
@@ -99,7 +105,7 @@ func Encode(sampleRate int, channels [][]float64) ([]byte, error) {
 
 	m := &memory{data: make([]byte, 0, size)}
 
-	err := Write(m, sampleRate, channels)
+	err = Write(m, sampleRate, channels)
 	if err != nil {
 		return nil, err
 	}

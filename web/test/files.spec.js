@@ -337,6 +337,63 @@ test("refuses what it cannot split and splits after it", async ({ page }) => {
   await expectResult(page, "song", { sampleRate: 44100, channels: exact });
 });
 
+test("refuses a large file and one whose length the browser does not read", async ({
+  page,
+}) => {
+  await open(page);
+
+  // A short recording behind 200 MB of something else. The file is made in the page
+  // because Playwright hands over at most 50 MB.
+  const header = wavFile(48000, [new Float32Array(480)]);
+  const choose = (name, parts) =>
+    page.evaluate(
+      ([name, head, junk, tail]) => {
+        const files = new DataTransfer();
+        files.items.add(
+          new File(
+            [new Uint8Array(head), new Uint8Array(junk), new Uint8Array(tail)],
+            name,
+          ),
+        );
+        const input = document.getElementById("file");
+        input.files = files.files;
+        input.dispatchEvent(new Event("change"));
+      },
+      [name, ...parts],
+    );
+  const junk = Buffer.alloc(8);
+  junk.write("JUNK");
+  junk.writeUInt32LE(200_000_000, 4);
+  await choose("junk.wav", [
+    [...header.subarray(0, 12), ...junk],
+    200_000_000,
+    [...header.subarray(12)],
+  ]);
+  await expect(state(page)).toHaveText(
+    "Error: The file has 201 MB. The limit is 200 MB.",
+  );
+
+  // A browser that never says how long a file is.
+  await page.clock.install();
+  await page.evaluate(() => {
+    globalThis.Audio = class extends EventTarget {
+      removeAttribute() {}
+    };
+  });
+  // Not with openFile, which waits for the end of it.
+  await page.locator("#file").setInputFiles({
+    name: "stalled.flac",
+    mimeType: "",
+    buffer: flacFile(48000, 1, 1),
+  });
+  await expect(state(page)).toHaveText("Reading the file.");
+  await page.clock.runFor(11_000);
+  await expect(state(page)).toHaveText(
+    "Error: The browser did not read the file in time.",
+  );
+  await expect(page.locator("#file")).not.toHaveAttribute("aria-disabled");
+});
+
 test("reads WAV files whose header gives no length or a wrong one", async ({
   page,
 }) => {

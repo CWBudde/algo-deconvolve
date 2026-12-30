@@ -8,6 +8,15 @@ import { formatChannels, formatLength, formatRate } from "./view.js";
  */
 export const MAX_FRAMES = 8_640_000;
 
+/**
+ * The largest file that is read, in bytes: it is in memory as a whole while it is
+ * decoded. The longest recording takes 138 MB with two channels of 64 bits.
+ */
+export const MAX_BYTES = 200_000_000;
+
+/** How long the page waits for the browser to read the length of a file, in ms. */
+const LENGTH_TIMEOUT = 10_000;
+
 /** The rate at which a file is decoded whose own rate the page does not know. */
 const DECODE_RATE = 48_000;
 
@@ -205,14 +214,20 @@ async function openOther(file) {
 
 /**
  * Returns the length in seconds that the browser reads from the start of the file,
- * or NaN if the file does not say, or says 0, or cannot be played.
+ * or NaN if the file does not say, or says 0, or cannot be played. Rejects if the
+ * browser gives no answer.
  */
 async function durationOf(file) {
   const url = URL.createObjectURL(file);
   const audio = new Audio();
+  let timer;
 
   try {
-    return await new Promise((resolve) => {
+    return await new Promise((resolve, reject) => {
+      timer = setTimeout(
+        () => reject(new Error("The browser did not read the file in time.")),
+        LENGTH_TIMEOUT,
+      );
       audio.onloadedmetadata = () =>
         resolve(
           audio.duration > 0 && audio.duration < Infinity
@@ -224,6 +239,8 @@ async function durationOf(file) {
       audio.src = url;
     });
   } finally {
+    clearTimeout(timer);
+    audio.onloadedmetadata = null;
     audio.onerror = null;
     audio.removeAttribute("src");
     URL.revokeObjectURL(url);
@@ -232,6 +249,12 @@ async function durationOf(file) {
 
 /** Decodes the file at the sample rate of the context. */
 async function decode(file, context) {
+  if (file.size > MAX_BYTES) {
+    throw new Error(
+      `The file has ${Math.ceil(file.size / 1e6)} MB. The limit is ${MAX_BYTES / 1e6} MB.`,
+    );
+  }
+
   const bytes = await reading(() => file.arrayBuffer());
 
   let buffer;
