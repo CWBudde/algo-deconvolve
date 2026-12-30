@@ -1,6 +1,7 @@
 // Package webdemo is the engine of the browser demo in web/ (PLAN Phase 3): the
-// built-in recording, the call of deconvolve.Split, the summary that the page
-// shows, and the step that turns a panic into an error.
+// built-in recording, deconvolve.Split step by step so that the page can show how far
+// it is, the summary that the page shows, the split as WAV files, and the step that
+// turns a panic into an error.
 //
 // It does not import syscall/js, so that it is compiled and tested on every
 // platform. web/wasm converts between its types and those of JavaScript and does

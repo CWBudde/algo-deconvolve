@@ -10,6 +10,7 @@ import (
 	"time"
 
 	deconvolve "github.com/cwbudde/algo-deconvolve"
+	"github.com/cwbudde/algo-deconvolve/dereverb"
 	"github.com/cwbudde/algo-deconvolve/params"
 )
 
@@ -27,12 +28,17 @@ func example(t *testing.T, channels int) Recording {
 func split(t *testing.T, rec Recording) *Output {
 	t.Helper()
 
-	out, err := Split(rec)
+	out, err := Split(rec, deconvolve.Options{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	return out
+}
+
+// amount returns the options with this amount of suppression.
+func amount(v float64) deconvolve.Options {
+	return deconvolve.Options{Dereverb: dereverb.Options{Amount: &v}}
 }
 
 // sameBits reports whether a and b hold the same bits, so that NaN equals NaN.
@@ -132,6 +138,63 @@ func TestSplitIsDeconvolveSplit(t *testing.T) {
 
 		if !sameChannels(rec.Channels, example(t, channels).Channels) {
 			t.Errorf("%d channels: the recording was changed", channels)
+		}
+	}
+}
+
+// TestStagedSplitIsDeconvolveSplit is the same for the options that the page
+// offers. The page always gives an amount, so that of 1 is compared with the
+// options of the zero value.
+func TestStagedSplitIsDeconvolveSplit(t *testing.T) {
+	t.Parallel()
+
+	rec := example(t, 2)
+
+	for name, tc := range map[string]struct{ page, library deconvolve.Options }{
+		"defaults of the page": {amount(1), deconvolve.Options{}},
+		"amount 0.5":           {amount(0.5), amount(0.5)},
+		"amount 0":             {amount(0), amount(0)},
+		"dry":                  {deconvolve.Options{Dry: true}, deconvolve.Options{Dry: true}},
+	} {
+		want, err := deconvolve.Split(rec.Channels, rec.SampleRate, tc.library)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var stages []Stage
+
+		got, err := Split(rec, tc.page, func(s Stage) { stages = append(stages, s) })
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		checkSameSplit(t, got.Split, want)
+
+		if !slices.Equal(stages, []Stage{StageRoom, StageSplit, StageFiles}) {
+			t.Errorf("%s: the stages are %q", name, stages)
+		}
+
+		if name == "amount 0.5" && sameBits(want.Direct, split(t, rec).Split.Direct) {
+			t.Error("an amount of 0.5 is without effect, so that this test shows nothing")
+		}
+	}
+}
+
+// TestOptionErrors shows that an option out of range is an error, with Dry too.
+func TestOptionErrors(t *testing.T) {
+	t.Parallel()
+
+	rec := example(t, 1)
+
+	for _, v := range []float64{-0.01, 1.01, math.NaN(), math.Inf(1)} {
+		for _, dry := range []bool{false, true} {
+			opts := amount(v)
+			opts.Dry = dry
+
+			out, err := Split(rec, opts, nil)
+			if out != nil || !errors.Is(err, dereverb.ErrOption) {
+				t.Errorf("amount %g, dry %t: %v, %v", v, dry, out, err)
+			}
 		}
 	}
 }
@@ -245,7 +308,7 @@ func TestSplitErrors(t *testing.T) {
 		"unequal lengths": {Recording{exampleRate, [][]float64{long, long[1:]}}, params.ErrChannels},
 		"NaN":             {Recording{exampleRate, [][]float64{append([]float64{math.NaN()}, long...)}}, params.ErrNonFinite},
 	} {
-		out, err := Split(tc.rec)
+		out, err := Split(tc.rec, deconvolve.Options{}, nil)
 		if out != nil || !errors.Is(err, tc.want) {
 			t.Errorf("%s: %v, %v", name, out, err)
 		}
@@ -255,7 +318,7 @@ func TestSplitErrors(t *testing.T) {
 		"too short":      {exampleRate, [][]float64{long[:10]}},
 		"no sample rate": {0, [][]float64{long}},
 	} {
-		out, err := Split(rec)
+		out, err := Split(rec, deconvolve.Options{}, nil)
 		if out != nil || err == nil {
 			t.Errorf("%s: %v, %v", name, out, err)
 		}
@@ -287,7 +350,7 @@ func TestGuard(t *testing.T) {
 
 	rec := example(t, 1)
 
-	kept, err := Guard(func() (*Output, error) { return Split(rec) })
+	kept, err := Guard(func() (*Output, error) { return Split(rec, deconvolve.Options{}, nil) })
 	if err != nil || !kept.Summary.Found {
 		t.Errorf("a split after a panic: %v", err)
 	}

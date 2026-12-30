@@ -8,15 +8,23 @@
 //
 //	algoDeconvolve.example()
 //	  -> { sampleRate, channels }
-//	algoDeconvolve.split({ sampleRate, channels })
-//	  -> { sampleRate, direct, ir, preDelay, drr, status, found, bands }
+//	algoDeconvolve.split({ sampleRate, channels }, { dry, amount }, onStage)
+//	  -> { sampleRate, direct, ir, preDelay, drr, status, found, bands, files }
 //
 // example returns the built-in recording, and split takes any recording: one or two
 // channels of equal length, each a Float32Array. direct is a Float32Array, and ir
 // holds one per channel, normalised as deconvolve.Result says (definition A of
 // docs/research.md §3): the direct path of channel 0 is exactly 1.0 at preDelay[0].
 // drr is in dB. bands is an array of { hz, t60, status }, low to high, where t60 (in
-// seconds) and status are arrays with one element per channel.
+// seconds) and status are arrays with one element per channel. files holds WAV files,
+// each a Uint8Array: direct, ir and, if a room was taken out, irWet, which is ir with
+// its direct paths set to 0 (webdemo.Files).
+//
+// The second and the third argument of split, and both fields of the second, can be
+// left out. dry is deconvolve.Options.Dry and amount, from 0 to 1, is
+// dereverb.Options.Amount. onStage is called during the call with the name of each
+// stage as it starts: "room", "split" and "files" (webdemo.Stage). If it throws, the
+// split ends with an error.
 //
 // Numbers without a value stay NaN (the T60 of a band without an estimate) or
 // Infinity (the DRR without a room); see package webdemo.
@@ -36,6 +44,7 @@ import (
 	"math"
 	"syscall/js"
 
+	deconvolve "github.com/cwbudde/algo-deconvolve"
 	"github.com/cwbudde/algo-deconvolve/internal/webdemo"
 )
 
@@ -80,7 +89,17 @@ func split(args []js.Value) (js.Value, error) {
 		return js.Undefined(), err
 	}
 
-	out, err := webdemo.Split(rec)
+	opts, err := options(args)
+	if err != nil {
+		return js.Undefined(), err
+	}
+
+	progress, err := onStage(args)
+	if err != nil {
+		return js.Undefined(), err
+	}
+
+	out, err := webdemo.Split(rec, opts, progress)
 	if err != nil {
 		return js.Undefined(), err
 	}
@@ -94,16 +113,17 @@ func split(args []js.Value) (js.Value, error) {
 		"status":     out.Summary.Status,
 		"found":      out.Summary.Found,
 		"bands":      bands(out.Summary.Bands),
+		"files":      files(out.Files),
 	}), nil
 }
 
-// recording converts the argument of split. What it does not check itself, such
+// recording converts the first argument of split. What it does not check itself, such
 // as the lengths and the range of the sample rate, deconvolve.Split does.
 func recording(args []js.Value) (webdemo.Recording, error) {
 	var rec webdemo.Recording
 
-	if len(args) != 1 || args[0].Type() != js.TypeObject {
-		return rec, errors.New("split needs one argument, { sampleRate, channels }")
+	if len(args) < 1 || args[0].Type() != js.TypeObject {
+		return rec, errors.New("split needs a recording, { sampleRate, channels }")
 	}
 
 	rate := args[0].Get("sampleRate")
@@ -137,6 +157,53 @@ func recording(args []js.Value) (webdemo.Recording, error) {
 	return rec, nil
 }
 
+// options converts the second argument of split. The range of amount is checked by
+// deconvolve.SplitRoom.
+func options(args []js.Value) (deconvolve.Options, error) {
+	var opts deconvolve.Options
+
+	if len(args) < 2 || args[1].IsUndefined() {
+		return opts, nil
+	}
+
+	if args[1].Type() != js.TypeObject {
+		return opts, errors.New("the options must be an object, { dry, amount }")
+	}
+
+	switch dry := args[1].Get("dry"); dry.Type() {
+	case js.TypeUndefined:
+	case js.TypeBoolean:
+		opts.Dry = dry.Bool()
+	default:
+		return opts, errors.New("dry must be true or false")
+	}
+
+	switch amount := args[1].Get("amount"); amount.Type() {
+	case js.TypeUndefined:
+	case js.TypeNumber:
+		v := amount.Float()
+		opts.Dereverb.Amount = &v
+	default:
+		return opts, errors.New("amount must be a number")
+	}
+
+	return opts, nil
+}
+
+// onStage converts the third argument of split. An exception in the function of
+// JavaScript is a panic here, which export makes an error of.
+func onStage(args []js.Value) (func(webdemo.Stage), error) {
+	if len(args) < 3 || args[2].IsUndefined() {
+		return nil, nil
+	}
+
+	if args[2].Type() != js.TypeFunction {
+		return nil, errors.New("onStage must be a function")
+	}
+
+	return func(s webdemo.Stage) { args[2].Invoke(string(s)) }, nil
+}
+
 // bytesOf returns a Uint8Array on the memory of the typed array x.
 func bytesOf(x js.Value) js.Value {
 	return js.Global().Get("Uint8Array").New(x.Get("buffer"), x.Get("byteOffset"), x.Get("byteLength"))
@@ -145,6 +212,22 @@ func bytesOf(x js.Value) js.Value {
 func float32Array(x []float64) js.Value {
 	out := js.Global().Get("Float32Array").New(len(x))
 	js.CopyBytesToJS(bytesOf(out), webdemo.EncodeSamples(x))
+
+	return out
+}
+
+func uint8Array(b []byte) js.Value {
+	out := js.Global().Get("Uint8Array").New(len(b))
+	js.CopyBytesToJS(out, b)
+
+	return out
+}
+
+func files(f webdemo.Files) map[string]any {
+	out := map[string]any{"direct": uint8Array(f.Direct), "ir": uint8Array(f.IR)}
+	if f.IRWet != nil {
+		out["irWet"] = uint8Array(f.IRWet)
+	}
 
 	return out
 }
