@@ -8,21 +8,36 @@ import (
 	"github.com/cwbudde/algo-deconvolve/params"
 )
 
+// Stage is a step of Split that takes a noticeable time.
+type Stage string
+
+const (
+	// StageRoom is params.EstimateRoom, which takes most of the time.
+	StageRoom Stage = "room"
+	// StageSplit is deconvolve.SplitRoom.
+	StageSplit Stage = "split"
+	// StageFiles is the writing of the WAV files.
+	StageFiles Stage = "files"
+)
+
 // Output is a split recording and what the page says about it.
 type Output struct {
-	// Split is what deconvolve.Split returned, unchanged. Its impulse responses
+	// Split is what deconvolve.Split returns, unchanged. Its impulse responses
 	// follow definition A of docs/research.md §3: the direct path of channel 0
 	// is exactly 1.0 at PreDelay[0].
 	Split *deconvolve.Result
 	// Summary holds the numbers of the page.
 	Summary Summary
+	// Files holds the split as WAV files.
+	Files Files
 }
 
 // Summary holds the numbers that the page shows.
 type Summary struct {
 	// Status is the status of the room estimate: "ok", or why there is none.
 	Status string
-	// Found says whether there is a room estimate (params.StatusOK).
+	// Found says whether there is a room estimate (params.StatusOK). With
+	// deconvolve.Options.Dry there can be one that the split set aside.
 	Found bool
 	// DRR is deconvolve.Result.DRR, the direct-to-reverberant ratio in dB of the
 	// impulse response. It is +Inf without a room.
@@ -43,16 +58,37 @@ type Band struct {
 	Status []string
 }
 
-// Split splits a recording with deconvolve.Split and its default options. It
-// takes any recording that deconvolve.Split takes, returns its errors and does
-// not change rec.
-func Split(rec Recording) (*Output, error) {
-	res, err := deconvolve.Split(rec.Channels, rec.SampleRate, deconvolve.Options{})
+// Split splits a recording as deconvolve.Split does, with the same result bit for
+// bit, and calls progress, which may be nil, with each stage before it starts: it
+// takes the two steps of deconvolve.Split one by one. It returns the errors of
+// deconvolve.Split and does not change rec.
+func Split(rec Recording, opts deconvolve.Options, progress func(Stage)) (*Output, error) {
+	if progress == nil {
+		progress = func(Stage) {}
+	}
+
+	progress(StageRoom)
+
+	room, err := params.EstimateRoom(rec.Channels, rec.SampleRate, params.T60Options{})
 	if err != nil {
 		return nil, fmt.Errorf("webdemo: %w", err)
 	}
 
-	return &Output{Split: res, Summary: summarise(res)}, nil
+	progress(StageSplit)
+
+	res, err := deconvolve.SplitRoom(rec.Channels, rec.SampleRate, room, opts)
+	if err != nil {
+		return nil, fmt.Errorf("webdemo: %w", err)
+	}
+
+	progress(StageFiles)
+
+	files, err := encode(res)
+	if err != nil {
+		return nil, err
+	}
+
+	return &Output{Split: res, Summary: summarise(res), Files: *files}, nil
 }
 
 // summarise returns the numbers of the page for res.
