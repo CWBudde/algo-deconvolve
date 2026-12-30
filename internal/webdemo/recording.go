@@ -2,6 +2,7 @@ package webdemo
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/cwbudde/algo-deconvolve/synth"
 	"github.com/cwbudde/algo-dsp/dsp/conv"
@@ -55,12 +56,9 @@ type Recording struct {
 // Every sample is a float32 value, so that it is the same after the way through a
 // Float32Array. Equal calls give equal samples.
 func Example(channels int) (*Recording, error) {
-	h, err := synth.Synthesize(
-		synth.Params{SampleRate: exampleRate, T60: exampleT60(), DRR: exampleDRR},
-		synth.Options{Channels: channels, Seed: exampleSeed, Calibration: synth.NoCalibration},
-	)
+	h, err := exampleRoom(channels)
 	if err != nil {
-		return nil, fmt.Errorf("webdemo: the room of the built-in recording: %w", err)
+		return nil, err
 	}
 
 	dry, err := bursts()
@@ -90,6 +88,45 @@ func Example(channels int) (*Recording, error) {
 	}
 
 	return rec, nil
+}
+
+// exampleRoom returns the impulse response of the built-in recording.
+func exampleRoom(channels int) (*synth.IR, error) {
+	h, err := synth.Synthesize(
+		synth.Params{SampleRate: exampleRate, T60: exampleT60(), DRR: exampleDRR},
+		synth.Options{Channels: channels, Seed: exampleSeed, Calibration: synth.NoCalibration},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("webdemo: the room of the built-in recording: %w", err)
+	}
+
+	return h, nil
+}
+
+// ExampleTruth returns the room that the built-in recording was made in. rec has to be
+// that recording, as Example returns it, so that its room is never taken for that of
+// another one: anything else gives ErrTruth.
+func ExampleTruth(rec Recording) (*Truth, error) {
+	want, err := Example(len(rec.Channels))
+	if err != nil {
+		return nil, err
+	}
+
+	if rec.SampleRate != want.SampleRate || !slices.EqualFunc(rec.Channels, want.Channels, slices.Equal) {
+		return nil, fmt.Errorf("%w: it is not the built-in one", ErrTruth)
+	}
+
+	h, err := exampleRoom(len(rec.Channels))
+	if err != nil {
+		return nil, err
+	}
+
+	truth := &Truth{IR: h.Channels, T60: exampleT60()}
+	for range h.Channels {
+		truth.PreDelay = append(truth.PreDelay, h.PreDelay)
+	}
+
+	return truth, nil
 }
 
 // bursts returns the dry source of the built-in recording.
