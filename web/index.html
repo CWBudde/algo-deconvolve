@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>algo-deconvolve demo</title>
+    <!-- No icon, and no request for one either. -->
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="styles.css" />
+    <!-- wasm_exec.js is the only classic script: it sets the global Go. -->
+    <script src="wasm_exec.js" defer></script>
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>algo-deconvolve</h1>
+      <p>
+        This Go library splits a recording made in a room into the direct sound
+        and an impulse response of the room. It knows neither in advance and
+        estimates the room from the recording alone.
+      </p>
+
+      <h2>Built-in recording</h2>
+      <p>
+        Four seconds of short noise bursts in a synthetic room, two channels.
+        The split runs in this browser.
+      </p>
+      <button type="button" id="split" disabled>Split the recording</button>
+      <p id="state" role="status" data-state="loading">
+        Loading the WebAssembly module.
+      </p>
+      <noscript><p>This page needs JavaScript and WebAssembly.</p></noscript>
+
+      <section id="results" aria-labelledby="results-title" hidden>
+        <h2 id="results-title">Estimated room</h2>
+        <dl>
+          <div>
+            <dt>Status of the estimate</dt>
+            <dd id="status"></dd>
+          </div>
+          <div>
+            <dt>Direct-to-reverberant ratio (DRR)</dt>
+            <dd id="drr"></dd>
+          </div>
+        </dl>
+        <table>
+          <caption>
+            Reverberation time (T60) per octave band
+          </caption>
+          <thead id="bands-head"></thead>
+          <tbody id="bands"></tbody>
+        </table>
+      </section>
+    </main>
+    <footer>
+      <a href="https://github.com/cwbudde/algo-deconvolve">Repository</a>
+      <a href="https://pkg.go.dev/github.com/cwbudde/algo-deconvolve"
+        >Documentation on pkg.go.dev</a
+      >
+    </footer>
+  </body>
+</html>
