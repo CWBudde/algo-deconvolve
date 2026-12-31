@@ -11,7 +11,7 @@ import (
 	"github.com/cwbudde/algo-deconvolve/wpe"
 )
 
-// This file scores wpe.Subtract (PLAN.md item 4.2) on Grid, on the SI-SDR of channel 0 as
+// This file scores wpe.Subtract (docs/decisions.md item 4.2) on Grid, on the SI-SDR of channel 0 as
 // metrics.Score reports it, blind and with default options. The scenarios that count are
 // the 85 of docs/decisions.md item 2.5 (splitCell.counts).
 //

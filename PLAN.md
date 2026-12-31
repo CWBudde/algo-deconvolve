@@ -21,7 +21,7 @@ An item carries up to three lines:
   targets, taken from the just-noticeable differences in §7. Revise them after
   the first bench run, in the pull request that produces the numbers.
 
-**Order**: 4.2 comes before the rest of the methods, 5.x needs 4.x, and 9.1 waits for all
+**Order**: 4.x comes before the rest of the methods, 5.x needs it, and 9.1 waits for all
 of them. An upstream item is done when an item that names it needs it.
 
 ## Web demo
@@ -71,27 +71,16 @@ its layer to it.
 
 ## Linear prediction and pseudo-intrusive IR (§5.2)
 
-- [ ] 4.2 `wpe` — Single- and multi-channel WPE in the STFT domain (IRLS,
-      prediction delay, filter order per band), with Gaussian and sparse
-      (Laplacian) source priors.
-      **Refs:** Nakatani 2010; Yoshioka & Nakatani 2012; Jukić 2015 (TASLP); Drude
-      2018 (NARA-WPE, as the reference implementation for parity tests).
-      **Reuse:** the predictor of 4.1 in `wpe` (`past`, `normal`, `solve`). `normal.add`
-      accumulates one column of each matrix, which is exact only while every frame
-      counts alike: weights need the whole triangle, and `predict` has to return the
-      complex value. `dsp/stft`; `CholeskyComplex` of `algo-linalg`, which does not detect
-      every singular matrix, so load the diagonal; 0.8 if profiled (a Hermitian rank-one
-      update is the inner loop).
-      Choose the settings by how many recordings improve, not by medians alone, and at
-      more than one tempo (docs/decisions.md 4.1). Decide there whether `Split` offers it.
-      **Done when:** parity with NARA-WPE on a fixed fixture within numerical
-      tolerance, and a measured sustain loss on the sustained-tone scenarios (no
-      published evaluation exists, §5.2).
 - [ ] 4.3 `wpe` — NMF source model for the WPE weights, for music.
       **Refs:** Jukić, Mohammadiha et al. 2015 (ICASSP).
-      **Reuse:** `algo-dsp/dsp/separate.NMF`.
+      **Reuse:** `algo-dsp/dsp/separate.NMF`; the equations of 4.2: `model.accumulate`
+      (`wpe/irls.go`) takes the weights as a callback, so the model replaces `weigh`. It
+      needs the power of all frames at once, which `model.pass` hands out one by one:
+      8 bytes per bin and frame, twice the memory of one channel.
       **Done when:** sustain loss on the sustained-tone scenarios is lower than in
-      4.2 at equal late-reverb reduction.
+      4.2 at equal late-reverb reduction: `Loss` at equal `Late` of `bench.MeasureSustain`
+      against `sustainPins`. A tone that is held until the recording ends is the worst
+      case of 4.2 (docs/decisions.md 4.2).
 - [ ] 4.4 `ir` — Pseudo-intrusive `ĥ`, two routes. (a) Virtual measurement: a
       log sweep through the per-band prediction/CTF filters, then the inverse
       sweep filter. (b) Robust deconvolution of `y` by `ŝ` with an ℓ1 data term
@@ -100,7 +89,9 @@ its layer to it.
       it by the decay of the parametric layer.
       **Refs:** Wang & Li 2025 (Rec-RIR, second stage); Lee 2025 (AnyRIR); Lundeby
       1995; Avargel & Cohen 2007 (what the band-to-band model drops).
-      **Reuse:** `measure/sweep.LogSweep` (`Generate`, `InverseFilter`,
+      **Reuse:** the filters of 4.2 (`filters` in `wpe/irls.go`). They describe the
+      inverse, `X = Y − gᴴu`, not the response, and start three hops back, so they say
+      nothing about the first 128 ms. `measure/sweep.LogSweep` (`Generate`, `InverseFilter`,
       `Deconvolve`); `dsp/conv.Deconvolve` (pass a constant of your own, see 0.14);
       `measure/ir` (`FindImpulseStart`, `Lundeby`, `Analyzer.FitDecay`). Limits of
       `FitDecay`: the noise level cannot be recovered when the decay is cut before the
@@ -111,6 +102,17 @@ its layer to it.
 - [ ] 4.5 `informed` — Public informed mode: the user supplies the dry signal,
       and 4.4 (b) returns the IR. The practical upper bound of the blind layers.
       **Refs:** Lee 2025 (AnyRIR).
+- [ ] 4.6 `deconvolve` — `wpe.Subtract` as an option of `Split`, off by default, for
+      recordings with two or more channels and a room estimate; without an estimate the
+      recording stays as it is, because `Subtract` harms dry tonal ones. Compare it alone
+      and followed by the suppression of `dereverb`, whose room is then no longer the one
+      that was estimated.
+      The evidence so far (docs/decisions.md 4.2) is 10 synthetic recordings in two rooms,
+      where `Split` is ahead, and 40 real ones, where `Subtract` is. Settings are chosen on
+      the development set; real recordings only score.
+      **Done when:** it is scored next to `Split` on more stereo rooms than the two of
+      `Grid` and on the binaural recordings of DIFFRIR (8.2 a), with the numbers of `Split`
+      without the option unchanged.
 
 ## Joint refinement (§5.4)
 
@@ -225,8 +227,11 @@ Work in sibling repositories. One checkbox is one pull request **there**.
       iteration, not the kernels. `algo-fft` has the build tag `purego` to
       force its generic kernels, which would make the platforms agree but not
       make the design stable.
-- [ ] 0.8 `algo-vecmath` — Complex dot product and multiply-accumulate on
-      `complex128` blocks. Only when a profile of 4.2 asks for it.
+- [ ] 0.8 `algo-vecmath` — Hermitian rank-one update with a real weight on `complex128`
+      (or on split real and imaginary parts), lower triangle: `normal.update` in `wpe`.
+      The profile of 4.2 asks for it: the update is 60 % of the time of `Subtract` with
+      one channel and 71 % with two, for 3 minutes at 48 kHz (3.9 s and
+      11.8 s). Due when that time matters, as in the browser.
 - [ ] 0.9 `algo-dsp/dsp/effects/restoration` — Noise PSD tracking by improved
       minima-controlled recursive averaging, as a second tracker next to
       `MinimumStatistics`. Only when the bench shows that minimum
