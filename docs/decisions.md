@@ -174,7 +174,7 @@ at least half their width do not count for the `T60`.
   them worse too. The soft notes in the tail of 0.3 s get no estimate and come back
   unchanged (`splitMissed` in `TestSplitCriterion`).
 - The gains are small, about 1 dB, and knowing the true room adds little. More has to
-  come from linear prediction (PLAN 4.x).
+  come from linear prediction (item 4.1, PLAN 4.2 and later).
 
 ### Item 2.6: a dry voice is no room
 
@@ -205,6 +205,29 @@ at least half their width do not count for the `T60`.
   lowers them by 8 to 40 dB. Strings with one channel in a room lose their estimate now
   and then. A mono recording of a room on two channels, with a delay and separate noise,
   reads as dry.
+
+## Linear prediction
+
+### Item 4.1: late reverberation from delayed linear prediction
+
+- `wpe.Suppress` predicts every bin of the complex STFT from its own past and hands the
+  power of the prediction to the gain stage of `dereverb` (`internal/gainstage`). Kinoshita
+  2009 predicts the waveform; that needs a solver for large Toeplitz systems, which no
+  sibling has, and shares nothing with 4.2. Mahkonen's magnitude model is not implemented.
+- **Criterion** on the 85 sparse scenarios of item 2.5: the median gain in SI-SDR is above
+  0 dB for tails and for rooms. It holds (`TestWPECriterion`): +0.58 and +0.76 dB, 81 of 85
+  improve. Item 2.5 reaches +0.91 and +1.11 dB.
+- **It is a baseline.** `Split` and the web demo do not use it.
+- **How the settings are chosen matters more than any one of them.** By the medians alone
+  the development set picks a frame of 5 ms, because impulses, chirps and noise gain a lot
+  and hide that tonal sources lose. Counting first how many recordings improve, as in 2.5,
+  picks 171 ms.
+- On 36 cases outside the repository's tests (12 anechoic recordings of OpenAIR in three
+  synthetic tails) the frame of 5 ms lost 0.75 dB in the median and improved 6; the default
+  gains 0.43 dB and improves 26.
+- **Known limits**: it does not know whether there is a room. Dry tonal recordings at 40 dB SNR
+  come out at 10 to 15 dB, held tones fall by 6 to 9 dB. What arrives in the first tenth of
+  a second mostly stays.
 
 ## Browser demo
 
