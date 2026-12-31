@@ -59,9 +59,10 @@ type SubtractOptions struct {
 	// that is in range for the frame, the number of channels and the sample rate. One
 	// coefficient per channel is in range for up to 127 channels at 48 kHz.
 	FilterSeconds float64
-	// LowFilterSeconds takes the place of FilterSeconds below LowHz, where a long
-	// filter has the fewest partials of a held note to tell from the room and
-	// removes most of it. Zero selects FilterSeconds.
+	// LowFilterSeconds takes the place of FilterSeconds below LowHz. A shorter filter
+	// there is one way to keep more of low notes that are held
+	// (docs/research.md §5.2); on the development set of bench it did not raise the
+	// number of recordings that improve. Zero selects FilterSeconds.
 	LowFilterSeconds float64
 	// Shape is the p of the weights, from 0 to 2: a frame of a bin counts with
 	// max(power, floor)^(p/2 − 1), where the power is that of the frame after the
