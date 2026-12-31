@@ -33,6 +33,15 @@ const TICK = 100;
 /** The player that plays, if one does. There is never more than one. */
 let playing;
 
+/** The last playback that was paused: its context, and the time in it when it is silent. */
+let fading;
+
+/** How long that playback is still heard, in seconds. */
+const restOfFade = () =>
+  fading?.context.state === "running"
+    ? Math.max(0, fading.end - fading.context.currentTime)
+    : 0;
+
 /**
  * Makes a player of a button, a range input and two elements for text. It returns
  * { load, choose, unload }: load takes a comparison, { sampleRate, frames, gain }, whose
@@ -83,9 +92,14 @@ export function makePlayer({ button, position, time, message }) {
     message.textContent = text;
   }
 
-  /** The chosen signal, with silence after it up to the end of the longest one. */
+  /**
+   * The chosen signal, with silence after it: up to the end of the longest one, and for
+   * a fade more. Otherwise a change right before the end would end the playback, and
+   * with it the context, while the signal before still fades out.
+   */
   function makeBuffer() {
-    const { frames: length, sampleRate } = sound;
+    const { frames, sampleRate } = sound;
+    const length = frames + Math.ceil(FADE * sampleRate);
     const buffer = new AudioBuffer({ length, sampleRate });
     buffer.copyToChannel(signal, 0);
 
@@ -156,8 +170,10 @@ export function makePlayer({ button, position, time, message }) {
       // Before the context, whose time runs from then on.
       const buffer = makeBuffer();
       context = new AudioContext({ sampleRate: sound.sampleRate });
+      // Not before a playback that was just paused is silent: the two would add up.
       const frame =
         Math.round(context.currentTime * sound.sampleRate) +
+        128 * Math.ceil((restOfFade() * sound.sampleRate) / 128) +
         leadOf(sound.sampleRate);
       // A beginning is played as it is. It would lose its attack in a fade.
       const voice = startVoice(context, buffer, rest, frame, rest > 0);
@@ -217,12 +233,14 @@ export function makePlayer({ button, position, time, message }) {
 
     const frame = nextFrame();
     stopVoice(voice, frame);
+    fading = { context, end: frame / sound.sampleRate + FADE };
     forget(sampleAt(frame));
     // After the fade, or if the browser stops the context before.
     const close = () => {
       voice.source.onended = null;
       context.onstatechange = null;
       context.close();
+      if (fading?.context === context) fading = undefined;
     };
     voice.source.onended = close;
     context.onstatechange = () => {
