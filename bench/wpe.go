@@ -39,7 +39,7 @@ func (e WPE) Estimate(c *Case) (*metrics.Estimate, error) {
 	return est, nil
 }
 
-// WPESubtract scores wpe.Subtract (PLAN.md item 4.2): ŝ is channel 0 of the recording
+// WPESubtract scores wpe.Subtract (docs/decisions.md item 4.2): ŝ is channel 0 of the recording
 // minus what weighted linear prediction finds predictable in it from the past of all
 // channels. It reads c.Y and c.SampleRate only. The zero value uses the default options
 // and every channel. What WPE says of ĥ and of the early part holds here as well.

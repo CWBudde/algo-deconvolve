@@ -174,7 +174,7 @@ at least half their width do not count for the `T60`.
   them worse too. The soft notes in the tail of 0.3 s get no estimate and come back
   unchanged (`splitMissed` in `TestSplitCriterion`).
 - The gains are small, about 1 dB, and knowing the true room adds little. More has to
-  come from linear prediction (item 4.1, PLAN 4.2 and later).
+  come from linear prediction (items 4.1 and 4.2, PLAN 4.3 and later).
 
 ### Item 2.6: a dry voice is no room
 
@@ -228,6 +228,41 @@ at least half their width do not count for the `T60`.
 - **Known limits**: it does not know whether there is a room. Dry tonal recordings at 40 dB SNR
   come out at 10 to 15 dB, held tones fall by 6 to 9 dB. What arrives in the first tenth of
   a second mostly stays.
+
+### Item 4.2: weighted prediction error with one or more channels
+
+- `wpe.Subtract` subtracts the prediction instead of turning it into a gain, for every
+  channel from the past of all. The shape `p` of the weights goes from the Gaussian model of
+  NARA-WPE (0) to the Laplacian of Jukić 2015 (1). `wpe.Suppress` stays as it is, to the bit.
+- **Criterion** on the sparse scenarios of item 2.5, SI-SDR of channel 0: the median gain
+  is above 0 dB for tails and for rooms with one channel, and for rooms with two. It holds
+  (`TestWPESubtractCriterion`): +0.39, +0.25 and +0.55 dB. Parity with NARA-WPE holds to
+  1.1e-14 (`TestParity`, a small file and the script that made it).
+- **It pays with two channels.** With one, `Split` and `Suppress` gain more on `Grid`.
+  `Split` is to offer it as an option that is off by default (PLAN 4.6).
+- **Outside the repository's tests** it does better: on 40 real binaural recordings of
+  music in four rooms (DIFFRIR, 13 s each), scored against the dry signal through the
+  first 5 ms of the measured response, the median gain is +0.89 dB with two channels (39 of
+  40 improve), +0.49 dB with one, +0.54 dB for `Suppress` and +0.42 dB for `Split`,
+  which improves 24 and leaves 12 unchanged. In the median the part after 128 ms falls by
+  8.9 dB with two channels and by 4.1 dB with one, what comes before by less than 1 dB.
+- **The rule of choice stays that of 4.1**: first how many recordings improve, then by how
+  much. It picks `p` = 0.25 over 0.5, which gains a third more on the development set. On
+  the real recordings 0.5 gains 0.17 dB more, and on dry tonal ones it loses 6 dB more.
+- **Sustain loss** (`bench.MeasureSustain`, no published measure exists): chords in rooms
+  lose 3.0 dB of the source and 3.4 dB of the late reverberation with one channel, 3.6 and
+  12.7 dB with two. One gain for all of the reverberation would mislead, so the measure
+  divides it by arrival time.
+- **Known limits**: it does not know whether there is a room; dry soft notes, plucked tones and
+  chords at 40 dB SNR come out at 20 to 34 dB. A tone that is held until the recording ends
+  falls by 29 dB. Digital silence between the notes stops the method, because those frames
+  outweigh all others.
+- **Silence after the end protects held tones**, not built in: with 0.34 s of zeros
+  appended the median loss of three dry tonal recordings falls from 9.7 to 2.0 dB, and the gain
+  on the real recordings from 0.89 to 0.70 dB with two channels and from 0.49 to 0.23 dB
+  with one.
+- A filter that is shorter at low frequencies (§5.2) did not raise the number of
+  improvements. The option exists, the default does not use it.
 
 ## Browser demo
 

@@ -5,7 +5,7 @@
 //
 //   - Subtract subtracts the prediction, for one channel or several, by the weighted
 //     prediction error method that gives the package its name (Nakatani et al. 2010,
-//     Yoshioka & Nakatani 2012, Jukić et al. 2015; PLAN.md item 4.2).
+//     Yoshioka & Nakatani 2012, Jukić et al. 2015; docs/decisions.md item 4.2).
 //   - Suppress attenuates by a gain per bin and frame what the prediction finds, for one
 //     channel (Kinoshita et al. 2009; docs/decisions.md item 4.1).
 //

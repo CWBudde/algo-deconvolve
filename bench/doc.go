@@ -84,7 +84,7 @@
 // TestWPEDevelopment compares its settings on the development set.
 //
 // WPESubtract is the second estimator of that package, the weighted prediction error
-// method for one channel or several, which subtracts the prediction (PLAN.md item 4.2).
+// method for one channel or several, which subtracts the prediction (docs/decisions.md item 4.2).
 // TestWPESubtractCriterion scores its ŝ on Grid next to those of WPE and Split,
 // TestWPESustain measures with MeasureSustain what held chords lose of the source and of
 // their late reverberation, and
