@@ -129,7 +129,7 @@ of the recording.
 | What was removed                       | `y − Result.Direct`, for channel 1 only                                          |
 
 - **One time axis.** Another signal, or another channel, goes on at the same position,
-  with a linear fade of 10 ms that begins some 50 ms after the click. All signals last as
+  with a linear fade of 10 ms that begins some 50 ms after the click (130 ms at 3 kHz). All signals last as
   long as the longest one, which is that in the room: the others end with silence.
 - **True levels.** Nothing is normalised and the loudness is not matched. Only if a sample
   of any of the four signals, in either channel, is beyond ±1, all of them are played with
@@ -159,7 +159,9 @@ with a gain of its own that holds for the dry file and both channels.
   the two half rates to 0.01 dB, and leaves less than −80 dB of what lies above half the
   new rate. Any other file is decoded by the browser at the rate of the recording,
   because the browser does not tell the rate of the file. The page says which it was.
-- The limits below hold for it too, and that of the length also after the conversion.
+- The limits below hold for it too, and that of the length also after the conversion. A
+  file of 3 minutes takes 1.5 s at 48 kHz, and 4.5 s if it is converted from 44.1 kHz.
+  The module needs 340 MiB for it, and the page holds 100 MiB more.
 
 ## Audio files
 
@@ -179,8 +181,9 @@ with a gain of its own that holds for the dry file and both channels.
   browser often do not, is decoded before its length is checked: it can take much
   memory if it is hours long.
 - **At most 8 640 000 samples per channel**, `MAX_FRAMES` in `recording.js`: 3 minutes
-  at 48 kHz. Two channels of that length take 43 s and 2.2 GiB in Chromium (Apple M5
-  Pro), the plots 1.6 s of it, of the 4 GiB that a WebAssembly module can have. One channel gets no more than
+  at 48 kHz. Two channels of that length take 41 to 51 s and 1.9 to 2.2 GiB in Chromium
+  (Apple M5 Pro), the plots and the sound 3 s of it, of the 4 GiB that a WebAssembly
+  module can have. The page itself then holds 234 MiB of samples. One channel gets no more than
   two, because it needs about as much memory: 1.7 GiB at 48 kHz, and 2.7 GiB for the
   18 minutes at 8 kHz (in node). With twice the length the memory ran out at 32 kHz
   and below. If an engine stops all the same, the page says so and goes on with a new

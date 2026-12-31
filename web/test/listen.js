@@ -2,9 +2,19 @@
 // renders offline and stops at the times that a test asks for, so that a click falls on a
 // known moment and the whole output can be read. It needs no sound device.
 import { expect } from "@playwright/test";
+import { leadOf } from "../player.js";
 
 /** The length in seconds that a context renders, more than any playback here takes. */
 const LENGTH = 9;
+
+/** The sample rate of all that is played offline. */
+export const RATE = 24000;
+
+/** The silence before the sound in each context. All times here count from its end. */
+const LEAD = leadOf(RATE);
+
+/** The sample that is played when advance has reached a time in seconds. */
+export const frameAt = (seconds) => 128 * Math.ceil((seconds * RATE) / 128);
 
 /** Has the page play into offline contexts, which are kept in globalThis.contexts. */
 export const playOffline = (page) =>
@@ -48,9 +58,12 @@ export const playOffline = (page) =>
     };
   }, LENGTH);
 
-/** Lets the last context play up to a time in seconds since its start. */
+/** Lets the last context play up to a time in seconds. */
 export const advance = (page, to) =>
-  page.evaluate((to) => globalThis.contexts.at(-1).advance(to), to);
+  page.evaluate(
+    (to) => globalThis.contexts.at(-1).advance(to),
+    (LEAD + frameAt(to)) / RATE,
+  );
 
 export const states = (page) =>
   page.evaluate(() => globalThis.contexts.map(({ state }) => state));
@@ -73,7 +86,10 @@ export async function output(page, n = -1) {
   }, n);
   const { buffer } = Uint8Array.from(Buffer.from(text, "base64"));
 
-  return new Float32Array(buffer);
+  const all = new Float32Array(buffer);
+  expect(all.subarray(0, LEAD).every((v) => v === 0)).toBe(true);
+
+  return all.subarray(LEAD);
 }
 
 /** The most frames from a click to the end of the change, in seconds. */
