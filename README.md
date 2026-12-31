@@ -76,9 +76,10 @@ one, and with this option it comes back unchanged, with a unit impulse.
 
 <https://cwbudde.github.io/algo-deconvolve/> runs the library, compiled to
 WebAssembly, on an audio file of yours or on a built-in synthetic recording. It shows
-the estimated room and offers the direct sound and the impulse response as WAV files.
-The recording stays in the browser: nothing is uploaded. It takes one or two channels
-of up to 3 minutes at 48 kHz. Listening on the page is planned.
+the estimated room, plays the direct sound, the direct sound in the estimated room and
+what was removed next to the recording, puts another dry file into that room, and offers
+the direct sound and the impulse response as WAV files. The recording stays in the
+browser: nothing is uploaded. It takes one or two channels of up to 3 minutes at 48 kHz.
 
 `just web-demo` builds the page and serves it at <http://127.0.0.1:8790>; this needs Go
 and Python 3. Every push to `main` publishes it once its browser test has passed. See
