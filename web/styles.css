@@ -87,7 +87,8 @@ button[aria-disabled="true"] {
 }
 
 :focus-visible,
-#drop:has(:focus-visible) {
+#drop:has(:focus-visible),
+#audition-open:has(:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -98,6 +99,7 @@ button[aria-disabled="true"] {
 
 /* A file name can be long and without a space. */
 #recording,
+#audition-about,
 #downloads {
   overflow-wrap: anywhere;
 }
@@ -120,8 +122,25 @@ button[aria-disabled="true"] {
   cursor: default;
 }
 
+/* Like a button. */
+#audition-open {
+  display: inline-block;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+#audition-open[data-busy] {
+  border-color: var(--line);
+  color: var(--quiet);
+  cursor: default;
+}
+
 /* The label is the control; its input stays in reach of the keyboard. */
-#file {
+#file,
+#audition-file {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -166,20 +185,65 @@ input[type="range"] {
   font-variant-numeric: tabular-nums;
 }
 
+/* What is said about a signal stands under its name, right of the button. */
+fieldset label:has([type="radio"]) {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+fieldset [type="radio"] {
+  flex: none;
+  width: 1rem;
+  margin: 0;
+}
+
+fieldset label:has([type="radio"]) + p,
+fieldset .more {
+  margin: 0 0 0 1.5rem;
+}
+
+fieldset label:has(:disabled) {
+  color: var(--quiet);
+}
+
+/* The time gets a line of its own where the page is narrow. */
+.player {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.player button {
+  /* As wide with "Play" as with "Pause". */
+  min-width: 5.5rem;
+}
+
+.player input[type="range"] {
+  min-width: 8rem;
+}
+
+.player span {
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+
 #amount:disabled + #amount-value {
   color: var(--quiet);
 }
 
-#state {
+.state {
   color: var(--quiet);
   overflow-wrap: anywhere;
 }
 
-#elapsed {
+.elapsed {
   font-variant-numeric: tabular-nums;
 }
 
-#state[data-state="error"] {
+.state[data-state="error"] {
   color: var(--error);
 }
 

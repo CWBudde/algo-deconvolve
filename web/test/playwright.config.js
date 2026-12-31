@@ -14,6 +14,8 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
     trace: "retain-on-failure",
+    // No sound on the machine that runs the tests, and no need for a sound device.
+    launchOptions: { args: ["--mute-audio", "--disable-audio-output"] },
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
