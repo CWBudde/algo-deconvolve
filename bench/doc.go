@@ -78,6 +78,11 @@
 // TestSplitScores its ĥ next to the baselines, and TestSplitDevelopment compares
 // its settings on the development set.
 //
+// WPE is the estimator of package wpe of the library, a second suppression of the
+// late reverberation that needs no room estimate (PLAN.md item 4.1).
+// TestWPECriterion scores its ŝ on Grid next to that of Split, and
+// TestWPEDevelopment compares its settings on the development set.
+//
 // Voice is a synthetic voice, a dry source of its own next to those of Dry and
 // not part of DryKinds or Grid (docs/decisions.md item 2.6). TestVoiceCriterion and
 // TestVoiceSpeech check that a dry voice, synthetic or read by a person, does not

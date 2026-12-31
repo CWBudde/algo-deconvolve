@@ -253,7 +253,14 @@ var splitPins = map[string]splitStats{
 func pinSplit(t *testing.T, name string, s splitStats) {
 	t.Helper()
 
-	want, ok := splitPins[name]
+	pinStats(t, splitPins, name, s)
+}
+
+// pinStats is pinSplit for any table of pins.
+func pinStats(t *testing.T, pins map[string]splitStats, name string, s splitStats) {
+	t.Helper()
+
+	want, ok := pins[name]
 	if !ok {
 		return
 	}
