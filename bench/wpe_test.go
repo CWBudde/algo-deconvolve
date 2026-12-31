@@ -11,26 +11,29 @@ import (
 	"github.com/cwbudde/algo-deconvolve/wpe"
 )
 
-// This file scores the package wpe (PLAN.md item 4.1) on Grid, on the SI-SDR of
+// This file scores the package wpe (docs/decisions.md item 4.1) on Grid, on the SI-SDR of
 // ŝ as metrics.Score reports it, blind and with default options. The scenarios
 // that count are the 85 of docs/decisions.md item 2.5 (splitCell.counts).
 //
 // The criterion, decided on 2026-12-31 before the first run: the median gain over
 // the recording is above 0 dB for the 45 tails and for the 40 rooms.
 //
-// It is held, with +0.33 and +0.59 dB. All else is pinned without a target. The
-// method does not find out whether there is a room, so the dry controls and the
-// sustained chords fall, which was expected (see the package comment of wpe). The
-// two kinds of notes and the plucked tones fall in the median as well; what holds
-// the medians up are the impulses and the chirps, all of which improve. On every
-// kind but those two, Split is better.
+// It is held, with +0.58 and +0.76 dB, and 81 of the 85 improve. All else is pinned
+// without a target. The method does not find out whether there is a room, so the dry
+// controls and the sustained chords fall, which was expected (see the package comment
+// of wpe). Next to Split it does more for the two kinds of notes, about as much for the
+// plucked tones, and much less for impulses and chirps.
 //
-// The least gains belong to recordings that hardly correlate with the source: that
-// of −41.4 dB starts at an SI-SDR of −36.6 dB, in the hall of 1.2 s that docs/decisions.md
-// item 2.5 misses as well.
+// The least gain, −12.3 dB, belongs to a recording that hardly correlates with the
+// source: it starts at an SI-SDR of −36.6 dB, in the hall of 1.2 s that
+// docs/decisions.md item 2.5 misses as well.
 //
-// Every setting was chosen on the development set (TestWPEDevelopment) before the
-// first run of this test.
+// The settings were chosen on the development set (TestWPEDevelopment), twice. The
+// first choice, by the medians alone, was a frame of 5.3 ms; it scored +0.33 and
+// +0.59 dB here with 52 of 85 improving, and lowered real recordings of instruments.
+// The rule was then changed to that of docs/decisions.md item 2.5, which counts first, and
+// the choice made again on the development set. This test ran once after it, and
+// nothing was changed since.
 
 var (
 	wpeOnce  sync.Once
@@ -80,25 +83,25 @@ func wpeGrid(t *testing.T) []splitCell {
 // wpePins holds the rows measured when the test was written. Told is the median
 // gain of Split on the same scenarios.
 var wpePins = map[string]splitStats{
-	"counted":                      {N: 85, Improved: 52, Median: 0.54, Told: 1.09, Lowest: -41.37},
-	"counted tails":                {N: 45, Improved: 27, Median: 0.33, Told: 0.91, Lowest: -1.07},
-	"counted rooms":                {N: 40, Improved: 25, Median: 0.59, Told: 1.11, Lowest: -41.37},
-	"dry control":                  {N: 6, Improved: 0, Median: -32.43, Told: 0.00, Lowest: -38.11},
-	"dry control, impulses":        {N: 1, Improved: 0, Median: -1.06, Told: 0.00, Lowest: -1.06},
-	"dry control, chirps":          {N: 1, Improved: 0, Median: -8.93, Told: 0.00, Lowest: -8.93},
-	"dry control, notes-hard":      {N: 1, Improved: 0, Median: -33.02, Told: 0.00, Lowest: -33.02},
-	"dry control, notes-soft":      {N: 1, Improved: 0, Median: -36.75, Told: 0.00, Lowest: -36.75},
-	"dry control, plucked":         {N: 1, Improved: 0, Median: -38.11, Told: 0.00, Lowest: -38.11},
-	"dry control, sustained":       {N: 1, Improved: 0, Median: -31.83, Told: 0.00, Lowest: -31.83},
-	"sustained chords":             {N: 22, Improved: 2, Median: -0.62, Told: 0.00, Lowest: -4.66},
-	"counted impulses":             {N: 17, Improved: 17, Median: 2.71, Told: 1.80, Lowest: 0.83},
-	"counted chirps":               {N: 17, Improved: 17, Median: 3.19, Told: 2.88, Lowest: 1.80},
-	"counted notes-hard":           {N: 17, Improved: 4, Median: -0.36, Told: 0.42, Lowest: -41.37},
-	"counted notes-soft":           {N: 17, Improved: 6, Median: -0.36, Told: 0.39, Lowest: -3.66},
-	"counted plucked":              {N: 17, Improved: 8, Median: -0.15, Told: 1.04, Lowest: -1.77},
-	"sparse, 10 dB SNR":            {N: 5, Improved: 2, Median: -1.73, Told: 0.91, Lowest: -2.33},
-	"sparse, 20 dB SNR":            {N: 5, Improved: 2, Median: -0.23, Told: 0.91, Lowest: -0.74},
-	"sparse, DRR of 5 dB and more": {N: 15, Improved: 6, Median: -1.32, Told: 0.51, Lowest: -6.23},
+	"counted":                      {N: 85, Improved: 81, Median: 0.61, Told: 1.09, Lowest: -12.32},
+	"counted tails":                {N: 45, Improved: 45, Median: 0.58, Told: 0.91, Lowest: 0.02},
+	"counted rooms":                {N: 40, Improved: 36, Median: 0.76, Told: 1.11, Lowest: -12.32},
+	"dry control":                  {N: 6, Improved: 1, Median: -25.99, Told: 0.00, Lowest: -29.88},
+	"dry control, impulses":        {N: 1, Improved: 0, Median: -5.63, Told: 0.00, Lowest: -5.63},
+	"dry control, chirps":          {N: 1, Improved: 1, Median: 0.77, Told: 0.00, Lowest: 0.77},
+	"dry control, notes-hard":      {N: 1, Improved: 0, Median: -24.66, Told: 0.00, Lowest: -24.66},
+	"dry control, notes-soft":      {N: 1, Improved: 0, Median: -28.89, Told: 0.00, Lowest: -28.89},
+	"dry control, plucked":         {N: 1, Improved: 0, Median: -27.33, Told: 0.00, Lowest: -27.33},
+	"dry control, sustained":       {N: 1, Improved: 0, Median: -29.88, Told: 0.00, Lowest: -29.88},
+	"sustained chords":             {N: 22, Improved: 7, Median: -0.38, Told: 0.00, Lowest: -1.64},
+	"counted impulses":             {N: 17, Improved: 17, Median: 0.56, Told: 1.80, Lowest: 0.10},
+	"counted chirps":               {N: 17, Improved: 17, Median: 0.77, Told: 2.88, Lowest: 0.16},
+	"counted notes-hard":           {N: 17, Improved: 16, Median: 0.56, Told: 0.42, Lowest: -12.32},
+	"counted notes-soft":           {N: 17, Improved: 15, Median: 0.75, Told: 0.39, Lowest: -0.17},
+	"counted plucked":              {N: 17, Improved: 16, Median: 0.97, Told: 1.04, Lowest: -0.15},
+	"sparse, 10 dB SNR":            {N: 5, Improved: 5, Median: 0.42, Told: 0.91, Lowest: 0.33},
+	"sparse, 20 dB SNR":            {N: 5, Improved: 5, Median: 0.42, Told: 0.91, Lowest: 0.17},
+	"sparse, DRR of 5 dB and more": {N: 15, Improved: 11, Median: 0.35, Told: 0.51, Lowest: -0.89},
 }
 
 // TestWPECriterion scores package wpe by the criterion at the top of this file

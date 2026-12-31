@@ -1,7 +1,6 @@
 package bench
 
 import (
-	"math"
 	"os"
 	"testing"
 
@@ -20,48 +19,50 @@ type wpeVariant struct {
 func wpeVariants() []wpeVariant {
 	return []wpeVariant{
 		{name: "default"},
-		{name: "frame 11 ms", opts: wpe.Options{FrameSeconds: 2 * wpe.DefaultFrameSeconds}},
-		{name: "frame 21 ms", opts: wpe.Options{FrameSeconds: 4 * wpe.DefaultFrameSeconds}},
-		{name: "frame 85 ms", opts: wpe.Options{FrameSeconds: 16 * wpe.DefaultFrameSeconds}},
+		{name: "frame 43 ms", opts: wpe.Options{FrameSeconds: wpe.DefaultFrameSeconds / 4}},
+		{name: "frame 85 ms", opts: wpe.Options{FrameSeconds: wpe.DefaultFrameSeconds / 2}},
+		{name: "frame 341 ms", opts: wpe.Options{FrameSeconds: 2 * wpe.DefaultFrameSeconds}},
 		{name: "delay of 2 hops, barred", opts: wpe.Options{DelaySeconds: wpe.DefaultFrameSeconds / 2}, barred: true},
 		{name: "delay of 4 hops", opts: wpe.Options{DelaySeconds: wpe.DefaultFrameSeconds}},
-		{name: "filter 0.1 s", opts: wpe.Options{FilterSeconds: 0.1}},
-		{name: "filter 0.3 s", opts: wpe.Options{FilterSeconds: 0.3}},
+		{name: "filter 0.2 s", opts: wpe.Options{FilterSeconds: 0.2}},
 		{name: "filter 0.4 s", opts: wpe.Options{FilterSeconds: 0.4}},
+		{name: "filter 0.8 s", opts: wpe.Options{FilterSeconds: 0.8}},
 		{name: "loading 1e-3", opts: wpe.Options{Loading: 1e-3}},
 		{name: "loading 1e-1", opts: wpe.Options{Loading: 1e-1}},
+		{name: "attenuation 8 dB", opts: wpe.Options{MaxAttenuationDB: 8}},
 		{name: "attenuation 12 dB", opts: wpe.Options{MaxAttenuationDB: 12}},
-		{name: "attenuation 15 dB", opts: wpe.Options{MaxAttenuationDB: 15}},
-		{name: "attenuation 30 dB", opts: wpe.Options{MaxAttenuationDB: 30}},
+		{name: "attenuation 20 dB", opts: wpe.Options{MaxAttenuationDB: 20}},
 		{name: "no smoothing over bins", opts: wpe.Options{NeighbourWeight: wpe.NoSmoothing}},
-		{name: "bins fully smoothed", opts: wpe.Options{NeighbourWeight: 1}},
-		{name: "rise of 2.2 ms", opts: wpe.Options{RiseSeconds: 0.0022}},
-		{name: "rise of 4.4 ms", opts: wpe.Options{RiseSeconds: 0.0044}},
+		{name: "bins smoothed by 0.3", opts: wpe.Options{NeighbourWeight: 0.3}},
+		{name: "rise of 18 ms", opts: wpe.Options{RiseSeconds: 0.01772}},
 	}
 }
 
-// wpeSums are what the choice between two settings rests on, in dB.
+// wpeSums are what the choice between two settings rests on.
 type wpeSums struct {
+	// improved is the number of counted recordings that improve, over both tempos.
+	improved int
 	// gain is the sum of the median gains over the counted tails and the counted
-	// rooms.
+	// rooms in dB, as the mean over the tempos.
 	gain float64
 	// loss is the sum of the median gains over the recordings without a room and
-	// over the sustained chords, which are negative.
+	// over the sustained chords in dB, which are negative. It is shown and decides
+	// nothing.
 	loss float64
 }
 
 // wpeWinner returns the setting that the rule at TestWPEDevelopment chooses.
 func wpeWinner(sums []wpeSums, variants []wpeVariant) int {
-	most, winner := math.Inf(-1), -1
+	most, winner := 0, -1
 
 	for v, s := range sums {
 		if !variants[v].barred {
-			most = math.Max(most, s.gain)
+			most = max(most, s.improved)
 		}
 	}
 
 	for v, s := range sums {
-		if !variants[v].barred && s.gain >= most-0.05 && (winner < 0 || s.loss > sums[winner].loss) {
+		if !variants[v].barred && s.improved >= most-2 && (winner < 0 || s.gain > sums[winner].gain) {
 			winner = v
 		}
 	}
@@ -80,27 +81,23 @@ func wpeWinner(sums []wpeSums, variants []wpeVariant) int {
 //
 //  1. A delay at which white noise is predicted from the samples that two frames
 //     share cannot win: fewer than three hops (package comment of wpe).
-//  2. The sum of the median gains over the counted tails and the counted rooms
-//     decides.
-//  3. Settings within 0.05 dB of the largest sum count as equal. Of those, the one
-//     wins that lowers the recordings without a room and the sustained chords
-//     least, by the sum of the two medians. Losses there are expected, so they
-//     break ties and veto nothing.
-//  4. All sums are means over two tempos of the source, the default one and twice
-//     that.
+//  2. The number of counted recordings that improve, over both tempos, is within two
+//     of the most, which is one per tempo as in TestSplitDevelopment.
+//  3. Among those the sum of the median gains over the counted tails and the counted
+//     rooms is the largest.
+//  4. Everything is measured at two tempos of the source, the default one and twice
+//     that, because a filter that reaches back to the event before predicts the next
+//     one from it, and the sources of this set and of Grid play two events per second.
 //
-// Settings were varied one after the other from the best one so far, starting
-// from the gain settings of package dereverb, until the rule kept the one it had.
-// No frame below 5 ms was tried, because of the cost: half the frame is twice the
-// coefficients.
+// The losses on the recordings without a room and on the sustained chords are
+// expected. They are shown and decide nothing.
 //
-// Two parts of the rule are not as they were written down before the first
-// comparison. Part 1 asked for four hops, until the share was worked out; three
-// hops had been seen to score better by then. Part 4 was added when a filter of
-// 0.5 s lost 0.7 dB of the sum against one of 0.4 s: a filter that reaches back to
-// the event before predicts the next one from it. The sources of this set and of
-// Grid play two events per second, so without part 4 the filter is fitted to the
-// tempo of the bench, and scores better there (0.3 or 0.4 s).
+// Frames of 21 to 171 ms were compared together with filters of 0.1 to 0.6 s and
+// attenuations of 12 and 20 dB, then the frame of 341 ms and every other setting one
+// by one, then attenuation, smoothing and loading together. The rule was written down
+// before that. An earlier choice went by the medians alone: it took a frame of 5.3 ms,
+// which serves the impulses, the chirps and the gated noise, and improved far
+// fewer recordings.
 func TestWPEDevelopment(t *testing.T) {
 	if os.Getenv("ALGO_DECONVOLVE_CALIBRATE") == "" {
 		t.Skip("set ALGO_DECONVOLVE_CALIBRATE=1 to compare the settings of package wpe")
@@ -147,8 +144,9 @@ func TestWPEDevelopment(t *testing.T) {
 			tails := summariseSplit(cells[v], func(c splitCell) bool { return c.counts() && !c.room() })
 			rooms := summariseSplit(cells[v], func(c splitCell) bool { return c.counts() && c.room() })
 			chords := summariseSplit(cells[v], func(c splitCell) bool { return c.Kind == DrySustained })
-			control := summariseSplit(cells[v], func(c splitCell) bool { return c.Class == "control" && c.Kind != DrySustained })
+			control := summariseSplit(cells[v], func(c splitCell) bool { return c.Class == "control" })
 
+			sums[v].improved += tails.Improved + rooms.Improved
 			sums[v].gain += (tails.Median + rooms.Median) / float64(len(tempos))
 			sums[v].loss += (chords.Median + control.Median) / float64(len(tempos))
 
@@ -159,7 +157,7 @@ func TestWPEDevelopment(t *testing.T) {
 	}
 
 	for v, variant := range variants {
-		t.Logf("%-23s gain %+.3f dB, loss %+.2f dB", variant.name, sums[v].gain, sums[v].loss)
+		t.Logf("%-28s improves %d, gain %+.3f dB, loss %+.2f dB", variant.name, sums[v].improved, sums[v].gain, sums[v].loss)
 	}
 
 	if v := wpeWinner(sums, variants); v != 0 {

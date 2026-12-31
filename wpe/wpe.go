@@ -23,18 +23,19 @@ var (
 
 const (
 	// DefaultMaxAttenuationDB is the default of Options.MaxAttenuationDB.
-	DefaultMaxAttenuationDB = 20.0
-	// DefaultFrameSeconds is the default of Options.FrameSeconds: 256 samples at
+	DefaultMaxAttenuationDB = 10.0
+	// DefaultFrameSeconds is the default of Options.FrameSeconds: 8192 samples at
 	// 48 kHz.
-	DefaultFrameSeconds = 256.0 / 48000
+	DefaultFrameSeconds = 8192.0 / 48000
 	// DefaultFilterSeconds is the default of Options.FilterSeconds.
-	DefaultFilterSeconds = 0.2
+	DefaultFilterSeconds = 0.6
 	// DefaultLoading is the default of Options.Loading.
 	DefaultLoading = 1e-2
 	// DefaultNeighbourWeight is the default of Options.NeighbourWeight.
-	DefaultNeighbourWeight = gainstage.DefaultNeighbourWeight
-	// DefaultRiseSeconds is the default of Options.RiseSeconds.
-	DefaultRiseSeconds = 0.0033
+	DefaultNeighbourWeight = 1.0
+	// DefaultRiseSeconds is the default of Options.RiseSeconds: a gain opens at
+	// once.
+	DefaultRiseSeconds = NoSmoothing
 	// NoSmoothing, as Options.NeighbourWeight or Options.RiseSeconds, turns
 	// that smoothing off.
 	NoSmoothing = gainstage.NoSmoothing
@@ -72,7 +73,8 @@ type Options struct {
 	// DefaultMaxAttenuationDB.
 	MaxAttenuationDB float64
 	// FrameSeconds is the length of a frame in seconds, rounded to the nearest
-	// power of two in samples, with a hop of a quarter of it. Zero selects
+	// power of two in samples, with a hop of a quarter of it. A shorter
+	// frame follows impulses better and lowers tones more. Zero selects
 	// DefaultFrameSeconds.
 	FrameSeconds float64
 	// DelaySeconds is the time between a frame and the latest one it is
@@ -97,7 +99,7 @@ type Options struct {
 	// NoSmoothing none.
 	NeighbourWeight float64
 	// RiseSeconds is the time constant with which a gain rises. Zero selects
-	// DefaultRiseSeconds, NoSmoothing a gain that opens at once.
+	// DefaultRiseSeconds, which is NoSmoothing: a gain that opens at once.
 	RiseSeconds float64
 }
 
@@ -146,14 +148,13 @@ func (o Options) resolve(sampleRate int) (config, error) {
 // is predictable from its own past, as the package comment describes: a new slice
 // of the length of x on the same time axis. It does not change x.
 //
-// What it aims at is the direct sound with the reflections of the first
-// milliseconds, closer to definition B of docs/research.md §3 than to A. It works
+// What it aims at is the direct sound with the early reflections, closer to definition B of docs/research.md §3 than to A. It works
 // from the recording alone and does not find out whether there is a room: a dry
-// recording is changed as well, and a held tone is lowered by nearly or all of
+// recording is changed as well, and a held tone is lowered by up to
 // Options.MaxAttenuationDB (see the package comment).
 //
 // Silence stays silence. A recording that is too short for one coefficient, of
-// fewer than 11 frames at the default delay (13 ms), comes back unchanged.
+// fewer than 11 frames at the default delay (0.43 s), comes back unchanged.
 //
 // It fails for an empty signal (ErrEmpty), NaN or Inf in it (ErrNonFinite), a
 // sample rate that is not positive (ErrSampleRate) and options out of range

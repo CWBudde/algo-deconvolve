@@ -1,7 +1,7 @@
 // Package wpe suppresses the late reverberation of a recording that delayed
 // linear prediction finds in it: what can be predicted of a frame from frames some
 // time before it is taken for reverberation, and a gain per bin and frame of a
-// short-time Fourier transform attenuates it (PLAN.md item 4.1, docs/research.md
+// short-time Fourier transform attenuates it (docs/decisions.md item 4.1, docs/research.md
 // §5.2). It works from one channel alone and needs no estimate of the room. It is
 // the link between package dereverb, whose gain stage it shares, and the weighted
 // prediction error method that gives the package its name (PLAN.md item 4.2).
@@ -9,10 +9,11 @@
 // # What it returns, and what it does to a recording without a room
 //
 // Suppress returns a signal, not an impulse response. In the terms of
-// docs/research.md §3 it aims at the direct sound with the reflections that arrive
-// within the delay of the prediction, 4 ms by default, so it is closer to
-// definition B than to A. A score against the dry source, such as the SI-SDR of
-// package metrics, counts the early part that stays as an error.
+// docs/research.md §3 it aims at the direct sound with the early reflections, so it is
+// closer to definition B than to A. With the default options the frame that a
+// prediction starts from lies 128 ms before the one it predicts, so what arrives
+// within the first tenth of a second mostly stays. A score against the dry
+// source, such as the SI-SDR of package metrics, counts that part as an error.
 //
 // The method does not find out whether there is a room. Whatever repeats itself
 // or rings on is predictable from its own past, whether a room or the source makes
@@ -20,24 +21,24 @@
 //
 //   - A dry recording is changed as well. Leave it alone if you know that it is
 //     dry; Options.Amount is the only guard.
-//   - A held tone falls by 15 to 20 dB with the default options, most of it within
-//     20 ms of its onset (TestHeldTone): to the largest attenuation where it fills
-//     several bins, to somewhat less where it lies in the middle of one, because
-//     the gain is smoothed over its empty neighbours. The onsets of a held chord
-//     stay and its sustain is lowered.
+//   - A held tone falls by 6 to 9 dB with the default options, but not in its first
+//     tenth of a second (TestHeldTone): by nearly the largest attenuation where it
+//     fills several bins, by less where it lies in the middle of one, because the
+//     gain is smoothed over its empty neighbours. The onsets of a held chord stay
+//     and its sustain is lowered.
 //   - A decay of the instrument itself is attenuated as that of a room is.
-//   - Events in a steady rhythm predict each other once the filter reaches back
-//     from one to the next. Mahkonen et al. (2013) name the regular beat of music as a
-//     reason to leave out frames of the filter; here the filter is short, 0.2 s, and
-//     more than about five events per second are within its reach.
+//   - Events in a steady rhythm predict each other where the filter reaches from
+//     one to the next. The default one reads what lies 0.13 to 0.7 s back, which
+//     holds the beat of most music. Mahkonen et al. (2013) name the regular beat as a
+//     reason to leave out frames of the filter; that is not done here.
 //
 // Measured on the synthetic scenarios of bench (TestWPECriterion): in rooms and
-// tails with a direct-to-reverberant ratio below 5 dB the SI-SDR rises for impulses
-// and chirps, by 2.7 and 3.2 dB in the median, and falls for notes and plucked tones,
-// by 0.2 to 0.4 dB. Sustained chords in a room fall by 0.6 dB in the median and 4.7 dB
-// at most. Recordings without a room at 40 dB SNR come out at 39 dB (impulses), 31 dB
-// (chirps) and 2 to 8 dB (all tonal kinds). If the parameters of the room can be
-// estimated, package dereverb is the better choice for tonal sources.
+// tails with a direct-to-reverberant ratio below 5 dB the SI-SDR rises in 81 of 85
+// recordings, by 0.6 to 1.0 dB in the median of each kind of source. Sustained
+// chords in a room fall by 0.4 dB in the median and 1.6 dB at most. Recordings without
+// a room at 40 dB SNR come out at 41 dB (chirps), 34 dB (impulses) and 10 to 15 dB
+// (all tonal kinds). If the parameters of the room can be estimated, package
+// dereverb leaves dry recordings alone and does more for impulses and chirps.
 //
 // # Prediction
 //
@@ -54,16 +55,19 @@
 //
 // The paper predicts the waveform instead, with 3000 coefficients after a delay of
 // 30 ms at 12 kHz, and transforms the result. Prediction per bin drops what one bin
-// leaks into its neighbours. In exchange the systems are small, 150 coefficients at
+// leaks into its neighbours. In exchange the systems are small, 14 coefficients at
 // 48 kHz, and the equations are those that the weighted method iterates on.
 //
 // One channel gives no exact inverse of a room. The paper shows that the predicted
 // energy does not exceed that of the late reverberation (its inequality 12, for a
 // white source), and it falls short of it the more, the stronger the reverberation
-// is: here by 0 to 3 dB
-// for ratios of the direct to the reverberant sound of +6 to −6 dB
-// (TestPredictionFollowsTruth). The subtraction of powers does not need the phase
-// of R, which is what makes such an estimate usable.
+// is: with frames of 5 ms by 0 to 3 dB for ratios of the direct to the reverberant
+// sound of +6 to −6 dB (TestPredictionFollowsTruth). A long frame also holds
+// reverberation that is younger than the delay, and the prediction contains part of
+// that: with the default it is 1 to 10 dB above the reverberation that arrives after
+// the delay, most where the room decays fast and little of it is left by then. The
+// subtraction of powers does not need the phase of R, which is what makes such an
+// estimate usable.
 //
 // Mahkonen et al. (2013) predict the magnitudes instead of the complex values,
 // with three coefficients or fewer except for frames of about 20 ms, and evaluate
@@ -76,21 +80,20 @@
 // 0.66, 0.17, 0.0075 and 0 between frames that are 1, 2, 3 and 4 hops apart. An
 // ideal predictor would then take 73 %, 9 %, 0.02 % and nothing of white noise for
 // reverberation (TestDelay). The default delay is therefore three hops, the
-// shortest one that leaves the direct sound alone. It ends before the frame does,
-// so it is 4 ms for a frame of 5.3 ms.
+// shortest one that leaves the direct sound alone. It ends before the frame does:
+// it is 128 ms for a frame of 171 ms.
 //
 // # Length of the filter and of the recording
 //
 // The coefficients are fitted to the recording that they are applied to, so they
 // also predict what is chance. Of white noise, K coefficients predict a share of at
-// most (K+2)/N in N frames at this overlap (noiseShares in the tests works it out):
-// 2 % in 10 s with the defaults and 0.7 % in 30 s. At 16 kHz that lowers 30 s of
-// noise by 0.35 dB and changes it by an error 24 dB below it (TestWhiteNoise). A source with
-// pauses has fewer frames that count, and its share is larger. A recording gets at
-// most one coefficient per 8 frames, so a filter of 0.2 s is cut in recordings
-// below 1.6 s, and the share stays at an eighth: white noise of that length loses
-// 2 dB. Without that limit every frame of a recording shorter than the filter could be
-// predicted.
+// most (K+2)/N in N frames at this overlap (noiseShares in the tests works it out).
+// With the defaults that lowers 30 s of white noise by 0.24 dB and changes it by an
+// error 28 dB below it (TestWhiteNoise). A source with pauses has fewer frames that
+// count, and its share is larger. A recording gets at most one coefficient per 8
+// frames, so a filter of 0.6 s is cut in recordings below about 5 s, and the share
+// stays at an eighth. Without that limit every frame of a recording shorter than the
+// filter could be predicted.
 //
 // # Loading
 //
@@ -114,25 +117,31 @@
 // nothing is whitened. A filter that is short against the frame multiplies a bin by
 // a constant, which drops out of the equations of that bin. What is left is the
 // correlation over the frames of one bin, from tones, and there the source cannot be
-// told from a room. Measured on the development set of bench, with a probe that is
-// not part of the repository, the sum of the median
-// gains over tails and rooms falls from 2.59 dB to 2.50 dB with a prediction of the
-// waveform of order 20 and to 2.13 dB with order 80, and to 2.02, 1.80 and 1.89 dB
-// with one over 1, 3 and 8 frames of a bin.
+// told from a room. Measured on the development set of bench with frames of 5 ms and a
+// probe that is not part of the repository, whitening made it worse: the sum of the
+// median gains over tails and rooms falls from 2.59 dB to 2.50 dB with a prediction of
+// the waveform of order 20 and to 2.13 dB with order 80, and to 2.02, 1.80 and 1.89 dB
+// with one over 1, 3 and 8 frames of a bin. It was not measured again for the
+// default frame, against which such a filter is shorter still.
 //
 // # Gain
 //
 // The gain is power subtraction, √(1 − |R|²/|X|²), never below the largest
-// attenuation of 20 dB, with a smoothing over the bins and one of the rise over
-// time, as in package dereverb, whose package comment describes them. The frame, the
-// filter, the loading, the attenuation and the rise were chosen on the development
-// set of bench (TestWPEDevelopment, which states the rule), none on the scenarios that
-// score the package (TestWPECriterion).
+// attenuation of 10 dB, and the mean over the five bins around it. It opens at
+// once: a frame of this length leaves nothing to smooth over time. The gain stage is
+// that of package dereverb, whose package comment describes the smoothings.
+//
+// The settings were chosen on the development set of bench (TestWPEDevelopment, which
+// states the rule), none on the scenarios that score the package (TestWPECriterion).
+// The rule asks first how many recordings improve and then by how much. A frame of
+// 43 ms has almost twice the median gain there and improves fewer recordings, and one of
+// 5 ms serves impulses and noise at the cost of everything tonal. Whoever knows that the
+// source is percussive can set Options.FrameSeconds accordingly.
 //
 // # Cost
 //
 // The recording is transformed twice, once for the equations and once for the gain.
 // No spectrogram is held: next to two copies of the signal the memory is that of
-// the equations, K² values per bin: with the defaults 46 MB at 48 kHz, for any
-// length from 1.6 s on, and 185 MB at 192 kHz.
+// the equations, K² values per bin: with the defaults 13 MB at 48 kHz, for any
+// length from 5 s on.
 package wpe

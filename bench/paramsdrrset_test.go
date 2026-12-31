@@ -305,20 +305,20 @@ func drrKindName(k DryKind) string {
 }
 
 // gatedNoise returns bursts of white Gaussian noise of 30 to 430 ms and of
-// random level, with pauses of 150 to 650 ms.
-func gatedNoise(seconds float64, fs int, seed int64) []float64 {
+// random level, with pauses of 150 to 650 ms, all of them divided by tempo.
+func gatedNoise(seconds float64, fs int, seed int64, tempo float64) []float64 {
 	rng := rand.New(rand.NewSource(seed)) //nolint:gosec // reproducible test signals
 	x := make([]float64, int(seconds*float64(fs)))
 
 	for at := fs / 10; at < len(x); {
-		length := int((0.03 + 0.4*rng.Float64()) * float64(fs))
+		length := int((0.03 + 0.4*rng.Float64()) * float64(fs) / tempo)
 		level := 0.1 + 0.4*rng.Float64()
 
 		for i := at; i < min(len(x), at+length); i++ {
 			x[i] = level * rng.NormFloat64()
 		}
 
-		at += length + int((0.15+0.5*rng.Float64())*float64(fs))
+		at += length + int((0.15+0.5*rng.Float64())*float64(fs)/tempo)
 	}
 
 	return x
@@ -363,8 +363,7 @@ type drrSource struct {
 // mix returns the recording of the source in the response h.
 func (src drrSource) mix(h *IR) (*Case, error) { return src.mixAt(h, 1) }
 
-// mixAt is mix with tempo times as many events per second. Gated noise has a
-// tempo of its own.
+// mixAt is mix with tempo times as many events per second.
 func (src drrSource) mixAt(h *IR, tempo float64) (*Case, error) {
 	var (
 		s   []float64
@@ -372,7 +371,7 @@ func (src drrSource) mixAt(h *IR, tempo float64) (*Case, error) {
 	)
 
 	if src.kind == drrGated {
-		s = gatedNoise(gridDuration, GridSampleRate, src.seed)
+		s = gatedNoise(gridDuration, GridSampleRate, src.seed, tempo)
 	} else {
 		s, err = Dry(DryConfig{Kind: src.kind, SampleRate: GridSampleRate, Duration: gridDuration, Rate: tempo * src.kind.defaultRate(), Seed: src.seed})
 	}

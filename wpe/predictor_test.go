@@ -103,7 +103,8 @@ func noiseShares(t *testing.T, delay, taps int, loading float64) (shared, scatte
 // TestDelay derives the default delay from the window: with three hops an ideal
 // predictor reads 0.02 % of white noise from the samples that the frames share,
 // with two it reads 9.0 %, and with one 73 %. From four hops, a
-// whole frame, no sample is shared.
+// whole frame, no sample is shared. 150 coefficients stand for a filter without an
+// end; the default filter comes to 71 % and 8.4 % for one hop and two.
 func TestDelay(t *testing.T) {
 	t.Parallel()
 
@@ -120,7 +121,7 @@ func TestDelay(t *testing.T) {
 		delay     int
 		low, high float64
 	}{{1, 0.72, 0.74}, {2, 0.088, 0.091}, {defaultDelay, 1e-4, 2.5e-4}, {4, 0, 1e-20}} {
-		shared, _ := noiseShares(t, tc.delay, cfg.taps, minLoading)
+		shared, _ := noiseShares(t, tc.delay, 150, minLoading)
 		t.Logf("delay of %d hops: %.5f of white noise from shared samples", tc.delay, shared)
 
 		if shared < tc.low || shared > tc.high {
