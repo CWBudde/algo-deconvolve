@@ -12,6 +12,9 @@ ignored by git:
 - `testdata/external/`: downloaded material, 733 MB with all sets.
 - `testdata/generated/`: wet signals rendered locally from the above.
 
+The parity fixture of package `wpe` is synthetic and small and lives next to its test, with
+its source and licence in [wpe/testdata/README.md](../wpe/testdata/README.md).
+
 ## Commands
 
 ```bash
