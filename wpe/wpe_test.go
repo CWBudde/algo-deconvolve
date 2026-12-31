@@ -2,6 +2,7 @@ package wpe
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"math/rand"
 	"slices"
@@ -12,6 +13,23 @@ import (
 )
 
 const testRate = 16000
+
+// shortFrames has frames of 5.3 ms and 200 coefficients at testRate, which
+// resolve what the default frame of 171 ms averages: the course of a prediction
+// over time and the statistics of many coefficients. The tests of the method use it,
+// and pin next to it what the default does.
+var shortFrames = Options{
+	FrameSeconds: 256.0 / 48000, FilterSeconds: 0.2, MaxAttenuationDB: 20, NeighbourWeight: 0.3, RiseSeconds: 0.0033,
+}
+
+// frameName names the setting in the log of a test.
+func frameName(o Options) string {
+	if o.FrameSeconds == 0 {
+		return "default"
+	}
+
+	return fmt.Sprintf("frame of %.0f ms", 1000*o.FrameSeconds)
+}
 
 // bursts returns white Gaussian noise of level 0.1 in the given spans of
 // seconds and silence elsewhere.
@@ -171,17 +189,33 @@ func correlation(a, b []float64) float64 {
 // reverberation that arrives after the delay, as the mean over the bins and three
 // recordings of 20 s.
 //
-// Measured: the predicted energy lies between 3.0 dB below the true one (DRR of
+// Measured with short frames: the predicted energy lies between 3.0 dB below the true one (DRR of
 // −6 dB) and level with it (+6 dB). By inequality (12) of Kinoshita et al. the
 // prediction reads low, the more so the stronger the reverberation. The logarithms
 // of the two powers correlate by 0.957 and more over the frames of the upper 40 dB.
-// The limits leave 1 dB and 0.03 for the seeds.
+// With the default the frames also hold reverberation that is younger than the
+// delay, which is not in the truth here and is predicted in part: 1.0 to 10 dB above
+// it, with a correlation of 0.73 to 0.94. The limits leave 1 dB and 0.03 and more for
+// the seeds.
 func TestPredictionFollowsTruth(t *testing.T) {
 	t.Parallel()
 
 	const seeds = 3
 
-	for _, room := range []struct{ t60, drr float64 }{{0.3, 0}, {0.6, 6}, {0.6, -6}, {1.2, 0}} {
+	for _, tc := range []struct {
+		o              Options
+		t60, drr       float64
+		low, high, min float64
+	}{
+		{shortFrames, 0.3, 0, -4, 1, 0.93},
+		{shortFrames, 0.6, 6, -4, 1, 0.93},
+		{shortFrames, 0.6, -6, -4, 1, 0.93},
+		{shortFrames, 1.2, 0, -4, 1, 0.93},
+		{Options{}, 0.3, 0, 9, 11, 0.7},
+		{Options{}, 0.6, 6, 4.4, 6.4, 0.68},
+		{Options{}, 0.6, -6, 1.3, 3.3, 0.85},
+		{Options{}, 1.2, 0, 0, 2, 0.9},
+	} {
 		var predictedPower, truth []float64
 
 		for seed := range int64(seeds) {
@@ -195,14 +229,14 @@ func TestPredictionFollowsTruth(t *testing.T) {
 				at += length + 0.3 + 0.5*rng.Float64()
 			}
 
-			s, h := bursts(20, seed, spans...), tail(room.t60, room.drr, 100+seed)
+			s, h := bursts(20, seed, spans...), tail(tc.t60, tc.drr, 100+seed)
 			y := convolve(t, s, h)
 
 			for i, v := range s {
 				y[i] += v
 			}
 
-			_, late, cfg := predicted(t, y, Options{})
+			_, late, cfg := predicted(t, y, tc.o)
 			clear(h[:cfg.delay*cfg.Hop])
 
 			if truth == nil {
@@ -218,17 +252,19 @@ func TestPredictionFollowsTruth(t *testing.T) {
 		// The logarithms over the 40 dB below the strongest frame.
 		var logs [2][]float64
 
+		floor := 1e-4 * slices.Max(truth)
+
 		for i, v := range truth {
-			if v > 1e-4*slices.Max(truth) {
+			if v > floor {
 				logs[0], logs[1] = append(logs[0], math.Log(predictedPower[i])), append(logs[1], math.Log(v))
 			}
 		}
 
 		off, r := levelDB(sum(predictedPower), sum(truth)), correlation(logs[0], logs[1])
-		t.Logf("T60 %.1f s, DRR %+.0f dB: predicted %+.2f dB from the truth, correlation %.3f", room.t60, room.drr, off, r)
+		t.Logf("%s, T60 %.1f s, DRR %+.0f dB: predicted %+.2f dB from the truth, correlation %.3f", frameName(tc.o), tc.t60, tc.drr, off, r)
 
-		if off < -4 || off > 1 || r < 0.93 {
-			t.Errorf("T60 %.1f s, DRR %+.0f dB: the prediction does not follow the truth", room.t60, room.drr)
+		if off < tc.low || off > tc.high || r < tc.min {
+			t.Errorf("%s, T60 %.1f s, DRR %+.0f dB: the prediction does not follow the truth", frameName(tc.o), tc.t60, tc.drr)
 		}
 	}
 }
@@ -237,7 +273,8 @@ func TestPredictionFollowsTruth(t *testing.T) {
 // unchanged from a long recording, and that the share that is predicted anyway is
 // the one that noiseShares works out, for the default delay and for two shorter
 // ones. Measured at the default delay: 2.0 % and a level of −0.74 dB in 10 s, 0.7 %
-// and −0.35 dB in 30 s, where the change is 23.8 dB below the noise.
+// and −0.35 dB in 30 s, where the change is 23.8 dB below the noise. The default
+// setting has fewer coefficients per frame of the recording: −0.24 dB and 28.4 dB.
 func TestWhiteNoise(t *testing.T) {
 	t.Parallel()
 
@@ -246,7 +283,8 @@ func TestWhiteNoise(t *testing.T) {
 		delay   int
 	}{{10, 3}, {30, 3}, {10, 2}, {10, 1}} {
 		x := bursts(tc.seconds, 3, [2]float64{0, tc.seconds})
-		o := Options{DelaySeconds: float64(tc.delay) * 0.001}
+		o := shortFrames
+		o.DelaySeconds = float64(tc.delay) * 0.001
 
 		power, late, cfg := predicted(t, x, o)
 		if cfg.delay != tc.delay || cfg.taps != 200 {
@@ -263,18 +301,24 @@ func TestWhiteNoise(t *testing.T) {
 	}
 
 	x := bursts(30, 3, [2]float64{0, 30})
-	y := suppress(t, x, Options{})
-	change := make([]float64, len(x))
 
-	for i, v := range x {
-		change[i] = y[i] - v
-	}
+	for _, tc := range []struct {
+		o               Options
+		level, distance float64
+	}{{shortFrames, -0.35, -23.8}, {Options{}, -0.24, -28.4}} {
+		y := suppress(t, x, tc.o)
+		change := make([]float64, len(x))
 
-	level, distance := levelDB(energy(y), energy(x)), levelDB(energy(change), energy(x))
-	t.Logf("30 s of noise: level %+.2f dB, change %.1f dB", level, distance)
+		for i, v := range x {
+			change[i] = y[i] - v
+		}
 
-	if level < -0.5 || distance > -22 {
-		t.Errorf("30 s of white noise: level %+.2f dB, change %.1f dB, measured -0.35 and -23.8 dB", level, distance)
+		level, distance := levelDB(energy(y), energy(x)), levelDB(energy(change), energy(x))
+		t.Logf("30 s of noise, %s: level %+.2f dB, change %.1f dB", frameName(tc.o), level, distance)
+
+		if math.Abs(level-tc.level) > 0.1 || math.Abs(distance-tc.distance) > 1 {
+			t.Errorf("30 s of white noise: level %+.2f dB, change %.1f dB, measured %+.2f and %.1f dB", level, distance, tc.level, tc.distance)
+		}
 	}
 }
 
@@ -289,19 +333,31 @@ func tone(frequency float64) []float64 {
 }
 
 // TestHeldTone pins what the package comment says of a held tone in a recording
-// without a room: it is predictable from its own past, so it falls to the largest
-// attenuation, whatever that is, most of the way within 20 ms (measured −17.1 dB of
-// −20 dB from 20 to 30 ms).
+// without a room: it is predictable from its own past, so it falls by nearly the
+// largest attenuation. With short frames it does so within 20 ms (measured −17.1 dB
+// of −20 dB from 20 to 30 ms); with the default the first tenth of a second stays.
 func TestHeldTone(t *testing.T) {
 	t.Parallel()
 
-	half := 0.5
+	limited := func(limit, amount float64) Options {
+		o := shortFrames
+		o.MaxAttenuationDB, o.Amount = limit, &amount
+
+		return o
+	}
 	x := tone(100)
 
 	for _, tc := range []struct {
-		o     Options
-		limit float64
-	}{{Options{}, 20}, {Options{MaxAttenuationDB: 6}, 6}, {Options{MaxAttenuationDB: 12, Amount: &half}, 6}} {
+		o Options
+		// limit is the largest attenuation, early and held the level from 20 to
+		// 30 ms and from 0.5 s on.
+		limit, early, held float64
+	}{
+		{limited(20, 1), 20, -17.1, -20},
+		{limited(6, 1), 6, -6, -6},
+		{limited(12, 0.5), 6, -5.9, -6},
+		{Options{}, DefaultMaxAttenuationDB, 0, -9.4},
+	} {
 		y := suppress(t, x, tc.o)
 		level := func(from, to float64) float64 {
 			i, j := int(from*testRate), int(to*testRate)
@@ -309,17 +365,15 @@ func TestHeldTone(t *testing.T) {
 			return levelDB(energy(y[i:j]), energy(x[i:j]))
 		}
 
-		t.Logf("limit %g dB: %+.2f dB in the first 5 ms, %+.2f dB from 20 to 30 ms, %+.2f dB from 0.1 s on", tc.limit, level(1, 1.005), level(1.02, 1.03), level(1.1, 2.9))
+		onset, early, held := level(1, 1.005), level(1.02, 1.03), level(1.5, 2.8)
+		t.Logf("%s, limit %g dB: %+.2f dB in the first 5 ms, %+.2f dB from 20 to 30 ms, %+.2f dB around 0.1 s, %+.2f dB from 0.5 s on",
+			frameName(tc.o), tc.limit, onset, early, level(1.1, 1.15), held)
 
-		if held := level(1.1, 2.9); math.Abs(held+tc.limit) > 0.02 {
-			t.Errorf("the held tone falls by %.2f dB, want the limit of %g dB", -held, tc.limit)
+		if math.Abs(held-tc.held) > 0.05 || math.Abs(early-tc.early) > 0.3 {
+			t.Errorf("limit %g dB: %+.2f dB from 20 to 30 ms and %+.2f dB from 0.5 s on, measured %+.1f and %+.1f dB", tc.limit, early, held, tc.early, tc.held)
 		}
 
-		if early := level(1.02, 1.03); early > -0.8*tc.limit {
-			t.Errorf("after 20 ms the tone has fallen by %.2f dB, with a limit of %g dB", -early, tc.limit)
-		}
-
-		if onset := level(1, 1.005); onset < -2 {
+		if onset < -2 {
 			t.Errorf("the onset of the tone falls by %.2f dB", -onset)
 		}
 	}
@@ -327,12 +381,17 @@ func TestHeldTone(t *testing.T) {
 	// In the middle of a bin the tone falls less, because the smoothing over the
 	// bins mixes in the open gains of the empty neighbours.
 	x = tone(1000)
-	from, to := int(1.5*testRate), int(2.9*testRate)
+	from, to := int(1.5*testRate), int(2.8*testRate)
+	unsmoothed := shortFrames
+	unsmoothed.NeighbourWeight = NoSmoothing
 
-	for _, tc := range []struct{ neighbours, want float64 }{{DefaultNeighbourWeight, -15.4}, {NoSmoothing, -20}} {
-		y := suppress(t, x, Options{NeighbourWeight: tc.neighbours})
+	for _, tc := range []struct {
+		o    Options
+		want float64
+	}{{shortFrames, -15.4}, {unsmoothed, -20}, {Options{}, -6.4}, {Options{NeighbourWeight: NoSmoothing}, -10}} {
+		y := suppress(t, x, tc.o)
 		if held := levelDB(energy(y[from:to]), energy(x[from:to])); math.Abs(held-tc.want) > 0.2 {
-			t.Errorf("a tone at 1 kHz, neighbour weight %g: %.2f dB, measured %.1f dB", tc.neighbours, held, tc.want)
+			t.Errorf("a tone at 1 kHz, %s, neighbour weight %g: %.2f dB, measured %.1f dB", frameName(tc.o), tc.o.NeighbourWeight, held, tc.want)
 		}
 	}
 }
@@ -369,7 +428,7 @@ func TestOptionsTakeEffect(t *testing.T) {
 
 	same := Options{
 		Amount: &one, MaxAttenuationDB: DefaultMaxAttenuationDB, FrameSeconds: DefaultFrameSeconds, FilterSeconds: DefaultFilterSeconds,
-		DelaySeconds: 0.003, Loading: DefaultLoading, NeighbourWeight: DefaultNeighbourWeight, RiseSeconds: DefaultRiseSeconds,
+		DelaySeconds: 0.096, Loading: DefaultLoading, NeighbourWeight: DefaultNeighbourWeight, RiseSeconds: DefaultRiseSeconds,
 	}
 	if !slices.Equal(suppress(t, x, same), want) {
 		t.Error("the defaults written out give another output")
@@ -377,13 +436,13 @@ func TestOptionsTakeEffect(t *testing.T) {
 
 	for name, o := range map[string]Options{
 		"amount":      {Amount: &half},
-		"attenuation": {MaxAttenuationDB: 10},
+		"attenuation": {MaxAttenuationDB: 6},
 		"frame":       {FrameSeconds: 2 * DefaultFrameSeconds},
-		"delay":       {DelaySeconds: 0.01},
+		"delay":       {DelaySeconds: 0.2},
 		"filter":      {FilterSeconds: DefaultFilterSeconds / 2},
 		"loading":     {Loading: 10 * DefaultLoading},
 		"neighbours":  {NeighbourWeight: NoSmoothing},
-		"rise":        {RiseSeconds: NoSmoothing},
+		"rise":        {RiseSeconds: 0.05},
 	} {
 		if slices.Equal(suppress(t, x, o), want) {
 			t.Errorf("%s has no effect", name)
@@ -414,29 +473,35 @@ func TestVanishingPower(t *testing.T) {
 }
 
 // TestShortRecordings covers what is shorter than a frame, than the delay and one
-// coefficient, and than the filter, which is then cut. Noise of 0.1 s loses 2 dB:
-// one coefficient per 8 frames predicts an eighth of it. Without the cut every
-// frame of it could be predicted and all of it would fall to the largest
+// coefficient, and than the filter, which is then cut. Noise of 0.1 s in short frames
+// loses 2 dB: one coefficient per 8 frames predicts an eighth of it. Without the
+// cut every frame of it could be predicted and all of it would fall to the largest
 // attenuation.
 func TestShortRecordings(t *testing.T) {
 	t.Parallel()
 
-	x := bursts(1, 8, [2]float64{0, 1})
+	x := bursts(4, 8, [2]float64{0, 4})
 
-	// Ten frames of 16 samples are one too few for a coefficient.
-	for _, n := range []int{1, 2, 63, 64, 65, 160} {
-		if !slices.Equal(suppress(t, x[:n], Options{}), x[:n]) {
-			t.Errorf("%d samples are changed", n)
+	for _, tc := range []struct {
+		o Options
+		// hop is the distance between two frames in samples.
+		hop int
+	}{{shortFrames, 16}, {Options{}, 512}} {
+		// Ten frames are one too few for a coefficient.
+		for _, n := range []int{1, 2, 4*tc.hop - 1, 4 * tc.hop, 4*tc.hop + 1, 10 * tc.hop} {
+			if !slices.Equal(suppress(t, x[:n], tc.o), x[:n]) {
+				t.Errorf("%s: %d samples are changed", frameName(tc.o), n)
+			}
 		}
-	}
 
-	for _, n := range []int{161, 400, testRate / 10, testRate / 5} {
-		y := suppress(t, x[:n], Options{})
-		level := levelDB(energy(y), energy(x[:n]))
-		t.Logf("%d samples: %+.2f dB", n, level)
+		for _, n := range []int{10*tc.hop + 1, 25 * tc.hop, 100 * tc.hop} {
+			y := suppress(t, x[:n], tc.o)
+			level := levelDB(energy(y), energy(x[:n]))
+			t.Logf("%s, %d samples: %+.2f dB", frameName(tc.o), n, level)
 
-		if slices.Equal(y, x[:n]) || level < -4 || level > 0 {
-			t.Errorf("%d samples: a level of %+.2f dB", n, level)
+			if slices.Equal(y, x[:n]) || level < -4 || level > 0 {
+				t.Errorf("%s, %d samples: a level of %+.2f dB", frameName(tc.o), n, level)
+			}
 		}
 	}
 }
@@ -514,7 +579,7 @@ func TestSuppressErrors(t *testing.T) {
 		"Inf":                 {[]float64{math.Inf(-1)}, testRate, Options{}, ErrNonFinite},
 		"rate 0":              {x, 0, Options{}, ErrSampleRate},
 		"rate -1":             {x, -1, Options{}, ErrSampleRate},
-		"rate 1000":           {x, 1000, Options{}, ErrOption},
+		"rate 40":             {x, 40, Options{}, ErrOption},
 		"amount 1.1":          {x, testRate, Options{Amount: number(1.1)}, ErrOption},
 		"amount NaN":          {x, testRate, Options{Amount: number(math.NaN())}, ErrOption},
 		"attenuation -1":      {x, testRate, Options{MaxAttenuationDB: -1}, ErrOption},

@@ -22,8 +22,7 @@ other dry signal into the same space.
 > `DRR` by a gain per frequency and frame (Habets 2009, Lebart 2001);
 > [wpe/](wpe/doc.go) does the same without a room estimate, from what delayed
 > linear prediction finds in the recording itself (Kinoshita 2009): a baseline that
-> is not part of `Split`, helps on impulses and chirps, and also lowers held tones
-> and dry recordings;
+> is not part of `Split` and also lowers held tones and dry recordings;
 > [params/](params/doc.go) estimates the `T60` per octave band from one
 > channel of a recording, by a maximum-likelihood fit of its free decays
 > (Ratnam 2003, Löllmann 2010, Kendrick 2008) and, independently, from the

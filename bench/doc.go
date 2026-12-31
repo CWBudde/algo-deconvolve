@@ -79,7 +79,7 @@
 // its settings on the development set.
 //
 // WPE is the estimator of package wpe of the library, a second suppression of the
-// late reverberation that needs no room estimate (PLAN.md item 4.1).
+// late reverberation that needs no room estimate (docs/decisions.md item 4.1).
 // TestWPECriterion scores its ŝ on Grid next to that of Split, and
 // TestWPEDevelopment compares its settings on the development set.
 //

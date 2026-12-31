@@ -59,7 +59,7 @@ func voiceDevelopmentReverberant(speech []segment, responses []*IR) []voiceSourc
 	}
 	kindOf := func(kind DryKind, seed int64) func() ([]float64, error) {
 		if kind == drrGated {
-			return func() ([]float64, error) { return gatedNoise(gridDuration, GridSampleRate, seed), nil }
+			return func() ([]float64, error) { return gatedNoise(gridDuration, GridSampleRate, seed, 1), nil }
 		}
 
 		return func() ([]float64, error) {
