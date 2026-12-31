@@ -83,6 +83,13 @@
 // TestWPECriterion scores its ŝ on Grid next to that of Split, and
 // TestWPEDevelopment compares its settings on the development set.
 //
+// WPESubtract is the second estimator of that package, the weighted prediction error
+// method for one channel or several, which subtracts the prediction (PLAN.md item 4.2).
+// TestWPESubtractCriterion scores its ŝ on Grid next to those of WPE and Split,
+// TestWPESustain measures with MeasureSustain what held chords lose of the source and of
+// their late reverberation, and
+// TestWPESubtractDevelopment compares its settings on the development set.
+//
 // Voice is a synthetic voice, a dry source of its own next to those of Dry and
 // not part of DryKinds or Grid (docs/decisions.md item 2.6). TestVoiceCriterion and
 // TestVoiceSpeech check that a dry voice, synthetic or read by a person, does not

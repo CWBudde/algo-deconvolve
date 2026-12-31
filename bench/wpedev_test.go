@@ -51,18 +51,20 @@ type wpeSums struct {
 	loss float64
 }
 
-// wpeWinner returns the setting that the rule at TestWPEDevelopment chooses.
-func wpeWinner(sums []wpeSums, variants []wpeVariant) int {
+// wpeWinner returns the setting that the rule at TestWPEDevelopment chooses: the
+// largest gain among those that are not barred and improve at most slack recordings
+// fewer than the most.
+func wpeWinner(sums []wpeSums, barred func(v int) bool, slack int) int {
 	most, winner := 0, -1
 
 	for v, s := range sums {
-		if !variants[v].barred {
+		if !barred(v) {
 			most = max(most, s.improved)
 		}
 	}
 
 	for v, s := range sums {
-		if !variants[v].barred && s.improved >= most-2 && (winner < 0 || s.gain > sums[winner].gain) {
+		if !barred(v) && s.improved >= most-slack && (winner < 0 || s.gain > sums[winner].gain) {
 			winner = v
 		}
 	}
@@ -160,7 +162,7 @@ func TestWPEDevelopment(t *testing.T) {
 		t.Logf("%-28s improves %d, gain %+.3f dB, loss %+.2f dB", variant.name, sums[v].improved, sums[v].gain, sums[v].loss)
 	}
 
-	if v := wpeWinner(sums, variants); v != 0 {
+	if v := wpeWinner(sums, func(v int) bool { return variants[v].barred }, 2); v != 0 {
 		t.Errorf("the rule chooses %q, not the default", variants[v].name)
 	}
 }
