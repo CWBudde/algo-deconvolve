@@ -21,8 +21,8 @@ An item carries up to three lines:
   targets, taken from the just-noticeable differences in §7. Revise them after
   the first bench run, in the pull request that produces the numbers.
 
-**Order**: 3.3 is next. 4.1 comes before the rest of the methods, 5.x needs 4.x, and 9.1
-waits for all of them. An upstream item is done when an item that names it needs it.
+**Order**: 4.1 comes before the rest of the methods, 5.x needs 4.x, and 9.1 waits for all
+of them. An upstream item is done when an item that names it needs it.
 
 ## Web demo
 
@@ -31,15 +31,6 @@ The showcase and the integration test of the public API, at
 demo or listed in [web/README.md](web/README.md) as out of scope; every later item adds
 its layer to it.
 
-- [ ] 3.3 `web` views, the sound — The plots are there. What remains: A/B playback of
-      `y`, `ŝ`, `ŝ * ĥ` and `y − ŝ` at their true levels, without loudness matching, for
-      one channel at a time; and an audition slot that convolves a second dry file with
-      `ĥ`. That file is converted to the sample rate of the recording.
-      **Reuse:** `algo-dsp/dsp/effects/reverb.NewConvolutionReverb` for audition.
-      **Decided:** the residual to listen to is `y − ŝ`, "what was removed".
-      `y − ŝ * ĥ` is left out, because the tail of `ĥ` is noise with the right decay and
-      not the true response: on the built-in recording that residual is −2.4 and +0.8 dB
-      relative to `y`. `web/README.md` gives that reason.
 - [ ] 3.5 `web` — Keep the room estimate for a second split of the same recording.
       Found in 3.2: with another `Amount` or `Dry` the page estimates the room again,
       which is about 90 % of the time. `SplitRoom` takes an estimate that exists; the
@@ -299,6 +290,18 @@ Work in sibling repositories. One checkbox is one pull request **there**.
       itself. Also there: `bank.Octave` selects bands by a range of centre
       frequencies, so tiling a given octave band needs a margin against
       rounding. Nothing here needs it.
+
+- [ ] 0.24 `algo-dsp/dsp/resample` — `ResampleAligned` loses level at high frequencies.
+      Found in 3.3, measured with v0.20.0: from 44.1 to 48 kHz a tone at 11 kHz comes
+      out 2.4 dB low and one at 16 kHz 5.6 dB, from 48 to 24 kHz one at 6 kHz 2.0 dB
+      and one at 9 kHz 5.0 dB. It takes the part of a sample in the delay of the filter
+      out by linear interpolation. Its filter also has 32 taps per phase whatever the
+      ratio, so that from 96 to 8 kHz a tone at 5 kHz, above the new band, is only
+      13.8 dB down. Proposed: an alignment without that interpolation, and taps that grow
+      with `down/up`. `internal/webdemo/sound.go` has a way around both (`toRate`).
+      Needed by `bench/external.go` and `cmd/corpus`, which convert with it: a real
+      source whose rate is not that of the bench comes out too dark. Scores that use such
+      a source will move, so measure them before and after.
 
 ### Nothing here needs it
 
