@@ -485,16 +485,20 @@ test("plays a dry file in the room, with the channel that is chosen", async ({
   await radio(page, "The dry file in the estimated room").check();
   await advance(page, 0.7);
   await channel(page).selectOption("Channel 2");
-  const places = [0, 0.3, 0.7].map(frameAt);
+  // It begins when the first player is silent: after the lead and the fade of its pause.
+  const wait = frameAt((leadOf(RATE) + 0.01 * RATE) / RATE);
+  const places = [wait, frameAt(0.3), frameAt(0.7)];
   const played = [want.dry, ...want.inRoom];
+  const heard = await output(page);
+  expect(peak(heard.subarray(0, wait))).toBe(0);
   expectHeard(
-    await output(page),
+    heard,
     RATE,
     want.gain,
     played.map((signal, k) => ({
       from: places[k] / RATE,
       signal,
-      at: places[k],
+      at: places[k] - wait,
     })),
   );
   expect(workers).toBe(0);
@@ -502,7 +506,7 @@ test("plays a dry file in the room, with the channel that is chosen", async ({
 
   // The first player has been silent since the second one began.
   const before = await output(page, 0);
-  expect(peak(before.subarray(0.6 * RATE))).toBe(0);
+  expect(peak(before.subarray(frameAt(0.5) + wait))).toBe(0);
   await expectNoRawValues(page);
 });
 
@@ -789,6 +793,48 @@ test("says so if the browser does not play, and goes on after it", async ({
   await expect(play(page)).toHaveText("Pause");
 });
 
+test("finishes a fade before the end, and before another playback begins", async ({
+  page,
+}) => {
+  await playOffline(page);
+  await open(page);
+  // It ends at its full level.
+  const x = new Float32Array(2 * RATE).fill(0.5);
+  await openFile(page, "x.wav", wavFile(RATE, [x]));
+  await page.getByRole("checkbox").check();
+  await split(page);
+
+  // A change to the end leaves one sample of the signal, and the fade is longer.
+  await play(page).click();
+  await advance(page, 0.5);
+  await position(page).focus();
+  await page.keyboard.press("End");
+  const change = 0.5 + leadOf(RATE) / RATE;
+  await advance(page, change + 0.005);
+  // Time for an end that comes too early.
+  await page.waitForTimeout(100);
+  expect(await states(page)).toEqual(["running"]);
+  await output(page);
+  await expect.poll(() => states(page)).toEqual(["closed"]);
+  await expect(time(page)).toHaveText(/^0\.0 s of/);
+
+  // A playback that begins during the fade of a pause waits until that is over.
+  await play(page).click();
+  await advance(page, 0.5);
+  await play(page).click();
+  await expect(play(page)).toHaveText("Play");
+  await play(page).click();
+  await expect(play(page)).toHaveText("Pause");
+  const paused = await output(page, 1);
+  const next = await output(page, 2);
+  const silent = paused.findLastIndex((v) => v !== 0) + 1 - frameAt(0.5);
+  expect(silent).toBeGreaterThan(0);
+  // The lead of its own, which output leaves out, comes on top.
+  const start = next.findIndex((v) => v !== 0);
+  expect(start).toBeGreaterThanOrEqual(silent);
+  expect(start).toBeLessThan(silent + 256);
+});
+
 test("does not read out the position all the time", async ({ page }) => {
   await playOffline(page);
   await open(page);
@@ -798,6 +844,12 @@ test("does not read out the position all the time", async ({ page }) => {
     expect(spoken).toHaveAttribute("aria-valuetext", new RegExp(`^${text}`));
 
   await at("0.0 s of 4.9 s");
+  // The text can be read at any time, and says nothing by itself.
+  for (const name of ["playback", "audition"]) {
+    const text = time(page, name);
+    await expect(text).not.toHaveAttribute("aria-hidden");
+    await expect(text).not.toHaveAttribute("aria-live");
+  }
   await expect(spoken).toHaveAccessibleName("Position in the playback");
   await play(page).click();
   await advance(page, 1);
