@@ -46,9 +46,15 @@ const (
 	framesPerTap = 8
 	// maxDelay and maxTaps bound the delay and the filter in frames.
 	maxDelay, maxTaps = 512, 512
+	// maxValues bounds the memory of the equations: values of 16 bytes over all
+	// bins, 1 GiB.
+	maxValues = 1 << 26
 	// minLoading keeps the loaded matrices away from the singular ones that
 	// linalg.CholeskyComplex does not detect.
-	minLoading = 1e-9
+	minLoading, maxLoading = 1e-9, 1.0
+	// minTrace is the power, summed over the frames of a signal with a peak of 0.5
+	// to 1, below which a bin counts as empty.
+	minTrace = 1e-250
 )
 
 // Options sets how the reverberation is predicted and suppressed. The zero value
@@ -77,11 +83,13 @@ type Options struct {
 	DelaySeconds float64
 	// FilterSeconds is the time that the frames span that a prediction is made
 	// from, rounded to the nearest hop, at least one and at most 512 hops. A
-	// short recording gets a shorter filter: one coefficient per 8 frames. Zero
-	// selects DefaultFilterSeconds.
+	// short recording gets a shorter filter: one coefficient per 8 frames. The
+	// memory grows with the square of the filter times the number of bins, and a
+	// filter that would need more than 1 GiB is out of range. Zero selects
+	// DefaultFilterSeconds.
 	FilterSeconds float64
 	// Loading is added to the diagonal of the normal equations of a bin, as a
-	// share of the power of that bin; finite and at least 1e-9. Zero selects
+	// share of the power of that bin, from 1e-9 to 1. Zero selects
 	// DefaultLoading.
 	Loading float64
 	// NeighbourWeight is the share, up to 1, of a gain that is the mean over
@@ -125,8 +133,10 @@ func (o Options) resolve(sampleRate int) (config, error) {
 		return config{}, fmt.Errorf("%w: a delay of %g frames, want 1 to %d", ErrOption, delay, maxDelay)
 	case !(taps >= 1 && taps <= maxTaps):
 		return config{}, fmt.Errorf("%w: a filter of %g frames, want 1 to %d", ErrOption, taps, maxTaps)
-	case !(loading >= minLoading && !math.IsInf(loading, 1)):
-		return config{}, fmt.Errorf("%w: a loading of %g", ErrOption, loading)
+	case taps*taps*float64(stage.Gain.Bins) > maxValues:
+		return config{}, fmt.Errorf("%w: a filter of %g frames for %d bins needs more than 1 GiB", ErrOption, taps, stage.Gain.Bins)
+	case !(loading >= minLoading && loading <= maxLoading):
+		return config{}, fmt.Errorf("%w: a loading of %g, want %g to %g", ErrOption, loading, minLoading, maxLoading)
 	}
 
 	return config{Config: stage, delay: int(delay), taps: int(taps), loading: loading}, nil
@@ -139,7 +149,7 @@ func (o Options) resolve(sampleRate int) (config, error) {
 // What it aims at is the direct sound with the reflections of the first
 // milliseconds, closer to definition B of docs/research.md §3 than to A. It works
 // from the recording alone and does not find out whether there is a room: a dry
-// recording is changed as well, and a held tone is lowered by up to
+// recording is changed as well, and a held tone is lowered by nearly or all of
 // Options.MaxAttenuationDB (see the package comment).
 //
 // Silence stays silence. A recording that is too short for one coefficient, of

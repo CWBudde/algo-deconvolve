@@ -20,9 +20,11 @@
 //
 //   - A dry recording is changed as well. Leave it alone if you know that it is
 //     dry; Options.Amount is the only guard.
-//   - A held tone falls to the largest attenuation within some 20 ms of its onset
-//     (TestHeldTone): 20 dB by default. The onsets of a held chord stay and its
-//     sustain is lowered.
+//   - A held tone falls by 15 to 20 dB with the default options, most of it within
+//     20 ms of its onset (TestHeldTone): to the largest attenuation where it fills
+//     several bins, to somewhat less where it lies in the middle of one, because
+//     the gain is smoothed over its empty neighbours. The onsets of a held chord
+//     stay and its sustain is lowered.
 //   - A decay of the instrument itself is attenuated as that of a room is.
 //   - Events in a steady rhythm predict each other once the filter reaches back
 //     from one to the next. Mahkonen et al. (2013) name the regular beat of music as a
@@ -56,14 +58,16 @@
 // 48 kHz, and the equations are those that the weighted method iterates on.
 //
 // One channel gives no exact inverse of a room. The paper shows that the predicted
-// energy does not exceed that of the late reverberation (its inequality 12), and it
-// falls short of it the more, the stronger the reverberation is: here by 0 to 3 dB
+// energy does not exceed that of the late reverberation (its inequality 12, for a
+// white source), and it falls short of it the more, the stronger the reverberation
+// is: here by 0 to 3 dB
 // for ratios of the direct to the reverberant sound of +6 to −6 dB
 // (TestPredictionFollowsTruth). The subtraction of powers does not need the phase
 // of R, which is what makes such an estimate usable.
 //
 // Mahkonen et al. (2013) predict the magnitudes instead of the complex values,
-// with three coefficients or fewer, and evaluate that on music. That model is related work and not implemented.
+// with three coefficients or fewer except for frames of about 20 ms, and evaluate
+// that on music. That model is related work and not implemented.
 //
 // # Delay
 //
@@ -78,10 +82,10 @@
 // # Length of the filter and of the recording
 //
 // The coefficients are fitted to the recording that they are applied to, so they
-// also predict what is chance. Of white noise, K coefficients predict the share
-// (K+2)/N or somewhat less in N frames, for any overlap of the frames
-// (noiseShares in the tests has the derivation): 2 % in 10 s with the defaults, which changes the
-// noise by an error 19 dB below it, and 0.7 % in 30 s, 24 dB below. A source with
+// also predict what is chance. Of white noise, K coefficients predict a share of at
+// most (K+2)/N in N frames at this overlap (noiseShares in the tests works it out):
+// 2 % in 10 s with the defaults and 0.7 % in 30 s. At 16 kHz that lowers 30 s of
+// noise by 0.35 dB and changes it by an error 24 dB below it (TestWhiteNoise). A source with
 // pauses has fewer frames that count, and its share is larger. A recording gets at
 // most one coefficient per 8 frames, so a filter of 0.2 s is cut in recordings
 // below 1.6 s, and the share stays at an eighth: white noise of that length loses
@@ -94,7 +98,7 @@
 // (Options.Loading), because linalg.CholeskyComplex does not detect every singular
 // matrix. The share is relative, so the level of a bin does not matter:
 //
-//   - A bin without any power has no equations; nothing is predicted there and its
+//   - A bin without power has no equations; nothing is predicted there and its
 //     gain is 1. A bin that holds only rounding noise is a bin of noise.
 //   - A pure tone gives a matrix of rank 1. With the loading δ its amplitude is
 //     predicted to K/(K+δ), so the loading keeps the system solvable and does not
@@ -110,7 +114,8 @@
 // nothing is whitened. A filter that is short against the frame multiplies a bin by
 // a constant, which drops out of the equations of that bin. What is left is the
 // correlation over the frames of one bin, from tones, and there the source cannot be
-// told from a room. Measured on the development set of bench, the sum of the median
+// told from a room. Measured on the development set of bench, with a probe that is
+// not part of the repository, the sum of the median
 // gains over tails and rooms falls from 2.59 dB to 2.50 dB with a prediction of the
 // waveform of order 20 and to 2.13 dB with order 80, and to 2.02, 1.80 and 1.89 dB
 // with one over 1, 3 and 8 frames of a bin.
@@ -128,5 +133,6 @@
 //
 // The recording is transformed twice, once for the equations and once for the gain.
 // No spectrogram is held: next to two copies of the signal the memory is that of
-// the equations, K² values per bin, about 46 MB at 48 kHz for any length.
+// the equations, K² values per bin: with the defaults 46 MB at 48 kHz, for any
+// length from 1.6 s on, and 185 MB at 192 kHz.
 package wpe

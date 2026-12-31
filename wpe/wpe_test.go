@@ -290,7 +290,8 @@ func tone(frequency float64) []float64 {
 
 // TestHeldTone pins what the package comment says of a held tone in a recording
 // without a room: it is predictable from its own past, so it falls to the largest
-// attenuation, whatever that is, within some 20 ms.
+// attenuation, whatever that is, most of the way within 20 ms (measured −17.1 dB of
+// −20 dB from 20 to 30 ms).
 func TestHeldTone(t *testing.T) {
 	t.Parallel()
 
@@ -314,14 +315,25 @@ func TestHeldTone(t *testing.T) {
 			t.Errorf("the held tone falls by %.2f dB, want the limit of %g dB", -held, tc.limit)
 		}
 
+		if early := level(1.02, 1.03); early > -0.8*tc.limit {
+			t.Errorf("after 20 ms the tone has fallen by %.2f dB, with a limit of %g dB", -early, tc.limit)
+		}
+
 		if onset := level(1, 1.005); onset < -2 {
 			t.Errorf("the onset of the tone falls by %.2f dB", -onset)
 		}
 	}
 
-	// A tone whose period is no whole number of hops is no other case.
-	if held := suppress(t, tone(440), Options{}); levelDB(energy(held), energy(tone(440))) > -15 {
-		t.Error("a tone at 440 Hz is not lowered")
+	// In the middle of a bin the tone falls less, because the smoothing over the
+	// bins mixes in the open gains of the empty neighbours.
+	x = tone(1000)
+	from, to := int(1.5*testRate), int(2.9*testRate)
+
+	for _, tc := range []struct{ neighbours, want float64 }{{DefaultNeighbourWeight, -15.4}, {NoSmoothing, -20}} {
+		y := suppress(t, x, Options{NeighbourWeight: tc.neighbours})
+		if held := levelDB(energy(y[from:to]), energy(x[from:to])); math.Abs(held-tc.want) > 0.2 {
+			t.Errorf("a tone at 1 kHz, neighbour weight %g: %.2f dB, measured %.1f dB", tc.neighbours, held, tc.want)
+		}
 	}
 }
 
@@ -337,6 +349,67 @@ func TestAmountZero(t *testing.T) {
 
 	if slices.Equal(suppress(t, x, Options{}), x) {
 		t.Error("no amount set returns the input: nil must mean 1")
+	}
+}
+
+// TestOptionsTakeEffect: each option changes the output, and its default written out
+// does not.
+func TestOptionsTakeEffect(t *testing.T) {
+	t.Parallel()
+
+	s := bursts(3, 9, [2]float64{0.1, 0.3}, [2]float64{1, 1.2}, [2]float64{1.8, 2.3})
+	x := convolve(t, s, tail(0.6, 0, 2))
+
+	for i, v := range s {
+		x[i] += v
+	}
+
+	one, half := 1.0, 0.5
+	want := suppress(t, x, Options{})
+
+	same := Options{
+		Amount: &one, MaxAttenuationDB: DefaultMaxAttenuationDB, FrameSeconds: DefaultFrameSeconds, FilterSeconds: DefaultFilterSeconds,
+		DelaySeconds: 0.003, Loading: DefaultLoading, NeighbourWeight: DefaultNeighbourWeight, RiseSeconds: DefaultRiseSeconds,
+	}
+	if !slices.Equal(suppress(t, x, same), want) {
+		t.Error("the defaults written out give another output")
+	}
+
+	for name, o := range map[string]Options{
+		"amount":      {Amount: &half},
+		"attenuation": {MaxAttenuationDB: 10},
+		"frame":       {FrameSeconds: 2 * DefaultFrameSeconds},
+		"delay":       {DelaySeconds: 0.01},
+		"filter":      {FilterSeconds: DefaultFilterSeconds / 2},
+		"loading":     {Loading: 10 * DefaultLoading},
+		"neighbours":  {NeighbourWeight: NoSmoothing},
+		"rise":        {RiseSeconds: NoSmoothing},
+	} {
+		if slices.Equal(suppress(t, x, o), want) {
+			t.Errorf("%s has no effect", name)
+		}
+	}
+}
+
+// TestVanishingPower: almost silent noise next to a loud end, whose powers are
+// subnormal or 0, is no error.
+func TestVanishingPower(t *testing.T) {
+	t.Parallel()
+
+	for _, level := range []float64{1e-120, 1e-130, 1e-140, 1e-160, 2e-162, 1e-162, 5e-163, 2e-163, 1e-170, 1e-300} {
+		x := bursts(1, 4, [2]float64{0, 1})
+		for i := range x {
+			x[i] *= 10 * level
+			if i >= len(x)-10 {
+				x[i] = 0.5
+			}
+		}
+
+		for _, v := range suppress(t, x, Options{Loading: minLoading}) {
+			if math.IsNaN(v) || math.Abs(v) > 1 {
+				t.Fatalf("level %g: a sample of %g", level, v)
+			}
+		}
 	}
 }
 
@@ -454,6 +527,9 @@ func TestSuppressErrors(t *testing.T) {
 		"filter of -1 s":      {x, testRate, Options{FilterSeconds: -1}, ErrOption},
 		"loading -1":          {x, testRate, Options{Loading: -1}, ErrOption},
 		"loading 1e-12":       {x, testRate, Options{Loading: 1e-12}, ErrOption},
+		"loading 1.1":         {x, testRate, Options{Loading: 1.1}, ErrOption},
+		"loading 1e305":       {x, testRate, Options{Loading: 1e305}, ErrOption},
+		"7 GiB of equations":  {x, 48000, Options{FrameSeconds: 0.085, FilterSeconds: 10}, ErrOption},
 		"loading Inf":         {x, testRate, Options{Loading: math.Inf(1)}, ErrOption},
 		"loading NaN":         {x, testRate, Options{Loading: math.NaN()}, ErrOption},
 		"neighbours 2":        {x, testRate, Options{NeighbourWeight: 2}, ErrOption},

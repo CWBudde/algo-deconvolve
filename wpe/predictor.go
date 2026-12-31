@@ -111,7 +111,8 @@ func (n *normal) complete(before *past) {
 // solve returns the coefficients g of every bin, one bin after the other, and
 // uses up the equations. The diagonal of each R is loaded by the share loading
 // of its mean, which is the power of the bin summed over the frames. A bin
-// without any power gets the coefficients 0.
+// without power, or with so little that the arithmetic loses its digits, gets the
+// coefficients 0.
 func (n *normal) solve(loading float64) ([]complex128, error) {
 	taps := n.taps
 
@@ -123,7 +124,7 @@ func (n *normal) solve(loading float64) ([]complex128, error) {
 			trace += real(matrix[i*taps+i])
 		}
 
-		if trace == 0 {
+		if trace < minTrace {
 			clear(right)
 
 			continue
