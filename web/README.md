@@ -1,8 +1,9 @@
 # Browser demo
 
 A page that splits a recording of the user, or a short synthetic one, with the
-library compiled to WebAssembly, plots the result and offers it as WAV files. The
-recording stays in the browser: nothing is uploaded. Plain HTML, CSS and ES modules: no framework, no bundler,
+library compiled to WebAssembly, plays and plots the result and offers it as WAV files.
+It also puts another dry file of the user into the estimated room. All files stay in the
+browser: nothing is uploaded. Plain HTML, CSS and ES modules: no framework, no bundler,
 nothing from npm in the page and nothing loaded from another host.
 
 The page of `main` is at <https://cwbudde.github.io/algo-deconvolve/>.
@@ -30,7 +31,10 @@ just web-check     # web-vet, web-lint and web-test; part of just ci
   prettier), so npm installs no second prettier.
 - `web-test` builds the module and runs `web/test/*.spec.js` in Chromium. Its
   server uses port 8791 and fails if something else is on it. The tests make their
-  audio files themselves, and compare the page with the same module run in node.
+  audio files themselves, and compare the page with the same module run in node. What
+  is heard they compare sample by sample: the page gets an `AudioContext` that renders
+  offline (`test/listen.js`). One test plays in a real one, into the fake sound device of
+  Chromium, so that no test makes a sound.
 - `go test ./internal/webdemo ./internal/wavfile` tests the engine and the WAV files
   without a browser.
 
@@ -43,28 +47,30 @@ that the page loads has to be added there.
 
 ## Files
 
-| File                       | What it does                                                                          |
-| -------------------------- | ------------------------------------------------------------------------------------- |
-| `index.html`, `styles.css` | The page                                                                              |
-| `app.js`                   | The controls and the order of the states; one thing at a time                         |
-| `recording.js`             | Opens an audio file: header, limit, decoding, messages                                |
-| `engine.js`                | Compiles the module and runs each call in a worker of its own                         |
-| `worker.js`                | The worker: one call of the module, its stages and its result                         |
-| `view.js`                  | Writes recording and result into the page, with words for NaN                         |
-| `plots.js`                 | What each plot shows, and the controls for channel and band                           |
-| `canvas.js`                | Draws axes, lines, waveforms and spectrograms on a canvas                             |
-| `wasm/main.go`             | Converts between JavaScript and Go; its comment lists the API                         |
-| `../internal/webdemo`      | The engine: built-in recording, split by stages, summary, files, numbers of the plots |
-| `../internal/wavfile`      | Writes WAV files of 32-bit float samples                                              |
-| `build-wasm.sh`            | Builds the two files below, both ignored by git                                       |
-| `algo_deconvolve.wasm`     | The module: 6.5 MB, 1.7 MB gzipped                                                    |
-| `wasm_exec.js`             | The support code of the Go release that built the module                              |
+| File                       | What it does                                                                  |
+| -------------------------- | ----------------------------------------------------------------------------- |
+| `index.html`, `styles.css` | The page                                                                      |
+| `app.js`                   | The controls and the order of the states; one thing at a time                 |
+| `recording.js`             | Opens an audio file: header, limit, decoding, messages                        |
+| `engine.js`                | Compiles the module and runs each call in a worker of its own                 |
+| `worker.js`                | The worker: one call of the module, its stages and its result                 |
+| `view.js`                  | Writes recording and result into the page, with words for NaN                 |
+| `sound.js`                 | The two comparisons that can be heard, and what the channel does to them      |
+| `player.js`                | Plays the signals of a comparison: play, pause, switch, move, one gain        |
+| `plots.js`                 | What each plot shows, and the controls for channel and band                   |
+| `canvas.js`                | Draws axes, lines, waveforms and spectrograms on a canvas                     |
+| `wasm/main.go`             | Converts between JavaScript and Go; its comment lists the API                 |
+| `../internal/webdemo`      | The engine: built-in recording, split by stages, summary, files, plots, sound |
+| `../internal/wavfile`      | Writes WAV files of 32-bit float samples                                      |
+| `build-wasm.sh`            | Builds the two files below, both ignored by git                               |
+| `algo_deconvolve.wasm`     | The module: 6.6 MB, 1.8 MB gzipped                                            |
+| `wasm_exec.js`             | The support code of the Go release that built the module                      |
 
 `worker.js` is a module worker. `wasm_exec.js` is a classic script, but all it does is
 to set a global, so that `import` loads it as well.
 
 Go code that runs cannot be interrupted from outside, so Cancel ends the worker. Every
-split gets a new one, which takes some 40 ms because the module is compiled only once.
+split and every audition gets a new one, which takes some 40 ms because the module is compiled only once.
 That way no late result, no stopped engine and no memory of an earlier split is left:
 the memory of a WebAssembly module never shrinks.
 
@@ -98,6 +104,7 @@ For the built-in recording the room is known: its impulse response, the decay cu
 that and the `T60` that it was made with are drawn over the estimate. Without a room, or
 with `Dry`, there are only the waveform and the spectrogram of the recording.
 
+- **Sound**: see below.
 - **Downloads**, WAV files of 32-bit float samples, neither clipped nor scaled:
 
 | File           | Content                                                                                                                                |
@@ -107,6 +114,52 @@ with `Dry`, there are only the waveform and the spectrogram of the recording.
 | `…-ir-wet.wav` | The same with the direct path of every channel set to 0, for a reverb on a send. Not offered without a room, where it would be silence |
 
 The built-in recording takes 1.1 s in Chromium (Apple M5 Pro, Go 1.27.1).
+
+## What the page plays
+
+One signal at a time, for the channel that is chosen above the plots. The engine computes
+the samples (`webdemo.Listen`), and the page plays them with Web Audio at the sample rate
+of the recording.
+
+| Signal                                 | What it is                                                                       |
+| -------------------------------------- | -------------------------------------------------------------------------------- |
+| The recording                          | `y`                                                                              |
+| The direct sound                       | `Result.Direct`                                                                  |
+| The direct sound in the estimated room | `Result.Direct * Result.IR[c]`, on the time axis of the recording, tail included |
+| What was removed                       | `y − Result.Direct`, for channel 1 only                                          |
+
+- **One time axis.** Another signal, or another channel, goes on at the same position,
+  with a linear fade of 10 ms that begins some 50 ms after the click. All signals last as
+  long as the longest one, which is that in the room: the others end with silence.
+- **True levels.** Nothing is normalised and the loudness is not matched. Only if a sample
+  of any of the four signals, in either channel, is beyond ±1, all of them are played with
+  one common gain that brings the largest sample to 1. The page gives that gain in dB.
+  Otherwise it is exactly 1. The downloads are never scaled.
+- **Channel 2 has no "what was removed".** The direct sound is taken from channel 1, so
+  that in channel 2 the rest is mostly the difference between the channels: on the built-in
+  recording it is −1.4 dB relative to `y`, against −9.8 dB in channel 1. If it is
+  being played when the channel is switched, the page goes on with the recording.
+- **`y − Direct * IR` is left out** (docs/decisions.md item 3.3). The tail of the impulse
+  response is noise with the right decay and not the true response, so that this rest says
+  nothing about the split: on the built-in recording it is −2.4 dB relative to `y` in
+  channel 1 and +0.8 dB in channel 2.
+- **An `AudioContext` exists only while something plays.** A click on Play makes it, and
+  nothing plays by itself. If the browser stops it, does not start it or does not take its
+  sample rate, the page says so. Chromium plays 3 to 768 kHz, all that it decodes.
+- Without a room, or with `Dry`, only the recording can be played.
+
+**Another sound in this room.** A second file, taken as dry, is convolved with the whole
+impulse response of each channel, direct path included (`webdemo.Audition`), in a worker
+of its own and without another split. It is played dry and in the room, in the way above,
+with a gain of its own that holds for the dry file and both channels.
+
+- Its first channel is used.
+- It is converted once to the sample rate of the recording. A WAV file is decoded at its
+  own rate and converted by the engine, which keeps the level up to 0.9 of the lower of
+  the two half rates to 0.01 dB, and leaves less than −80 dB of what lies above half the
+  new rate. Any other file is decoded by the browser at the rate of the recording,
+  because the browser does not tell the rate of the file. The page says which it was.
+- The limits below hold for it too, and that of the length also after the conversion.
 
 ## Audio files
 
@@ -141,8 +194,7 @@ AGENTS.md rule 7: every public layer is shown here or listed below.
 
 | Layer                                                                 | Where                                                                    |
 | --------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `Result.Direct`, `Result.IR`: playback, `Direct * IR`, the residual   | PLAN 3.3; the page plots them and offers them as files                   |
-| `Result.IR` for another recording                                     | PLAN 3.3: an audition slot                                               |
+| `Result.Direct * Result.IR` against the recording                     | Played; the residual `y − Direct * IR` is left out, see above            |
 | `Result.PreDelay`                                                     | In the files, and as time 0 of the plots; not shown as a number          |
 | `params`: `FusedBand.Confidence`                                      | As the two estimates themselves, in the plot of `T60(f)`; not as a ratio |
 | `params`: the intervals, `Gap`, `ChannelDelay` and the other readings | Out of scope                                                             |
