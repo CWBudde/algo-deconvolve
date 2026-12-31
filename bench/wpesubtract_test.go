@@ -21,8 +21,9 @@ import (
 //
 // It is held, with +0.39, +0.25 and +0.55 dB. With one channel that is less than wpe.Suppress
 // and Split reach, and 70 of the 85 improve, not 81 or 82: one channel has no
-// inverse of a room, and what the filter cannot predict stays. Two channels
-// double the gain in the same rooms, from +0.16 dB. All else is pinned without a target.
+// inverse of a room, and what the filter cannot predict stays. Two channels gain more than
+// three times as much in the same rooms as one of them, +0.16 dB. All else is pinned without
+// a target.
 //
 // The settings were chosen on the development set (TestWPESubtractDevelopment). This test
 // ran once after that, and nothing was changed since.
