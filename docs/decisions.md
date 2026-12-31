@@ -234,6 +234,26 @@ The page, its limits and its files are described in [web/README.md](../web/READM
 - `ir-wet` is the response with the direct path of every channel set to 0, timing and
   level unchanged. Without a room the page shows only the reason, no `T60`.
 
+### Item 3.3: plots and sound
+
+- Plots: the bar in the plot of `T60(f)` is the span of the two estimates that are fused,
+  not a confidence.
+- Four signals can be heard, one at a time: the recording, `ŝ`, `ŝ * ĥ` and `y − ŝ`, "what
+  was removed". `y − ŝ * ĥ` is left out, because the tail of `ĥ` is noise with the right
+  decay and not the true response: on the built-in recording it is −2.4 and +0.8 dB
+  relative to `y`.
+- "What was removed" exists for channel 1 only. `ŝ` is taken from that channel, and in
+  channel 2 the rest is mostly the difference between the channels: −1.4 dB relative to
+  `y`, against −9.8 dB in channel 1.
+- True levels, no loudness matching. Only if a sample would exceed full scale, all signals
+  of the comparison are lowered by one gain, which the page shows. Downloads are never
+  scaled.
+- The second, dry file goes to the sample rate of the recording. The engine converts a WAV
+  file, though not with `ResampleAligned`, which loses level at high frequencies (PLAN
+  0.24). The browser converts any other file while it decodes it.
+- Limits: the sound is tested sample by sample, in Chromium only. The tests say nothing
+  about how it sounds. For 3 minutes at 48 kHz the sound adds about 1.6 s to a split.
+
 ### Item 3.4: deployment
 
 Only a page that passed `test-web.yml` is published. Upload and deployment are two jobs:
