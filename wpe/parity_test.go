@@ -2,6 +2,7 @@ package wpe
 
 import (
 	"encoding/json"
+	"math"
 	"math/cmplx"
 	"os"
 	"testing"
@@ -67,7 +68,14 @@ func (p parity) distance(t *testing.T, m model, want [][][][2]float64) float64 {
 		for k, bin := range want {
 			for c := range m.channels {
 				v := bin[c][at]
-				worst = max(worst, cmplx.Abs(frame[c*m.bins+k]-late[c*m.bins+k]-complex(v[0], v[1])))
+				d := cmplx.Abs(frame[c*m.bins+k] - late[c*m.bins+k] - complex(v[0], v[1]))
+
+				// NaN is no distance: neither above a limit nor below one.
+				if math.IsNaN(d) || math.IsInf(d, 0) {
+					t.Fatalf("frame %d, bin %d, channel %d is %g", at, k, c, d)
+				}
+
+				worst = max(worst, d)
 			}
 		}
 

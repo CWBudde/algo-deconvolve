@@ -57,7 +57,7 @@ type SubtractOptions struct {
 	// number of channels, and equations that would need more than 1 GiB are out of
 	// range. Zero selects DefaultSubtractFilterSeconds, or the longest filter below it
 	// that is in range for the frame, the number of channels and the sample rate. One
-	// coefficient per channel is in range for up to 127 channels at 48 kHz.
+	// coefficient per channel is in range for up to 90 channels at 48 kHz.
 	FilterSeconds float64
 	// LowFilterSeconds takes the place of FilterSeconds below LowHz. A shorter filter
 	// there is one way to keep more of low notes that are held
@@ -109,13 +109,18 @@ func (o SubtractOptions) resolve(sampleRate, channels int) (subtraction, error) 
 	low := math.Round(gainstage.OrDefault(o.LowFilterSeconds, filter) / hop)
 	loading := gainstage.OrDefault(o.Loading, DefaultSubtractLoading)
 
-	// The default filter is one that is in range, down to one coefficient per channel.
-	if most := math.Max(math.Floor(math.Sqrt(maxValues/float64(bins))/float64(channels)), 1); o.FilterSeconds == 0 {
-		most = math.Min(most, maxTaps)
-		taps = math.Min(taps, most)
+	edge := min(int(math.Ceil(LowHz*float64(stage.NFFT)/float64(sampleRate))), bins)
 
-		if o.LowFilterSeconds == 0 {
-			low = math.Min(low, most)
+	// The default filter is one that is in range, down to one coefficient per channel.
+	if o.FilterSeconds == 0 {
+		for taps = math.Min(taps, maxTaps); ; taps-- {
+			if o.LowFilterSeconds == 0 {
+				low = taps
+			}
+
+			if taps <= 1 || !(equationValues(channels, edge, low)+equationValues(channels, bins-edge, taps) > maxValues) {
+				break
+			}
 		}
 	}
 
@@ -129,8 +134,7 @@ func (o SubtractOptions) resolve(sampleRate, channels int) (subtraction, error) 
 		iterations = DefaultIterations
 	}
 
-	edge := min(int(math.Ceil(LowHz*float64(stage.NFFT)/float64(sampleRate))), bins)
-	values := float64(channels*channels) * (low*low*float64(edge) + taps*taps*float64(bins-edge))
+	values := equationValues(channels, edge, low) + equationValues(channels, bins-edge, taps)
 
 	switch {
 	case !(delay >= 1 && delay <= maxDelay):
@@ -159,6 +163,14 @@ func (o SubtractOptions) resolve(sampleRate, channels int) (subtraction, error) 
 	}
 
 	return s, nil
+}
+
+// equationValues returns the number of values that normal holds for the given number of
+// bins and of coefficients per channel: a matrix and a right-hand side per channel for each bin.
+func equationValues(channels, bins int, taps float64) float64 {
+	order := float64(channels) * taps
+
+	return float64(bins) * order * (order + float64(channels))
 }
 
 // limit shortens the filters for a recording of the given number of frames, so that

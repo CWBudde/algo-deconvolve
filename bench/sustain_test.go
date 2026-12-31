@@ -137,3 +137,44 @@ func TestMeasureSustainWithoutRoom(t *testing.T) {
 		}
 	}
 }
+
+// TestMeasureSustainWithoutSource reads an estimate that holds the reverberation only.
+func TestMeasureSustainWithoutSource(t *testing.T) {
+	t.Parallel()
+
+	c := &Case{SampleRate: 48000, S: []float64{1}, Y: [][]float64{{1, 0.5}}, H: &IR{Channels: [][]float64{{1, 0.5}}, PreDelay: []int{0}}}
+
+	got, err := MeasureSustain(c, []float64{0, 0.5})
+	if err != nil || !math.IsInf(got[0].Loss, -1) || math.Abs(got[0].Rest) > 1e-9 {
+		t.Errorf("%+v, %v, want a loss of -Inf and the rest at 0 dB", got, err)
+	}
+}
+
+func TestMeasureSustainErrors(t *testing.T) {
+	t.Parallel()
+
+	response := func(direct int, taps ...float64) *IR {
+		return &IR{Channels: [][]float64{taps}, PreDelay: []int{direct}}
+	}
+	s, y := []float64{1, 2}, [][]float64{{1, 2.5, 1}}
+
+	for name, c := range map[string]*Case{
+		"nil":                     nil,
+		"no source":               {SampleRate: 48000, Y: y, H: response(0, 1, 0.5)},
+		"no recording":            {SampleRate: 48000, S: s, H: response(0, 1, 0.5)},
+		"an empty recording":      {SampleRate: 48000, S: s, Y: [][]float64{{}}, H: response(0, 1, 0.5)},
+		"no sample rate":          {S: s, Y: y, H: response(0, 1, 0.5)},
+		"no response":             {SampleRate: 48000, S: s, Y: y},
+		"no pre-delay":            {SampleRate: 48000, S: s, Y: y, H: &IR{Channels: [][]float64{{1, 0.5}}}},
+		"a negative pre-delay":    {SampleRate: 48000, S: s, Y: y, H: response(-1, 1, 0.5)},
+		"a pre-delay past it":     {SampleRate: 48000, S: s, Y: y, H: response(2, 1, 0.5)},
+		"a recording cut short":   {SampleRate: 48000, S: s, Y: [][]float64{{1, 2.5}}, H: response(0, 1, 0.5)},
+		"a recording with a tail": {SampleRate: 48000, S: s, Y: [][]float64{{1, 2.5, 1, 0}}, H: response(0, 1, 0.5)},
+		"a silent source":         {SampleRate: 48000, S: []float64{0, 0}, Y: y, H: response(0, 1, 0.5)},
+	} {
+		_, err := MeasureSustain(c, []float64{1, 2.5, 1})
+		if err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+}

@@ -581,7 +581,8 @@ func TestSubtractManyChannels(t *testing.T) {
 			hop, whole := float64(s.hop)/float64(rate), 0.0
 
 			for _, b := range s.bands {
-				whole += float64(b.to-b.from) * math.Pow(float64(channels*b.taps), 2)
+				e := newNormals(b.to-b.from, channels*b.taps, channels)
+				whole += float64(len(e.matrix) + len(e.right))
 			}
 
 			t.Logf("%d Hz, %d channels: a filter of %.2f s, %.0f MiB", rate, channels, float64(s.bands[1].taps)*hop, whole/(1<<16))
@@ -591,7 +592,7 @@ func TestSubtractManyChannels(t *testing.T) {
 			}
 
 			// It is not shorter than it has to be.
-			longer := float64(s.bins) * math.Pow(float64(channels*(s.bands[1].taps+1)), 2)
+			longer := equationValues(channels, s.bins, float64(s.bands[1].taps+1))
 			if s.bands[1].taps != int(math.Round(DefaultSubtractFilterSeconds/hop)) && longer <= maxValues {
 				t.Errorf("%d Hz, %d channels: the filter of %d coefficients could be longer", rate, channels, s.bands[1].taps)
 			}
@@ -602,6 +603,29 @@ func TestSubtractManyChannels(t *testing.T) {
 	s, err := SubtractOptions{FrameSeconds: 0.005}.resolve(48000, 1)
 	if err != nil || s.bands[0].taps > maxTaps {
 		t.Errorf("frames of 5 ms: %v, bands %v", err, s.bands)
+	}
+
+	// The bound counts the right-hand sides, which one coefficient per channel has as many
+	// of as it has matrix entries.
+	_, err = SubtractOptions{}.resolve(48000, 90)
+	if err != nil {
+		t.Errorf("90 channels: %v", err)
+	}
+
+	_, err = SubtractOptions{}.resolve(48000, 91)
+	if !errors.Is(err, ErrOption) {
+		t.Errorf("91 channels: %v", err)
+	}
+
+	// A length for the low bins leaves the others what remains.
+	s, err = SubtractOptions{LowFilterSeconds: 2}.resolve(48000, 8)
+	if err != nil || s.bands[0].taps != 47 || s.bands[1].taps != 14 {
+		t.Errorf("8 channels with 2 s at low frequencies: %v, bands %v", err, s.bands)
+	}
+
+	_, err = SubtractOptions{FilterSeconds: 60}.resolve(48000, 1)
+	if !errors.Is(err, ErrOption) {
+		t.Errorf("a filter of 60 s: %v", err)
 	}
 
 	_, err = SubtractOptions{FilterSeconds: 2}.resolve(48000, 8)

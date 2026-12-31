@@ -6,6 +6,7 @@ import (
 	"math"
 
 	algofft "github.com/cwbudde/algo-fft"
+	"github.com/cwbudde/algo-linalg"
 )
 
 // Sustain says what a method did to the source and to the reverberation of a
@@ -48,16 +49,17 @@ func sustainEdges() []float64 { return []float64{0.016, 0.032, 0.064, sustainLat
 const sustainLate = 0.128
 
 // MeasureSustain returns what each estimate of the dry signal of c, on the time axis of
-// channel 0, keeps of the source and of the rest. It fails for an estimate that has another
-// length than the recording and for a silent source or estimate.
+// channel 0, keeps of the source and of the rest. An estimate that holds nothing of the
+// source has a Loss of −Inf. It fails for a case without a source, a recording and
+// a response that belong together, for an estimate that has another length than the recording or
+// is silent, and for a source that cannot be told from its reverberation.
 func MeasureSustain(c *Case, estimates ...[]float64) ([]Sustain, error) {
-	length, direct := len(c.Y[0]), c.H.PreDelay[0]
-
-	// The parts of the reverberation, the latest first, and the source last.
-	parts, late, err := reverberation(c)
+	err := checkSustain(c)
 	if err != nil {
 		return nil, err
 	}
+
+	length, direct := len(c.Y[0]), c.H.PreDelay[0]
 
 	dry := make([]float64, length)
 	copy(dry[direct:], c.S)
@@ -67,58 +69,49 @@ func MeasureSustain(c *Case, estimates ...[]float64) ([]Sustain, error) {
 		return nil, errors.New("bench: the source is silent")
 	}
 
-	whole := sumOf(parts[:late], length)
-	parts = append(parts, dry)
-	basis, triangle := orthogonal(parts, 1e-20*source)
+	// The source first, then the parts of the reverberation, the latest first.
+	parts, late, err := reverberation(c, 1e-20*source)
+	if err != nil {
+		return nil, err
+	}
+
+	columns := append([][]float64{dry}, parts...)
+
+	fit, err := leastSquares(columns)
+	if err != nil {
+		return nil, fmt.Errorf("bench: tell the source from its reverberation: %w", err)
+	}
 
 	rest := 0.0
 	for i, y := range c.Y[0] {
 		rest += (y - dry[i]) * (y - dry[i])
 	}
 
-	out := make([]Sustain, len(estimates))
+	whole := energy(sumOf(parts[:late], nil, length))
+	out, gains := make([]Sustain, len(estimates)), make([]float64, len(columns))
 
 	for n, s := range estimates {
-		if len(s) != length {
+		switch {
+		case len(s) != length:
 			return nil, fmt.Errorf("bench: estimate %d has %d samples, the recording %d", n, len(s), length)
+		case energy(s) == 0:
+			return nil, fmt.Errorf("bench: estimate %d is silent", n)
 		}
 
-		gains := make([]float64, len(parts))
-
-		for j := len(parts) - 1; j >= 0; j-- {
-			if triangle[j][j] == 0 {
-				continue
-			}
-
-			gains[j] = innerProduct(s, basis[j])
-			for k := j + 1; k < len(parts); k++ {
-				gains[j] -= triangle[j][k] * gains[k]
-			}
-
-			gains[j] /= triangle[j][j]
+		err = fit.Solve(gains, s)
+		if err != nil {
+			return nil, fmt.Errorf("bench: estimate %d: %w", n, err)
 		}
 
-		a := gains[len(parts)-1]
-		if a == 0 {
-			return nil, fmt.Errorf("bench: the source is not in estimate %d", n)
-		}
-
-		kept, left := make([]float64, length), 0.0
-
-		for j, part := range parts[:late] {
-			for i, v := range part {
-				kept[i] += gains[j] * v
-			}
-		}
-
+		a, left := gains[0], 0.0
 		for i, v := range dry {
 			left += (s[i] - a*v) * (s[i] - a*v)
 		}
 
 		out[n] = Sustain{Loss: 20 * math.Log10(math.Abs(a)), Late: math.NaN(), Rest: math.NaN()}
 
-		if e := energy(whole); e > 1e-20*source {
-			out[n].Late = 10 * math.Log10(energy(kept)/e)
+		if late > 0 {
+			out[n].Late = 10 * math.Log10(energy(sumOf(parts[:late], gains[1:], length))/whole)
 		}
 
 		if rest > 1e-20*source {
@@ -129,10 +122,57 @@ func MeasureSustain(c *Case, estimates ...[]float64) ([]Sustain, error) {
 	return out, nil
 }
 
+// checkSustain validates what MeasureSustain reads of a case.
+func checkSustain(c *Case) error {
+	switch {
+	case c == nil:
+		return errors.New("bench: the case is nil")
+	case len(c.S) == 0:
+		return errors.New("bench: the case has no source")
+	case len(c.Y) == 0 || len(c.Y[0]) == 0:
+		return errors.New("bench: the case has no observation")
+	case c.SampleRate <= 0:
+		return fmt.Errorf("bench: sample rate %d must be positive", c.SampleRate)
+	case c.H == nil || len(c.H.Channels) == 0 || len(c.H.PreDelay) == 0:
+		return errors.New("bench: the case has no impulse response")
+	}
+
+	taps, direct := len(c.H.Channels[0]), c.H.PreDelay[0]
+
+	switch {
+	case direct < 0 || direct >= taps:
+		return fmt.Errorf("bench: a pre-delay of %d in a response of %d samples", direct, taps)
+	case len(c.Y[0]) != len(c.S)+taps-1:
+		return fmt.Errorf("bench: a recording of %d samples, want the %d of the source and the response", len(c.Y[0]), len(c.S)+taps-1)
+	}
+
+	return nil
+}
+
+// leastSquares returns the factorised system whose columns are the given signals.
+func leastSquares(columns [][]float64) (*linalg.LeastSquares, error) {
+	rows, cols := len(columns[0]), len(columns)
+
+	fit, err := linalg.NewLeastSquares(rows, cols)
+	if err != nil {
+		return nil, err
+	}
+
+	matrix := make([]float64, rows*cols)
+	for j, column := range columns {
+		for i, v := range column {
+			matrix[i*cols+j] = v
+		}
+	}
+
+	return fit, fit.Factor(matrix)
+}
+
 // reverberation returns the parts r_j of the reverberation of channel 0, the latest
 // first, each of the length of the recording, and the number of them that are late.
-// What a response holds before the direct sound belongs to the first part.
-func reverberation(c *Case) (parts [][]float64, late int, err error) {
+// What a response holds before the direct sound belongs to the first part. Parts with an
+// energy of least and below are left out.
+func reverberation(c *Case, least float64) (parts [][]float64, late int, err error) {
 	h, direct := c.H.Channels[0], c.H.PreDelay[0]
 	edges := sustainEdges()
 	to := len(h)
@@ -155,7 +195,10 @@ func reverberation(c *Case) (parts [][]float64, late int, err error) {
 			}
 		}
 
-		parts = append(parts, part)
+		if energy(part) > least {
+			parts = append(parts, part)
+		}
+
 		to = from
 
 		if j > 0 && edges[j-1] >= sustainLate {
@@ -166,59 +209,21 @@ func reverberation(c *Case) (parts [][]float64, late int, err error) {
 	return parts, late, nil
 }
 
-// orthogonal returns orthonormal signals q_j that span the given ones, x_k = Σ_j≤k
-// t_jk·q_j, by modified Gram-Schmidt. A signal with an energy below least, or that
-// those before it make up to a millionth, gets t_kk = 0 and is left out.
-func orthogonal(x [][]float64, least float64) (q, t [][]float64) {
-	q, t = make([][]float64, len(x)), make([][]float64, len(x))
-	for k := range x {
-		q[k], t[k] = append([]float64(nil), x[k]...), make([]float64, len(x))
-	}
-
-	for k := range x {
-		before := energy(x[k])
-
-		for j := range k {
-			if t[j][j] == 0 {
-				continue
-			}
-
-			t[j][k] = innerProduct(q[k], q[j])
-			for i, v := range q[j] {
-				q[k][i] -= t[j][k] * v
-			}
-		}
-
-		if e := energy(q[k]); e > least && e > 1e-12*before {
-			t[k][k] = math.Sqrt(e)
-			for i := range q[k] {
-				q[k][i] /= t[k][k]
-			}
-		}
-	}
-
-	return q, t
-}
-
-// sumOf returns the sum of the signals, which have the given length.
-func sumOf(x [][]float64, length int) []float64 {
+// sumOf returns the sum of the signals, which have the given length, each with its gain,
+// or with 1 if gains is nil.
+func sumOf(x [][]float64, gains []float64, length int) []float64 {
 	out := make([]float64, length)
 
-	for _, part := range x {
+	for j, part := range x {
+		gain := 1.0
+		if gains != nil {
+			gain = gains[j]
+		}
+
 		for i, v := range part {
-			out[i] += v
+			out[i] += gain * v
 		}
 	}
 
 	return out
-}
-
-// innerProduct returns the sum of the products of two signals of equal length.
-func innerProduct(a, b []float64) float64 {
-	sum := 0.0
-	for i, v := range a {
-		sum += v * b[i]
-	}
-
-	return sum
 }

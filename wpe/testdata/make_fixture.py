@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.11,<3.14"
+# requires-python = ">=3.12,<3.14"
 # dependencies = ["nara-wpe==0.0.11", "numpy==2.6.0"]
 # ///
 """Writes nara_wpe.json: a synthetic spectrogram and what NARA-WPE makes of it.
