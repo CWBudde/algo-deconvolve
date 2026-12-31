@@ -21,7 +21,7 @@ An item carries up to three lines:
   targets, taken from the just-noticeable differences in §7. Revise them after
   the first bench run, in the pull request that produces the numbers.
 
-**Order**: 4.1 comes before the rest of the methods, 5.x needs 4.x, and 9.1 waits for all
+**Order**: 4.2 comes before the rest of the methods, 5.x needs 4.x, and 9.1 waits for all
 of them. An upstream item is done when an item that names it needs it.
 
 ## Web demo
@@ -71,19 +71,19 @@ its layer to it.
 
 ## Linear prediction and pseudo-intrusive IR (§5.2)
 
-- [ ] 4.1 `wpe` — Long-term multi-step linear prediction with spectral
-      subtraction, single channel. The baseline that links 2.5 to WPE: the same
-      gain stage, with the late-reverb estimate from prediction instead of from
-      `T60`.
-      **Refs:** Kinoshita 2009; Mahkonen 2013 (the same idea evaluated on music).
-      **Reuse:** `dsp/stft`; the gain stage of `dereverb`; `algo-linalg`.
 - [ ] 4.2 `wpe` — Single- and multi-channel WPE in the STFT domain (IRLS,
       prediction delay, filter order per band), with Gaussian and sparse
       (Laplacian) source priors.
       **Refs:** Nakatani 2010; Yoshioka & Nakatani 2012; Jukić 2015 (TASLP); Drude
       2018 (NARA-WPE, as the reference implementation for parity tests).
-      **Reuse:** `dsp/stft`; `CholeskyComplex` of `algo-linalg`, which does not detect
-      every singular matrix, so load the diagonal; 0.8 if profiled.
+      **Reuse:** the predictor of 4.1 in `wpe` (`past`, `normal`, `solve`). `normal.add`
+      accumulates one column of each matrix, which is exact only while every frame
+      counts alike: weights need the whole triangle, and `predict` has to return the
+      complex value. `dsp/stft`; `CholeskyComplex` of `algo-linalg`, which does not detect
+      every singular matrix, so load the diagonal; 0.8 if profiled (a Hermitian rank-one
+      update is the inner loop).
+      Choose the settings by how many recordings improve, not by medians alone, and at
+      more than one tempo (docs/decisions.md 4.1). Decide there whether `Split` offers it.
       **Done when:** parity with NARA-WPE on a fixed fixture within numerical
       tolerance, and a measured sustain loss on the sustained-tone scenarios (no
       published evaluation exists, §5.2).
@@ -299,7 +299,7 @@ Work in sibling repositories. One checkbox is one pull request **there**.
       ratio, so that from 96 to 8 kHz a tone at 5 kHz, above the new band, is only
       13.8 dB down. Proposed: an alignment without that interpolation, and taps that grow
       with `down/up`. `internal/webdemo/sound.go` has a way around both (`toRate`).
-      Needed by `bench/external.go` and `cmd/corpus`, which convert with it: a real
+      Due before 8.2. Needed by `bench/external.go` and `cmd/corpus`, which convert with it: a real
       source whose rate is not that of the bench comes out too dark. Scores that use such
       a source will move, so measure them before and after.
 
