@@ -361,7 +361,11 @@ type drrSource struct {
 }
 
 // mix returns the recording of the source in the response h.
-func (src drrSource) mix(h *IR) (*Case, error) {
+func (src drrSource) mix(h *IR) (*Case, error) { return src.mixAt(h, 1) }
+
+// mixAt is mix with tempo times as many events per second. Gated noise has a
+// tempo of its own.
+func (src drrSource) mixAt(h *IR, tempo float64) (*Case, error) {
 	var (
 		s   []float64
 		err error
@@ -370,7 +374,7 @@ func (src drrSource) mix(h *IR) (*Case, error) {
 	if src.kind == drrGated {
 		s = gatedNoise(gridDuration, GridSampleRate, src.seed)
 	} else {
-		s, err = Dry(DryConfig{Kind: src.kind, SampleRate: GridSampleRate, Duration: gridDuration, Seed: src.seed})
+		s, err = Dry(DryConfig{Kind: src.kind, SampleRate: GridSampleRate, Duration: gridDuration, Rate: tempo * src.kind.defaultRate(), Seed: src.seed})
 	}
 
 	if err != nil {

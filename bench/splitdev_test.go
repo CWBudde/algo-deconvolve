@@ -50,6 +50,88 @@ func splitVariants() []splitVariant {
 	}
 }
 
+// developmentSet is the set of recordings that the settings of a suppression are
+// chosen on: the 40 responses of drrDevelopment with the five sparse dry kinds,
+// gated noise and sustained chords at 30, 35, 40 and 60 dB SNR, and 28 recordings
+// without a room.
+type developmentSet struct {
+	conditions []drrCondition
+	responses  []*IR
+	// ratios holds the whole-band DRR in dB of channel 0 of every response.
+	ratios  []float64
+	sources []drrSource
+}
+
+// splitDevelopmentSet renders the responses of the set. The recordings are made
+// one by one, by recording.
+func splitDevelopmentSet(t *testing.T) developmentSet {
+	t.Helper()
+
+	set := developmentSet{conditions: drrDevelopment()}
+	kinds := append(sparseKinds(), drrGated, DrySustained)
+	snrs := []float64{40, 30, 60, 35}
+
+	for i := range set.conditions {
+		for k, kind := range kinds {
+			set.sources = append(set.sources, drrSource{i, kind, snrs[(i+k)%len(snrs)], int64(700000 + len(set.sources))})
+		}
+	}
+
+	for r := range 4 {
+		for k, kind := range kinds {
+			set.sources = append(set.sources, drrSource{-1, kind, snrs[(r+k)%len(snrs)], int64(800000 + len(set.sources))})
+		}
+	}
+
+	set.responses = make([]*IR, len(set.conditions))
+	set.ratios = make([]float64, len(set.conditions))
+
+	err := drrParallel(len(set.conditions), func(i int) error {
+		h, err := set.conditions[i].render()
+		if err != nil {
+			return err
+		}
+
+		m, err := metrics.Measure(h.Channels[0], h.PreDelay[0], h.SampleRate, metrics.Options{})
+		if err != nil {
+			return err
+		}
+
+		set.responses[i], set.ratios[i] = h, m.DRR
+
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return set
+}
+
+// recording renders recording i and returns it with a cell that holds what does
+// not depend on a method: its class, its kind, its SNR and DRR, and the SI-SDR
+// of the recording as it is. The source plays tempo times as many events per
+// second as its kind does by default.
+func (d developmentSet) recording(i int, tempo float64) (*Case, splitCell, error) {
+	src := d.sources[i]
+	h := &IR{SampleRate: GridSampleRate, Channels: [][]float64{{1}}, PreDelay: []int{0}}
+	cell := splitCell{Name: "control", Class: "control", Kind: src.kind, SNR: src.snr, DRR: math.Inf(1)}
+
+	if src.condition >= 0 {
+		h = d.responses[src.condition]
+		cell.Name, cell.Class, cell.DRR = d.conditions[src.condition].Name, d.conditions[src.condition].Class, d.ratios[src.condition]
+	}
+
+	c, err := src.mixAt(h, tempo)
+	if err != nil {
+		return nil, cell, err
+	}
+
+	cell.Trivial, err = siSDROf(c, c.Y[0])
+
+	return c, cell, err
+}
+
 // TestSplitDevelopment compares the settings of package dereverb on the
 // development set of docs/decisions.md item 2.3 (drrDevelopment), which shares no seed, no
 // flat T60, no geometry and no DRR with Grid. It asserts only that the default
@@ -73,64 +155,16 @@ func TestSplitDevelopment(t *testing.T) {
 		t.Skip("set ALGO_DECONVOLVE_CALIBRATE=1 to compare the settings of package dereverb")
 	}
 
-	conditions := drrDevelopment()
-	kinds := append(sparseKinds(), drrGated, DrySustained)
-	snrs := []float64{40, 30, 60, 35}
-
-	var sources []drrSource
-
-	for i := range conditions {
-		for k, kind := range kinds {
-			sources = append(sources, drrSource{i, kind, snrs[(i+k)%len(snrs)], int64(700000 + len(sources))})
-		}
-	}
-
-	for r := range 4 {
-		for k, kind := range kinds {
-			sources = append(sources, drrSource{-1, kind, snrs[(r+k)%len(snrs)], int64(800000 + len(sources))})
-		}
-	}
-
-	responses := make([]*IR, len(conditions))
-	ratios := make([]float64, len(conditions))
-
-	err := drrParallel(len(conditions), func(i int) error {
-		h, err := conditions[i].render()
-		if err != nil {
-			return err
-		}
-
-		m, err := metrics.Measure(h.Channels[0], h.PreDelay[0], h.SampleRate, metrics.Options{})
-		if err != nil {
-			return err
-		}
-
-		responses[i], ratios[i] = h, m.DRR
-
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
+	set := splitDevelopmentSet(t)
 	variants := splitVariants()
 	cells := make([][]splitCell, len(variants))
 
 	for v := range cells {
-		cells[v] = make([]splitCell, len(sources))
+		cells[v] = make([]splitCell, len(set.sources))
 	}
 
-	err = drrParallel(len(sources), func(i int) error {
-		src := sources[i]
-		h := &IR{SampleRate: GridSampleRate, Channels: [][]float64{{1}}, PreDelay: []int{0}}
-		cell := splitCell{Name: "control", Class: "control", Kind: src.kind, SNR: src.snr, DRR: math.Inf(1)}
-
-		if src.condition >= 0 {
-			h = responses[src.condition]
-			cell.Name, cell.Class, cell.DRR = conditions[src.condition].Name, conditions[src.condition].Class, ratios[src.condition]
-		}
-
-		c, err := src.mix(h)
+	err := drrParallel(len(set.sources), func(i int) error {
+		c, cell, err := set.recording(i, 1)
 		if err != nil {
 			return err
 		}
@@ -141,12 +175,6 @@ func TestSplitDevelopment(t *testing.T) {
 		}
 
 		cell.Status = est.Status
-
-		cell.Trivial, err = siSDROf(c, c.Y[0])
-		if err != nil {
-			return err
-		}
-
 		room, ok := dereverb.FromEstimate(est)
 
 		for v, variant := range variants {
