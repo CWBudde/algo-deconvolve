@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/cwbudde/algo-deconvolve/internal/gainstage"
 	"github.com/cwbudde/algo-dsp/dsp/effects/restoration"
-	"github.com/cwbudde/algo-dsp/dsp/stft"
 	"github.com/cwbudde/algo-vecmath"
 )
 
@@ -50,23 +50,18 @@ func (m Model) String() string {
 
 const (
 	// DefaultMaxAttenuationDB is the default of Options.MaxAttenuationDB.
-	DefaultMaxAttenuationDB = 12.0
+	DefaultMaxAttenuationDB = gainstage.DefaultMaxAttenuationDB
 	// DefaultFrameSeconds is the default of Options.FrameSeconds: 4096 samples
 	// at 48 kHz.
-	DefaultFrameSeconds = 4096.0 / 48000
+	DefaultFrameSeconds = gainstage.DefaultFrameSeconds
 	// DefaultNeighbourWeight is the default of Options.NeighbourWeight.
-	DefaultNeighbourWeight = 0.3
+	DefaultNeighbourWeight = gainstage.DefaultNeighbourWeight
 	// DefaultRiseSeconds is the default of Options.RiseSeconds: a weight of 0.3
 	// per hop of 1024 samples at 48 kHz.
-	DefaultRiseSeconds = 0.01772
+	DefaultRiseSeconds = gainstage.DefaultRiseSeconds
 	// NoSmoothing, as Options.NeighbourWeight or Options.RiseSeconds, turns
 	// that smoothing off.
-	NoSmoothing = -1
-
-	// overlap is the number of hops in a frame.
-	overlap = 4
-	// maxFrame is the longest frame in samples that stft.InverseStream takes.
-	maxFrame = 1 << 16
+	NoSmoothing = gainstage.NoSmoothing
 )
 
 // Options sets how the reverberation is suppressed. The zero value selects the
@@ -103,77 +98,30 @@ type Options struct {
 
 // config holds validated options.
 type config struct {
-	amount    float64
-	nfft, hop int
-	model     Model
-	gain      restoration.SpectralGainConfig
+	gainstage.Config
+
+	model Model
 }
 
 // resolve validates the options and fills in the defaults.
 func (o Options) resolve(sampleRate int) (config, error) {
-	cfg := config{amount: 1, model: o.Model}
-
-	if o.Amount != nil {
-		cfg.amount = *o.Amount
+	stage, err := gainstage.Options{
+		Amount:           o.Amount,
+		MaxAttenuationDB: o.MaxAttenuationDB,
+		Rule:             o.Rule,
+		FrameSeconds:     o.FrameSeconds,
+		NeighbourWeight:  o.NeighbourWeight,
+		RiseSeconds:      o.RiseSeconds,
+	}.Resolve(sampleRate)
+	if err != nil {
+		return config{}, fmt.Errorf("%w: %w", ErrOption, err)
 	}
 
-	attenuation := orDefault(o.MaxAttenuationDB, DefaultMaxAttenuationDB)
-	frame := orDefault(o.FrameSeconds, DefaultFrameSeconds) * float64(sampleRate)
-	neighbours := orDefault(o.NeighbourWeight, DefaultNeighbourWeight)
-	rise := orDefault(o.RiseSeconds, DefaultRiseSeconds)
-
-	rule := o.Rule
-	if rule == 0 {
-		rule = restoration.GainSubtraction
+	if o.Model != ModelEnergy && o.Model != ModelLebart {
+		return config{}, fmt.Errorf("%w: %v", ErrOption, o.Model)
 	}
 
-	switch {
-	case !(cfg.amount >= 0 && cfg.amount <= 1):
-		return cfg, fmt.Errorf("%w: amount %g outside 0 to 1", ErrOption, cfg.amount)
-	case !(attenuation > 0):
-		return cfg, fmt.Errorf("%w: largest attenuation of %g dB", ErrOption, attenuation)
-	case o.Model != ModelEnergy && o.Model != ModelLebart:
-		return cfg, fmt.Errorf("%w: %v", ErrOption, o.Model)
-	case rule != restoration.GainSubtraction && rule != restoration.GainWiener:
-		return cfg, fmt.Errorf("%w: gain rule %v", ErrOption, rule)
-	case !(frame >= 2*overlap && frame <= maxFrame):
-		return cfg, fmt.Errorf("%w: a frame of %g samples, want %d to %d", ErrOption, frame, 2*overlap, maxFrame)
-	case neighbours != NoSmoothing && !(neighbours >= 0 && neighbours <= 1):
-		return cfg, fmt.Errorf("%w: neighbour weight %g outside 0 to 1", ErrOption, neighbours)
-	case rise != NoSmoothing && !(rise >= 0 && !math.IsInf(rise, 1)):
-		return cfg, fmt.Errorf("%w: rise time of %g s", ErrOption, rise)
-	}
-
-	cfg.nfft = 1 << int(math.Round(math.Log2(frame)))
-	cfg.hop = cfg.nfft / overlap
-
-	weight := 0.0
-	if rise > 0 {
-		weight = math.Exp(-float64(cfg.hop) / (rise * float64(sampleRate)))
-	}
-
-	if !(weight < 1) {
-		return cfg, fmt.Errorf("%w: rise time of %g s", ErrOption, rise)
-	}
-
-	cfg.gain = restoration.SpectralGainConfig{
-		Bins:             cfg.nfft/2 + 1,
-		Rule:             rule,
-		MaxAttenuationDB: attenuation,
-		OverSubtraction:  1,
-		RiseSmoothing:    weight,
-		NeighbourWeight:  math.Max(neighbours, 0),
-	}
-
-	return cfg, nil
-}
-
-func orDefault(v, def float64) float64 {
-	if v == 0 {
-		return def
-	}
-
-	return v
+	return config{Config: stage, model: o.Model}, nil
 }
 
 // Suppress returns x, one channel of a recording, with the late reverberation
@@ -211,17 +159,15 @@ func Suppress(x []float64, room Room, opts Options) ([]float64, error) {
 	copy(out, x)
 
 	peak := vecmath.MaxAbs(x)
-	if cfg.amount == 0 || peak == 0 || math.IsInf(room.DRR, 1) {
+	if cfg.Amount == 0 || peak == 0 || math.IsInf(room.DRR, 1) {
 		return out, nil
 	}
 
 	// A peak between 0.5 and 1 keeps the powers in range at any level.
 	_, exponent := math.Frexp(peak)
-	for i, v := range out {
-		out[i] = math.Ldexp(v, -exponent)
-	}
+	gainstage.Scale(out, -exponent)
 
-	late, err := NewLatePSD(room, cfg.model, cfg.nfft, cfg.hop)
+	late, err := NewLatePSD(room, cfg.model, cfg.NFFT, cfg.Hop)
 	if err != nil {
 		return nil, err
 	}
@@ -231,84 +177,18 @@ func Suppress(x []float64, room Room, opts Options) ([]float64, error) {
 		return nil, err
 	}
 
-	for i, v := range out {
-		out[i] = math.Ldexp(v, exponent)
-	}
+	gainstage.Scale(out, exponent)
 
 	return out, nil
 }
 
-// apply multiplies the frames of x by the gains that suppress an interference
-// whose power estimate writes per frame, given the power of the frame, and
-// writes the result back to x. The estimate is the only part that depends on
-// how the interference is modelled.
+// apply suppresses in x the interference whose power estimate writes per frame,
+// given the power of the frame (see gainstage.Config.Apply).
 func (cfg config) apply(x []float64, estimate func(late, power []float64) error) error {
-	transform, err := stft.New(cfg.nfft, cfg.hop)
-	if err != nil {
+	err := cfg.Apply(x, func(late []float64, _ []complex128, power []float64) error { return estimate(late, power) })
+	if err != nil && !errors.Is(err, ErrOption) {
 		return fmt.Errorf("dereverb: %w", err)
 	}
 
-	inverse, err := transform.InverseStream(int64(len(x)))
-	if err != nil {
-		return fmt.Errorf("dereverb: %w", err)
-	}
-
-	rule, err := restoration.NewSpectralGain(cfg.gain)
-	if err != nil {
-		return fmt.Errorf("dereverb: %w", err)
-	}
-
-	bins := make([]complex128, cfg.gain.Bins)
-	power, late, gains := make([]float64, len(bins)), make([]float64, len(bins)), make([]float64, len(bins))
-	y := make([]float64, len(x))
-	emit := func(at int64, block []float64) error {
-		copy(y[at:], block)
-
-		return nil
-	}
-
-	for frame := range transform.FrameCount(len(x)) {
-		err = transform.FrameInto(bins, x, frame)
-		if err != nil {
-			return fmt.Errorf("dereverb: %w", err)
-		}
-
-		for k, b := range bins {
-			power[k] = real(b)*real(b) + imag(b)*imag(b)
-		}
-
-		err = estimate(late, power)
-		if err != nil {
-			return err
-		}
-
-		err = rule.GainsInto(gains, power, late)
-		if err != nil {
-			return fmt.Errorf("dereverb: %w", err)
-		}
-
-		for k, g := range gains {
-			if cfg.amount != 1 {
-				g = math.Pow(g, cfg.amount)
-			}
-
-			bins[k] *= complex(g, 0)
-		}
-
-		err = inverse.ProcessFrame(bins, emit)
-		if err != nil {
-			return fmt.Errorf("dereverb: %w", err)
-		}
-	}
-
-	for done := false; !done; {
-		done, err = inverse.FinishStep(1<<16, emit)
-		if err != nil {
-			return fmt.Errorf("dereverb: %w", err)
-		}
-	}
-
-	copy(x, y)
-
-	return nil
+	return err
 }
