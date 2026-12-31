@@ -38,3 +38,44 @@ func (e WPE) Estimate(c *Case) (*metrics.Estimate, error) {
 
 	return est, nil
 }
+
+// WPESubtract scores wpe.Subtract (PLAN.md item 4.2): ŝ is channel 0 of the recording
+// minus what weighted linear prediction finds predictable in it from the past of all
+// channels. It reads c.Y and c.SampleRate only. The zero value uses the default options
+// and every channel. What WPE says of ĥ and of the early part holds here as well.
+type WPESubtract struct {
+	Options wpe.SubtractOptions
+	// Mono leaves out every channel but the first.
+	Mono bool
+}
+
+// Name returns "wpe-subtract", or "wpe-subtract-mono" with Mono.
+func (e WPESubtract) Name() string {
+	if e.Mono {
+		return "wpe-subtract-mono"
+	}
+
+	return "wpe-subtract"
+}
+
+// Estimate returns ŝ of wpe.Subtract for channel 0 and ĥ = δ for every channel.
+func (e WPESubtract) Estimate(c *Case) (*metrics.Estimate, error) {
+	est, err := TrivialSplit{}.Estimate(c)
+	if err != nil {
+		return nil, err
+	}
+
+	channels := c.Y
+	if e.Mono {
+		channels = channels[:1]
+	}
+
+	out, err := wpe.Subtract(channels, c.SampleRate, e.Options)
+	if err != nil {
+		return nil, fmt.Errorf("bench: %w", err)
+	}
+
+	est.S = out[0]
+
+	return est, nil
+}
