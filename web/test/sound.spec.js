@@ -1,8 +1,17 @@
 // The sound: which signal is played, at which position and at which level, and that none
 // is played when there should be none. The samples are those of the engine in node.
+import { leadOf } from "../player.js";
 import { MAX_FRAMES } from "../recording.js";
 import { expect, test } from "./fixtures.js";
-import { advance, expectHeard, output, playOffline, states } from "./listen.js";
+import {
+  advance,
+  expectHeard,
+  frameAt,
+  output,
+  playOffline,
+  RATE,
+  states,
+} from "./listen.js";
 import {
   amount,
   expectNoRawValues,
@@ -12,8 +21,6 @@ import {
   state,
 } from "./page.js";
 import { flacFile, loadEngine, wavFile } from "./support.js";
-
-const RATE = 24000;
 
 const radio = (page, name) => page.getByRole("radio", { name });
 const RECORDING = /^The recording$/;
@@ -86,12 +93,18 @@ test("plays the four signals at one position, and goes on when they are switched
   await radio(page, REMOVED).check();
   await advance(page, 3.2);
   await expect(page.locator("#no-removed")).toBeHidden();
+  await expect(radio(page, REMOVED)).not.toHaveAccessibleDescription(
+    /channel 2/,
+  );
 
   // Nothing was removed from channel 2: the page goes on with the recording.
   await channel(page).selectOption("Channel 2");
   await expect(radio(page, REMOVED)).toBeDisabled();
   await expect(radio(page, RECORDING)).toBeChecked();
-  await expect(page.locator("#no-removed")).toContainText("Not for channel 2");
+  await expect(page.locator("#no-removed")).toBeVisible();
+  await expect(radio(page, REMOVED)).toHaveAccessibleDescription(
+    /Not for channel 2/,
+  );
   await expect(play(page)).toHaveText("Pause");
   await advance(page, 3.6);
   await radio(page, ROOM).check();
@@ -106,9 +119,9 @@ test("plays the four signals at one position, and goes on when they are switched
     [3.2, recording.channels[1]],
     [3.6, sound.inRoom[1]],
   ].map(([from, signal]) => ({
-    from: Math.ceil((from * RATE) / 128) * (128 / RATE),
+    from: frameAt(from) / RATE,
     signal,
-    at: Math.ceil((from * RATE) / 128) * 128,
+    at: frameAt(from),
   }));
   expectHeard(out, RATE, 1, parts);
   expect(peak(out.subarray(4 * RATE, 4.3 * RATE))).toBeGreaterThan(1e-3);
@@ -163,7 +176,7 @@ test("pauses, goes on and moves, by keyboard as well", async ({ page }) => {
   await expect(time(page)).toHaveText(/^0\.0 s of/);
   await advance(page, 0.7);
   // The page follows the playback in steps of 100 ms.
-  await expect(time(page)).toHaveText(/^0\.5 s of/);
+  await expect(time(page)).toHaveText(/^0\.4 s of/);
   await page.keyboard.press("PageUp");
   const moved = await position(page).inputValue();
   expect(Number(moved)).toBeGreaterThan(0.6);
@@ -219,6 +232,64 @@ test("pauses, goes on and moves, by keyboard as well", async ({ page }) => {
   expect(again.subarray(0, y.length).every((v, i) => v === y[i])).toBe(true);
 });
 
+test("follows a drag, and is silent as soon as it pauses", async ({ page }) => {
+  await playOffline(page);
+  await open(page);
+  await split(page);
+  const { recording, direct } = await wanted();
+  const [y] = recording.channels;
+
+  // Far more moves than there are fades in the time.
+  const drag = (to) =>
+    position(page).evaluate((input, to) => {
+      for (let k = 100; k >= 0; k -= 1) {
+        input.value = to + k / 100;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    }, to);
+  // Before the first sample is heard, the last place counts.
+  await play(page).click();
+  await drag(0);
+  await advance(page, 0.5);
+  await drag(2);
+  // The signal changes where the drag has ended.
+  await radio(page, DIRECT).check();
+  await advance(page, 1);
+  await drag(1);
+  await play(page).click();
+  const out = await output(page);
+  const settled = 0.08 * RATE;
+  expect(out.subarray(0, frameAt(0.5)).every((v, i) => v === y[i])).toBe(true);
+  const from = frameAt(0.5) + settled;
+  const at = Array.from({ length: 2 * settled }, (_, i) => 2 * RATE + i).find(
+    (s) => out.subarray(from, frameAt(1)).every((v, i) => v === direct[s + i]),
+  );
+  expect(at).toBeDefined();
+  expect(peak(out.subarray(from, frameAt(1)))).toBeGreaterThan(0);
+  expect(peak(out.subarray(frameAt(1) + settled))).toBe(0);
+  await expect.poll(() => states(page)).toEqual(["closed"]);
+
+  // The browser may stop the context during the last fade.
+  await play(page).click();
+  await advance(page, 0.2);
+  await play(page).click();
+  await page.evaluate(() => globalThis.contexts[1].set("suspended"));
+  await expect.poll(() => states(page)).toEqual(["closed", "closed"]);
+
+  // The end comes while the pointer holds the position.
+  await position(page).fill("0");
+  await play(page).click();
+  await position(page).scrollIntoViewIfNeeded();
+  const box = await position(page).boundingBox();
+  await page.mouse.move(box.x + 0.7 * box.width, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(time(page)).toHaveText(/^3\.\d s of/);
+  await output(page);
+  await expect(time(page)).toHaveText(/^0\.0 s of/);
+  await page.mouse.up();
+  await expect(position(page)).toHaveValue("0");
+});
+
 test("lowers all signals by one gain if one of them exceeds full scale", async ({
   page,
 }) => {
@@ -271,7 +342,7 @@ test("lowers all signals by one gain if one of them exceeds full scale", async (
     sound.inRoom[1],
   ];
   const parts = played.map((signal, k) => {
-    const at = Math.ceil((times[k] * RATE) / 128) * 128;
+    const at = frameAt(times[k]);
 
     return { from: at / RATE, signal, at };
   });
@@ -300,11 +371,50 @@ test("lowers all signals by one gain if one of them exceeds full scale", async (
   await play(page, "audition").click();
   await advance(page, 0.5);
   await radio(page, "The dry file in the estimated room").check();
-  const at = Math.ceil((0.5 * RATE) / 128) * 128;
+  const at = frameAt(0.5);
   expectHeard(await output(page), RATE, heard.gain, [
     { from: 0, signal: loud, at: 0 },
     { from: at / RATE, signal: heard.inRoom[1], at },
   ]);
+});
+
+test("never exceeds its gain, whenever a signal is switched", async ({
+  page,
+}) => {
+  // Silence and a constant, played at a tenth.
+  await playOffline(page);
+  await open(page);
+  await page.evaluate(async (sampleRate) => {
+    const { makePlayer } = await import("/player.js");
+    const [button, position, time, message] = [
+      "button",
+      "input",
+      "span",
+      "p",
+    ].map((name) => document.createElement(name));
+    button.id = "test-play";
+    document.body.prepend(button);
+    const signals = [0, 1].map((v) => new Float32Array(8 * sampleRate).fill(v));
+    const player = makePlayer({ button, position, time, message });
+    const sound = { sampleRate, frames: 8 * sampleRate, gain: 0.1 };
+    player.load(sound, signals[0]);
+    globalThis.chooseSignal = (k) => player.choose(signals[k]);
+  }, RATE);
+  await page.locator("#test-play").click();
+  for (let k = 1; k <= 70; k += 1) {
+    await advance(page, 0.107 * k);
+    await page.evaluate((k) => globalThis.chooseSignal(k), k % 2);
+  }
+  // A pause in the moment of a change.
+  await advance(page, 7.7);
+  await page.evaluate(() => globalThis.chooseSignal(1));
+  await page.locator("#test-play").click();
+  const out = await output(page);
+  expect(peak(out)).toBeCloseTo(0.1, 6);
+  // A fade over 10 ms has no larger step than this.
+  const steps = out.map((v, i) => (i > 0 ? Math.abs(v - out[i - 1]) : 0));
+  expect(peak(steps)).toBeLessThan(0.0005);
+  expect(peak(out.subarray(7.8 * RATE))).toBe(0);
 });
 
 test("has words for every gain", async ({ page }) => {
@@ -375,7 +485,7 @@ test("plays a dry file in the room, with the channel that is chosen", async ({
   await radio(page, "The dry file in the estimated room").check();
   await advance(page, 0.7);
   await channel(page).selectOption("Channel 2");
-  const places = [0, 0.3, 0.7].map((t) => Math.ceil((t * RATE) / 128) * 128);
+  const places = [0, 0.3, 0.7].map(frameAt);
   const played = [want.dry, ...want.inRoom];
   expectHeard(
     await output(page),
@@ -638,7 +748,7 @@ test("says so if the browser does not play, and goes on after it", async ({
   await expect.poll(() => states(page)).toEqual(["closed"]);
   await play(page).click();
   await expect(message).toHaveText("");
-  const at = Math.ceil(RATE / 128) * 128;
+  const at = frameAt(1);
   expect(
     (await output(page))
       .subarray(1000, 20000)
@@ -649,7 +759,9 @@ test("says so if the browser does not play, and goes on after it", async ({
   await page.evaluate(() => {
     globalThis.Playing = globalThis.AudioContext;
     globalThis.AudioContext = class extends globalThis.Playing {
-      async resume() {}
+      async resume() {
+        throw new DOMException("", "InvalidStateError");
+      }
     };
   });
   await play(page).click();
@@ -725,6 +837,14 @@ test("plays in a real context at every sample rate that it takes", async ({
 
       return connect.call(this, to, ...rest);
     };
+    // How far ahead every start is, when the browser is told.
+    globalThis.leads = [];
+    const { start } = AudioBufferSourceNode.prototype;
+    AudioBufferSourceNode.prototype.start = function (when, ...rest) {
+      globalThis.leads.push(when - this.context.currentTime);
+
+      return start.call(this, when, ...rest);
+    };
   });
   await open(page);
 
@@ -756,7 +876,7 @@ test("plays in a real context at every sample rate that it takes", async ({
     expect(got.rate).toBe(rate);
     expect(got.state).toBe("running");
     // They stand in the recording where the clock says, to 0.1 s.
-    const near = Math.round(got.now * rate) - 1000;
+    const near = Math.round(got.now * rate) - leadOf(rate) - 1000;
     let at;
     for (let d = 0; d < 0.1 * rate && at === undefined; d += 1) {
       at = [near + d, near - d].find((s) =>
@@ -771,4 +891,36 @@ test("plays in a real context at every sample rate that it takes", async ({
       "closed",
     );
   }
+
+  // The copy of a long signal takes some time, which must not make it late.
+  await page.evaluate(async () => {
+    const { makePlayer } = await import("/player.js");
+    const [button, position, time, message] = [
+      "button",
+      "input",
+      "span",
+      "p",
+    ].map((name) => document.createElement(name));
+    button.id = "long-play";
+    position.type = "range";
+    document.body.prepend(button, position, time, message);
+    const frames = 180 * 48000;
+    const signals = [1, 2].map(() => new Float32Array(frames).fill(0.1));
+    const player = makePlayer({ button, position, time, message });
+    player.load({ sampleRate: 48000, frames, gain: 1 }, signals[0]);
+    position.value = 2;
+    position.dispatchEvent(new Event("input"));
+    globalThis.leads = [];
+    globalThis.switchLong = () => player.choose(signals[1]);
+  });
+  const last = (name) =>
+    page.evaluate((name) => globalThis.contexts.at(-1)[name], name);
+  await page.locator("#long-play").click();
+  await expect.poll(() => last("currentTime")).toBeGreaterThan(0.2);
+  await page.evaluate(() => globalThis.switchLong());
+  const leads = await page.evaluate(() => globalThis.leads);
+  expect(leads).toHaveLength(2);
+  expect(Math.min(...leads)).toBeGreaterThan(0.03);
+  await page.locator("#long-play").click();
+  await expect.poll(() => last("state")).toBe("closed");
 });

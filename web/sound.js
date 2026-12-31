@@ -76,7 +76,13 @@ const audition = makeComparison("audition");
 let second = false;
 
 const explainChannel = () => {
-  byId("no-removed").hidden = !second || channelSelect.selectedIndex === 0;
+  const explained = second && channelSelect.selectedIndex === 1;
+  byId("no-removed").hidden = !explained;
+  // A description is read out even if it is hidden.
+  byId("removed").setAttribute(
+    "aria-describedby",
+    explained ? "about-removed no-removed" : "about-removed",
+  );
 };
 channelSelect.addEventListener("change", explainChannel);
 

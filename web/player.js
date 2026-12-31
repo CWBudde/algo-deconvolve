@@ -16,9 +16,13 @@ import { formatLength, formatRate } from "./view.js";
  */
 const FADE = 0.01;
 
-/** How far ahead of the sound a change is scheduled, in seconds and in frames. */
-const AHEAD = 0.04;
-const AHEAD_FRAMES = 256;
+/**
+ * How many frames ahead of the sound a start and a change are scheduled: about 50 ms, in
+ * whole blocks of the 128 frames that Web Audio renders at a time. What is scheduled too
+ * late begins too late, which is a click and a wrong position.
+ */
+export const leadOf = (sampleRate) =>
+  128 * Math.ceil((0.04 * sampleRate + 256) / 128);
 
 /** How long the browser has to start a playback, in ms. */
 const START_TIMEOUT = 3000;
@@ -40,8 +44,9 @@ export function makePlayer({ button, position, time, message }) {
   let signal;
   // The sample at which the playback goes on, while it does not run.
   let rest = 0;
-  // The playback that runs, { context, voice, fadeEnd, started, timers }. Its voice
-  // plays sample offset of its buffer at the given frame of the context.
+  // The playback that runs, { context, voice, first, started, clock, timeout }.
+  // It begins at the frame first of the context. Its voice plays sample offset of its
+  // buffer at the frame of the voice.
   let run;
   // Whether the pointer holds the position.
   let held = false;
@@ -55,11 +60,11 @@ export function makePlayer({ button, position, time, message }) {
       run.voice.offset + Math.max(0, frame - run.voice.frame),
     );
 
-  /** The next frame for a change: ahead of the sound, and after the last fade. */
+  /** The next frame for a change or a pause, at which no voice fades in any more. */
   const nextFrame = () =>
     Math.max(
-      now() + Math.ceil(AHEAD * sound.sampleRate) + AHEAD_FRAMES,
-      run.fadeEnd,
+      now() + leadOf(sound.sampleRate),
+      run.voice.frame + Math.ceil(FADE * sound.sampleRate),
     );
 
   /**
@@ -79,8 +84,9 @@ export function makePlayer({ button, position, time, message }) {
   }
 
   /** The chosen signal, with silence after it up to the end of the longest one. */
-  function makeBuffer(context) {
-    const buffer = context.createBuffer(1, sound.frames, sound.sampleRate);
+  function makeBuffer() {
+    const { frames: length, sampleRate } = sound;
+    const buffer = new AudioBuffer({ length, sampleRate });
     buffer.copyToChannel(signal, 0);
 
     return buffer;
@@ -95,7 +101,8 @@ export function makePlayer({ button, position, time, message }) {
     source.connect(level).connect(context.destination);
 
     if (fade) {
-      // Its value is 1 otherwise up to the time at, which can be one sample too long.
+      // Otherwise its value is 1 until then. Rounding can put the first sample before
+      // that time, though not at the start of a block, where all changes stand now.
       level.gain.value = 0;
       level.gain.setValueAtTime(0, at);
       level.gain.linearRampToValueAtTime(sound.gain, at + FADE);
@@ -119,15 +126,24 @@ export function makePlayer({ button, position, time, message }) {
   /** Goes on with the chosen signal: at the sample to, or where the playback is. */
   function change(to) {
     const { context, voice } = run;
-    const buffer = voice.signal === signal ? voice.buffer : makeBuffer(context);
-    // After the buffer, which takes a while for a long signal.
-    const frame = nextFrame();
+    const buffer = voice.signal === signal ? voice.buffer : makeBuffer();
+    // From here on the time counts. The buffer of a long signal takes a while.
+    //
+    // A voice that is still to begin gives its place to the new one. Otherwise changes
+    // that come faster than the fades, as those of a drag do, would queue up.
+    const waits = voice.frame > now() + leadOf(sound.sampleRate) / 2;
+    const frame = waits ? voice.frame : nextFrame();
     const offset = Math.min(to ?? sampleAt(frame), sound.frames - 1);
 
     voice.source.onended = null;
-    stopVoice(voice, frame);
-    run.voice = startVoice(context, buffer, offset, frame, true);
-    run.fadeEnd = frame + Math.ceil(FADE * sound.sampleRate);
+    if (waits) {
+      voice.level.disconnect();
+      voice.source.stop();
+    } else {
+      stopVoice(voice, frame);
+    }
+    const fade = frame !== run.first || offset > 0;
+    run.voice = startVoice(context, buffer, offset, frame, fade);
   }
 
   function play() {
@@ -137,16 +153,15 @@ export function makePlayer({ button, position, time, message }) {
 
     let context;
     try {
+      // Before the context, whose time runs from then on.
+      const buffer = makeBuffer();
       context = new AudioContext({ sampleRate: sound.sampleRate });
-      const buffer = makeBuffer(context);
+      const frame =
+        Math.round(context.currentTime * sound.sampleRate) +
+        leadOf(sound.sampleRate);
       // A beginning is played as it is. It would lose its attack in a fade.
-      const voice = startVoice(context, buffer, rest, 0, rest > 0);
-      run = {
-        context,
-        voice,
-        fadeEnd: Math.ceil(FADE * sound.sampleRate),
-        started: false,
-      };
+      const voice = startVoice(context, buffer, rest, frame, rest > 0);
+      run = { context, voice, first: frame, started: false };
     } catch {
       context?.close();
       say(
@@ -203,7 +218,16 @@ export function makePlayer({ button, position, time, message }) {
     const frame = nextFrame();
     stopVoice(voice, frame);
     forget(sampleAt(frame));
-    voice.source.onended = () => context.close();
+    // After the fade, or if the browser stops the context before.
+    const close = () => {
+      voice.source.onended = null;
+      context.onstatechange = null;
+      context.close();
+    };
+    voice.source.onended = close;
+    context.onstatechange = () => {
+      if (context.state !== "running") close();
+    };
   }
 
   function halt(text) {
@@ -247,9 +271,16 @@ export function makePlayer({ button, position, time, message }) {
     showPosition(true);
   });
   position.addEventListener("focus", () => showPosition(true));
-  position.addEventListener("pointerdown", () => (held = true));
+  position.addEventListener("pointerdown", (event) => {
+    held = event.button === 0;
+  });
   for (const type of ["pointerup", "pointercancel"]) {
-    window.addEventListener(type, () => (held = false));
+    window.addEventListener(type, () => {
+      if (!held) return;
+
+      held = false;
+      showPosition(false);
+    });
   }
 
   return self;
