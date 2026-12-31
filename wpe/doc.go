@@ -25,9 +25,17 @@
 //     sustain is lowered.
 //   - A decay of the instrument itself is attenuated as that of a room is.
 //   - Events in a steady rhythm predict each other once the filter reaches back
-//     from one to the next. Mahkonen et al. (2013) leave out frames of the filter
-//     for that reason; here the filter is short, 0.2 s. Sources with more than about
-//     five events per second are within its reach.
+//     from one to the next. Mahkonen et al. (2013) name the regular beat of music as a
+//     reason to leave out frames of the filter; here the filter is short, 0.2 s, and
+//     more than about five events per second are within its reach.
+//
+// Measured on the synthetic scenarios of bench (TestWPECriterion): in rooms and
+// tails with a direct-to-reverberant ratio below 5 dB the SI-SDR rises for impulses
+// and chirps, by 2.7 and 3.2 dB in the median, and falls for notes and plucked tones,
+// by 0.2 to 0.4 dB. Sustained chords in a room fall by 0.6 dB in the median and 4.7 dB
+// at most. Recordings without a room at 40 dB SNR come out at 39 dB (impulses), 31 dB
+// (chirps) and 2 to 8 dB (all tonal kinds). If the parameters of the room can be
+// estimated, package dereverb is the better choice for tonal sources.
 //
 // # Prediction
 //
