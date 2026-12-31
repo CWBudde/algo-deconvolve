@@ -889,14 +889,6 @@ test("plays in a real context at every sample rate that it takes", async ({
 
       return connect.call(this, to, ...rest);
     };
-    // How far ahead every start is, when the browser is told.
-    globalThis.leads = [];
-    const { start } = AudioBufferSourceNode.prototype;
-    AudioBufferSourceNode.prototype.start = function (when, ...rest) {
-      globalThis.leads.push(when - this.context.currentTime);
-
-      return start.call(this, when, ...rest);
-    };
   });
   await open(page);
 
@@ -944,8 +936,30 @@ test("plays in a real context at every sample rate that it takes", async ({
     );
   }
 
-  // The copy of a long signal takes some time, which must not make it late.
+  // The copy of a long signal takes some time, which must not make it late: the time
+  // counts from the end of the copy. What a start has left when the browser is told
+  // would depend on the machine. Here every copy takes longer than the lead.
   await page.evaluate(async () => {
+    const { copyToChannel } = AudioBuffer.prototype;
+    AudioBuffer.prototype.copyToChannel = function (...args) {
+      copyToChannel.apply(this, args);
+      const end = performance.now() + 100;
+      while (performance.now() < end);
+      for (const context of globalThis.contexts) {
+        context.copied = context.currentTime;
+      }
+    };
+    // How many frames after the copy every start is. The time of a context that is
+    // made after the copy begins at 0.
+    globalThis.leads = [];
+    const { start } = AudioBufferSourceNode.prototype;
+    AudioBufferSourceNode.prototype.start = function (when, ...rest) {
+      const { copied = 0, sampleRate } = this.context;
+      globalThis.leads.push(Math.round((when - copied) * sampleRate));
+
+      return start.call(this, when, ...rest);
+    };
+
     const { makePlayer } = await import("/player.js");
     const [button, position, time, message] = [
       "button",
@@ -956,13 +970,12 @@ test("plays in a real context at every sample rate that it takes", async ({
     button.id = "long-play";
     position.type = "range";
     document.body.prepend(button, position, time, message);
-    const frames = 180 * 48000;
+    const frames = 10 * 48000;
     const signals = [1, 2].map(() => new Float32Array(frames).fill(0.1));
     const player = makePlayer({ button, position, time, message });
     player.load({ sampleRate: 48000, frames, gain: 1 }, signals[0]);
     position.value = 2;
     position.dispatchEvent(new Event("input"));
-    globalThis.leads = [];
     globalThis.switchLong = () => player.choose(signals[1]);
   });
   const last = (name) =>
@@ -972,7 +985,7 @@ test("plays in a real context at every sample rate that it takes", async ({
   await page.evaluate(() => globalThis.switchLong());
   const leads = await page.evaluate(() => globalThis.leads);
   expect(leads).toHaveLength(2);
-  expect(Math.min(...leads)).toBeGreaterThan(0.03);
+  expect(Math.min(...leads)).toBeGreaterThanOrEqual(leadOf(48000));
   await page.locator("#long-play").click();
   await expect.poll(() => last("state")).toBe("closed");
 });
