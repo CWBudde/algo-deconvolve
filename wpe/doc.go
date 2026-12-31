@@ -102,8 +102,9 @@
 // # Subtract: delay and filter
 //
 // The section on the delay below holds for Subtract too. Weights lower what is predicted
-// from shared samples of one channel, but not of two: at two hops 8.5 % of white noise
-// would be taken for reverberation (TestWeightedWhiteNoise). At three hops it is chance alone.
+// from shared samples of one channel, but not always of two: at two hops up to 8.5 % of white
+// noise would be taken for reverberation with shape 0 (TestWeightedWhiteNoise). At three hops it
+// is chance alone.
 //
 // The filters read what lies 0.13 to 1.1 s back. For C channels a recording gets one
 // coefficient per 8·C frames, so that the filter of 1 s is reached with one channel from 8 s
@@ -257,6 +258,6 @@
 // bin over the whole recording, so each iteration reads the recording once for that power and once
 // for the equations, and a last time filters it. Its equations have
 // (C·K)² values per bin: with the defaults and long recordings 35 MB for one channel and 139 MB for
-// two at 48 kHz, next to two copies of the signal. Three minutes at 48 kHz take 5.5 s of
-// processor time for one channel and 18 s for two on an Apple M5 Pro, and 1.6 s with Suppress.
+// two at 48 kHz, next to two copies of the signal. Three minutes at 48 kHz take 3.6 s of
+// processor time for one channel and 11 s for two on an Apple M5 Pro, and 1 s with Suppress.
 package wpe
