@@ -34,6 +34,16 @@ export function formatRate(rate) {
   return rate < 1000 ? `${rate} Hz` : `${rate / 1000} kHz`;
 }
 
+/** Says by how much a gain below 1 lowers what is played, and why. */
+export function formatLowering(gain, several) {
+  const dB = -20 * Math.log10(gain);
+  const by = dB < 0.05 ? "less than 0.1 dB" : `${fixed(dB, 1)} dB`;
+
+  return several
+    ? `All of these signals are played ${by} lower, because the loudest one would exceed full scale otherwise. The levels between them stay.`
+    : `The recording is played ${by} lower, because it would exceed full scale otherwise.`;
+}
+
 export function formatChannels(n) {
   return n === 1 ? "one channel" : `${n === 2 ? "two" : n} channels`;
 }
@@ -56,17 +66,34 @@ function row(...cells) {
 // The name of a file is text of somebody else: it goes into the page as
 // textContent, never as HTML.
 
-/** Shows a recording as openRecording returns it. */
-export function showRecording({ name, sampleRate, channels, note }) {
-  byId("name").textContent = name;
-  byId("facts").textContent = [
+const formatFacts = ({ sampleRate, channels }) =>
+  [
     formatLength(channels[0].length / sampleRate),
     formatRate(sampleRate),
     formatChannels(channels.length),
   ].join(", ");
+
+/** Shows a recording as openRecording returns it. */
+export function showRecording(recording) {
+  const { name, note } = recording;
+  byId("name").textContent = name;
+  byId("facts").textContent = formatFacts(recording);
   byId("recording").hidden = false;
   byId("note").textContent = note;
   byId("note").hidden = note === "";
+}
+
+/** Shows the file of an audition as openDry returns it. */
+export function showDry(file) {
+  byId("audition-name").textContent = file.name;
+  byId("audition-facts").textContent = formatFacts(file);
+  byId("audition-note").textContent = file.note;
+  byId("audition-note").hidden = file.note === "";
+  byId("audition").hidden = false;
+}
+
+export function hideDry() {
+  byId("audition").hidden = true;
 }
 
 /** Shows the numbers of a room. */
@@ -173,17 +200,25 @@ export function hideSplit() {
   urls = [];
 }
 
-/** Shows the whole seconds that a split has taken, or nothing. */
-export function showElapsed(seconds) {
-  // Outside the live region, which would be read out every second.
-  byId("elapsed").textContent =
-    seconds === undefined ? "" : `${Math.floor(seconds)} s`;
-}
+/**
+ * Returns what writes a state line, whose elements have the ids state and elapsed:
+ *
+ * - showState(state, text), where state is loading, ready, working, done or error;
+ * - showElapsed(seconds), the whole seconds that a job has taken, or nothing.
+ */
+export function stateLine(state, elapsed) {
+  const line = byId(state);
 
-/** Sets the state line; state is loading, ready, working, done or error. */
-export function showState(state, text) {
-  const line = byId("state");
-  line.dataset.state = state;
-  // Writing the same text again could have it read out again.
-  if (line.textContent !== text) line.textContent = text;
+  return {
+    showState(name, text) {
+      line.dataset.state = name;
+      // Writing the same text again could have it read out again.
+      if (line.textContent !== text) line.textContent = text;
+    },
+    showElapsed(seconds) {
+      // Outside the live region, which would be read out every second.
+      byId(elapsed).textContent =
+        seconds === undefined ? "" : `${Math.floor(seconds)} s`;
+    },
+  };
 }

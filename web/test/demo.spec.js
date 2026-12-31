@@ -113,7 +113,7 @@ test("returns errors for wrong arguments and works after them", async ({
   await loadInPage(page);
 
   const messages = await page.evaluate(() => {
-    const { split } = globalThis.algoDeconvolve;
+    const { audition, split } = globalThis.algoDeconvolve;
     const second = () => new Float32Array(24000);
     const detached = second();
     structuredClone(detached.buffer, { transfer: [detached.buffer] });
@@ -153,6 +153,26 @@ test("returns errors for wrong arguments and works after them", async ({
       amountText: split(recording, { amount: "1" }),
       amountHigh: split(recording, { amount: 1.01 }),
       amountNaN: split(recording, { amount: NaN }),
+      auditionOfNothing: audition(),
+      auditionWithoutRoom: audition(recording),
+      auditionText: audition(recording, "room"),
+      auditionPlainRoom: audition(recording, {
+        sampleRate: 24000,
+        channels: [[1]],
+      }),
+      auditionEmpty: audition(
+        { ...recording, channels: [new Float32Array()] },
+        recording,
+      ),
+      auditionEmptyRoom: audition(recording, {
+        sampleRate: 24000,
+        channels: [new Float32Array()],
+      }),
+      auditionNotFinite: audition(
+        { sampleRate: 24000, channels: [second().fill(NaN)] },
+        recording,
+      ),
+      auditionNoRate: audition({ ...recording, sampleRate: 0 }, recording),
       onStageText: split(recording, {}, "stage"),
       onStageThrows: split(recording, {}, (stage) => {
         throw new Error(`thrown at ${stage}`);
@@ -366,6 +386,19 @@ test("fits a width of 360 px", async ({ page }) => {
   await split(page);
   expect(await overflow()).toBeLessThanOrEqual(0);
 
+  // An audition with a file name without a space, and every sentence about the sound.
+  await page.getByLabel("Channel in the plots").selectOption("Channel 2");
+  await page.getByLabel("Open a dry file").setInputFiles({
+    name: `${"x".repeat(200)}.wav`,
+    mimeType: "",
+    buffer: wavFile(44100, Array(2).fill(new Float32Array(4410).fill(5))),
+  });
+  await expect(page.locator("#audition-play")).toBeVisible();
+  for (const id of ["no-removed", "audition-note", "audition-gain"]) {
+    await expect(page.locator(`#${id}`)).toBeVisible();
+  }
+  expect(await overflow()).toBeLessThanOrEqual(0);
+
   // The longest status in every cell, and a file name without a space.
   await page.evaluate(async () => {
     const { showRecording, showSplit } = await import("/view.js");
@@ -438,6 +471,11 @@ test("is readable in light and dark", async ({ page }) => {
         "#cancel",
         "legend",
         ".quiet",
+        "#playback-play",
+        "#audition-open",
+        "#audition-cancel",
+        "#no-removed",
+        "#about-removed",
         "#downloads a",
       ].map((selector) => contrast(document.querySelector(selector)));
       const before = line.dataset.state;

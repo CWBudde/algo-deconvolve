@@ -2,6 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "./fixtures.js";
 import {
+  amount,
   button,
   cancel,
   expectNoRawValues,
@@ -133,7 +134,7 @@ test("drops a result that is on its way when Cancel is clicked", async ({
   await expect(page.locator("#results")).toBeHidden();
 
   // With another option than the split that was cancelled.
-  await page.getByRole("slider").fill("0.5");
+  await amount(page).fill("0.5");
   await split(page);
   await expectResult(page, "built-in", undefined, { amount: 0.5 });
 });
@@ -177,7 +178,7 @@ test("runs one split at a time", async ({ page }) => {
     area.dispatchEvent(new DragEvent("drop", { dataTransfer, bubbles: true }));
   });
   await expect(page.getByRole("checkbox")).toBeDisabled();
-  await expect(page.getByRole("slider")).toBeDisabled();
+  await expect(amount(page)).toBeDisabled();
 
   await expect(state(page)).toHaveText(ESTIMATING);
   await expect(page.locator("#name")).toHaveText("long.wav");

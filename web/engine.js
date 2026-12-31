@@ -58,7 +58,7 @@ function start(module, name, args, transfer, onStage) {
         end(
           reject,
           new Error(
-            "The engine has stopped, perhaps because the memory ran out. The next split starts a new one.",
+            `The engine has stopped, perhaps because the memory ran out. The next ${name} starts a new one.`,
           ),
         );
       } else if (data.out.error !== undefined) {
@@ -82,6 +82,13 @@ export function example(module) {
   return start(module, "example", [], [], () => {}).result;
 }
 
+const copyOf = ({ sampleRate, channels, ...rest }) => ({
+  sampleRate,
+  channels: channels.map((x) => x.slice()),
+  ...rest,
+});
+const buffersOf = ({ channels }) => channels.map((x) => x.buffer);
+
 /**
  * Starts a split and returns { result, cancel }. onStage is called with "room",
  * "split", "files" and "plots" as these begin. The recording stays as it is: a copy goes to
@@ -93,13 +100,20 @@ export function split(
   options,
   onStage,
 ) {
-  const copies = channels.map((x) => x.slice());
+  const copy = copyOf({ sampleRate, channels, builtIn });
 
-  return start(
-    module,
-    "split",
-    [{ sampleRate, channels: copies, builtIn }, options],
-    copies.map((x) => x.buffer),
-    onStage,
+  return start(module, "split", [copy, options], buffersOf(copy), onStage);
+}
+
+/**
+ * Starts an audition and returns { result, cancel }. It puts the first channel of file
+ * into room, { sampleRate, channels } both, where the channels of room are the impulse
+ * responses of a split. Both stay as they are.
+ */
+export function audition(module, { sampleRate, channels }, room) {
+  const args = [{ sampleRate, channels: channels.slice(0, 1) }, room].map(
+    copyOf,
   );
+
+  return start(module, "audition", args, args.flatMap(buffersOf), () => {});
 }

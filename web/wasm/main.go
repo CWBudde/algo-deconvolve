@@ -9,7 +9,9 @@
 //	algoDeconvolve.example()
 //	  -> { sampleRate, channels, builtIn }
 //	algoDeconvolve.split({ sampleRate, channels, builtIn }, { dry, amount }, onStage)
-//	  -> { sampleRate, direct, ir, preDelay, drr, status, found, bands, files, plots, truth }
+//	  -> { sampleRate, direct, ir, preDelay, drr, status, found, bands, files, plots, sound, truth }
+//	algoDeconvolve.audition({ sampleRate, channels }, { sampleRate, channels })
+//	  -> { sampleRate, dry, inRoom, gain }
 //
 // example returns the built-in recording, and split takes any recording: one or two
 // channels of equal length, each a Float32Array. direct is a Float32Array, and ir
@@ -35,6 +37,16 @@
 // caller says that the recording is the one of example; with another one that is an
 // error.
 //
+// sound holds what the page plays besides the recording and direct (webdemo.Sound):
+// { inRoom, removed, gain }, with a Float32Array per channel in inRoom and one in
+// removed. Without a room there is only gain.
+//
+// audition puts the first channel of a file, its first argument, into the room whose
+// impulse responses are the channels of the second one, as split returns them in ir
+// (webdemo.Audition). dry is a Float32Array at the sample rate of the room, and inRoom
+// holds one per channel of the room. gain is that of webdemo.Sound: no signal here is
+// scaled by it.
+//
 // The second and the third argument of split, and both fields of the second, can be
 // left out. dry is deconvolve.Options.Dry and amount, from 0 to 1, is
 // dereverb.Options.Amount. onStage is called during the call with the name of each
@@ -44,7 +56,7 @@
 // Numbers without a value stay NaN (the T60 of a band without an estimate) or
 // Infinity (the DRR without a room); see package webdemo.
 //
-// Both functions return { error: "..." } instead if anything goes wrong, panics
+// All functions return { error: "..." } instead if anything goes wrong, panics
 // included, and can be called again after that. What recover cannot catch ends
 // the program: running out of memory, a stack overflow and the other fatal errors of
 // the runtime. The call then returns undefined, every later one throws, and the
@@ -57,6 +69,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"runtime"
 	"syscall/js"
 
 	deconvolve "github.com/cwbudde/algo-deconvolve"
@@ -65,8 +78,9 @@ import (
 
 func main() {
 	js.Global().Set("algoDeconvolve", js.ValueOf(map[string]any{
-		"example": export(example),
-		"split":   export(split),
+		"example":  export(example),
+		"split":    export(split),
+		"audition": export(audition),
 	}))
 
 	// The functions work only as long as the program runs.
@@ -100,7 +114,7 @@ func example([]js.Value) (js.Value, error) {
 }
 
 func split(args []js.Value) (js.Value, error) {
-	rec, err := recording(args)
+	rec, err := recording(args, 0)
 	if err != nil {
 		return js.Undefined(), err
 	}
@@ -138,6 +152,15 @@ func split(args []js.Value) (js.Value, error) {
 		return js.Undefined(), err
 	}
 
+	// What is garbage by now makes room for the signals to come. Without this the memory
+	// of the module, which never shrinks, grows by 14 % for a recording of 3 minutes.
+	runtime.GC()
+
+	s, err := webdemo.Listen(rec, out.Split)
+	if err != nil {
+		return js.Undefined(), err
+	}
+
 	result := map[string]any{
 		"sampleRate": out.Split.SampleRate,
 		"direct":     float32Array(out.Split.Direct),
@@ -149,6 +172,7 @@ func split(args []js.Value) (js.Value, error) {
 		"bands":      bands(out.Summary.Bands),
 		"files":      files(out.Files),
 		"plots":      plots(p),
+		"sound":      sound(s),
 	}
 
 	if p.Truth != nil {
@@ -158,23 +182,48 @@ func split(args []js.Value) (js.Value, error) {
 	return js.ValueOf(result), nil
 }
 
-// recording converts the first argument of split. What it does not check itself, such
-// as the lengths and the range of the sample rate, deconvolve.Split does.
-func recording(args []js.Value) (webdemo.Recording, error) {
-	var rec webdemo.Recording
-
-	if len(args) < 1 || args[0].Type() != js.TypeObject {
-		return rec, errors.New("split needs a recording, { sampleRate, channels }")
+func audition(args []js.Value) (js.Value, error) {
+	file, err := recording(args, 0)
+	if err != nil {
+		return js.Undefined(), err
 	}
 
-	rate := args[0].Get("sampleRate")
+	room, err := recording(args, 1)
+	if err != nil {
+		return js.Undefined(), err
+	}
+
+	out, err := webdemo.Audition(file, room)
+	if err != nil {
+		return js.Undefined(), err
+	}
+
+	return js.ValueOf(map[string]any{
+		"sampleRate": room.SampleRate,
+		"dry":        float32Array(out.Dry),
+		"inRoom":     float32Arrays(out.InRoom),
+		"gain":       out.Gain,
+	}), nil
+}
+
+// recording converts argument i, a recording or a room. What it does not check itself,
+// such as the lengths and the range of the sample rate, deconvolve.Split and
+// webdemo.Audition do.
+func recording(args []js.Value, i int) (webdemo.Recording, error) {
+	var rec webdemo.Recording
+
+	if len(args) <= i || args[i].Type() != js.TypeObject {
+		return rec, fmt.Errorf("argument %d must be { sampleRate, channels }", i+1)
+	}
+
+	rate := args[i].Get("sampleRate")
 	if rate.Type() != js.TypeNumber || rate.Float() != math.Trunc(rate.Float()) || math.Abs(rate.Float()) > math.MaxInt32 {
 		return rec, errors.New("sampleRate must be a whole number in Hz")
 	}
 
 	rec.SampleRate = rate.Int()
 
-	channels := args[0].Get("channels")
+	channels := args[i].Get("channels")
 	if !channels.InstanceOf(js.Global().Get("Array")) {
 		return rec, errors.New("channels must be an array of Float32Array")
 	}
@@ -326,6 +375,16 @@ func plots(p *webdemo.Plots) map[string]any {
 			"seconds": p.ResponseSeconds, "levelStep": p.LevelStep, "decayStep": p.DecayStep,
 			"floor": webdemo.ResponseFloorDB, "channels": responses(p.Estimate),
 		}
+	}
+
+	return out
+}
+
+func sound(s *webdemo.Sound) map[string]any {
+	out := map[string]any{"gain": s.Gain}
+	if s.InRoom != nil {
+		out["inRoom"] = float32Arrays(s.InRoom)
+		out["removed"] = float32Array(s.Removed)
 	}
 
 	return out

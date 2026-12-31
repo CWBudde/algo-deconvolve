@@ -69,10 +69,10 @@
         Cancel
       </button>
       <p>
-        <span id="state" role="status" data-state="loading"
+        <span id="state" class="state" role="status" data-state="loading"
           >Loading the WebAssembly module.</span
         >
-        <span id="elapsed" class="quiet"></span>
+        <span id="elapsed" class="elapsed quiet"></span>
       </p>
       <noscript><p>This page needs JavaScript and WebAssembly.</p></noscript>
 
@@ -100,11 +100,181 @@
         </div>
 
         <p class="control" id="channel-control">
-          <label for="channel">Channel in the plots</label>
+          <label for="channel">Channel in the plots and the sound</label>
           <select id="channel" autocomplete="off"></select>
         </p>
 
+        <h2 id="playback-heading">Listen</h2>
+        <p class="quiet" data-needs="room">
+          The signals are played at their own levels: the loudness is not
+          matched.
+        </p>
+        <div role="group" aria-labelledby="playback-heading">
+          <fieldset id="playback-signals" data-needs="room">
+            <legend>Signal</legend>
+            <label>
+              <input
+                type="radio"
+                name="playback"
+                value="recording"
+                aria-describedby="about-recording"
+                autocomplete="off"
+                checked
+              />
+              The recording
+            </label>
+            <p id="about-recording" class="quiet">
+              Listen to the pauses, where the reverberation is on its own.
+            </p>
+            <label>
+              <input
+                type="radio"
+                name="playback"
+                value="direct"
+                aria-describedby="about-direct"
+                autocomplete="off"
+              />
+              The direct sound
+            </label>
+            <p id="about-direct" class="quiet">
+              The sounds should end sooner and the pauses should be quieter.
+            </p>
+            <label>
+              <input
+                type="radio"
+                name="playback"
+                value="room"
+                aria-describedby="about-room"
+                autocomplete="off"
+              />
+              The direct sound in the estimated room
+            </label>
+            <p id="about-room" class="quiet">
+              This should sound like the recording, though it is not the same
+              sample by sample.
+            </p>
+            <label>
+              <input
+                type="radio"
+                name="playback"
+                value="removed"
+                aria-describedby="about-removed no-removed"
+                autocomplete="off"
+              />
+              What was removed: the recording minus the direct sound
+            </label>
+            <p id="about-removed" class="quiet">
+              There should be reverberation and little of the direct sound, some
+              of which is in here because the direct sound is also lowered as a
+              whole.
+            </p>
+            <p id="no-removed" class="more" hidden>
+              Not for channel 2: the direct sound is taken from channel 1, so
+              the rest would mostly be the difference between the channels.
+            </p>
+          </fieldset>
+          <p id="playback-gain" hidden></p>
+          <div class="player">
+            <button type="button" id="playback-play">Play</button>
+            <input
+              type="range"
+              id="playback-position"
+              min="0"
+              value="0"
+              aria-label="Position in the playback"
+              autocomplete="off"
+            />
+            <span id="playback-time" aria-hidden="true"></span>
+          </div>
+          <p id="playback-message" aria-live="polite"></p>
+        </div>
+
         <div data-needs="room">
+          <h2 id="audition-heading">Another sound in this room</h2>
+          <p>
+            Open a dry file to hear it with the estimated impulse response, as a
+            convolution reverb would play it.
+          </p>
+          <label id="audition-open">
+            <input type="file" id="audition-file" accept="audio/*" />
+            Open a dry file
+          </label>
+          <button
+            type="button"
+            id="audition-cancel"
+            class="plain"
+            aria-disabled="true"
+            aria-label="Cancel the audition"
+          >
+            Cancel
+          </button>
+          <p class="quiet">
+            Its first channel is used. This file stays in the browser too.
+          </p>
+          <p>
+            <span id="audition-state" class="state" aria-live="polite"></span>
+            <span id="audition-elapsed" class="elapsed quiet"></span>
+          </p>
+          <div
+            id="audition"
+            role="group"
+            aria-labelledby="audition-heading"
+            hidden
+          >
+            <p id="audition-about">
+              <bdi id="audition-name"></bdi>: <span id="audition-facts"></span>
+            </p>
+            <p id="audition-note" class="quiet" hidden></p>
+            <fieldset id="audition-signals">
+              <legend>Signal</legend>
+              <label>
+                <input
+                  type="radio"
+                  name="audition"
+                  value="dry"
+                  aria-describedby="about-dry"
+                  autocomplete="off"
+                  checked
+                />
+                The dry file
+              </label>
+              <p id="about-dry" class="quiet">
+                Reverberation that is in the file already is heard twice in the
+                room.
+              </p>
+              <label>
+                <input
+                  type="radio"
+                  name="audition"
+                  value="room"
+                  aria-describedby="about-audition"
+                  autocomplete="off"
+                />
+                The dry file in the estimated room
+              </label>
+              <p id="about-audition" class="quiet">
+                It should ring on like the recording does.
+              </p>
+            </fieldset>
+            <p id="audition-gain" hidden></p>
+            <div class="player">
+              <button type="button" id="audition-play">Play</button>
+              <input
+                type="range"
+                id="audition-position"
+                min="0"
+                value="0"
+                aria-label="Position in the audition"
+                autocomplete="off"
+              />
+              <span id="audition-time" aria-hidden="true"></span>
+            </div>
+            <p id="audition-message" aria-live="polite"></p>
+          </div>
+        </div>
+
+        <div data-needs="room">
+          <h2>Plots of the room</h2>
           <h3>Reverberation time</h3>
           <figure>
             <ul class="legend">

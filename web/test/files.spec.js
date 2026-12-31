@@ -3,6 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { MAX_FRAMES } from "../recording.js";
 import { expect, test } from "./fixtures.js";
 import {
+  amount,
   download,
   expectNoRawValues,
   expectResult,
@@ -215,7 +216,7 @@ test("applies the options and shows no result of other ones", async ({
     expect(await urls()).toBe(0);
     expect(await page.evaluate(() => globalThis.timers.size)).toBe(0);
   };
-  const slider = page.getByRole("slider");
+  const slider = amount(page);
   const dry = page.getByRole("checkbox");
 
   await open(page);
@@ -439,7 +440,7 @@ test("keeps the focus on an option while a file is read", async ({
   await open(page);
   const path = testInfo.outputPath("x.wav");
   await writeFile(path, wavFile(24000, [new Float32Array(24000)]));
-  const slider = page.getByRole("slider");
+  const slider = amount(page);
   await slider.focus();
   await drop(page, page.locator("#drop"), [path]);
   await expect(page.locator("#name")).toHaveText("x.wav");

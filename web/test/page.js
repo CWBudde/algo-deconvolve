@@ -6,7 +6,11 @@ import { loadEngine } from "./support.js";
 export const state = (page) => page.getByRole("status");
 export const button = (page) =>
   page.getByRole("button", { name: "Split the recording" });
-export const cancel = (page) => page.getByRole("button", { name: "Cancel" });
+export const cancel = (page) =>
+  page.getByRole("button", { name: "Cancel", exact: true });
+/** The option for the suppression. The players have sliders too. */
+export const amount = (page) =>
+  page.getByRole("slider", { name: "Suppression of the reverberation" });
 
 /** Opens the page and waits until it is ready. */
 export async function open(page) {

@@ -17,7 +17,7 @@ export const MAX_BYTES = 200_000_000;
 /** How long the page waits for the browser to read the length of a file, in ms. */
 const LENGTH_TIMEOUT = 10_000;
 
-/** The rate at which a file is decoded whose own rate the page does not know. */
+/** The rate at which a recording is decoded whose own rate the page does not know. */
 const DECODE_RATE = 48_000;
 
 /** The formats of a WAV file whose samples have a fixed size. */
@@ -33,21 +33,58 @@ const EXTENSIBLE = 0xfffe;
  * sample rate, or is "".
  */
 export async function openRecording(file) {
+  const { ownRate, ...opened } = await open(file, DECODE_RATE);
+
+  return {
+    ...opened,
+    stem: file.name.replace(/\.[^.]*$/, "") || "recording",
+    note: ownRate
+      ? ""
+      : `Converted to ${formatRate(DECODE_RATE)}, unless the file has that rate already. Only a WAV file is split at its own rate.`,
+  };
+}
+
+/**
+ * Returns { name, sampleRate, channels, note } of an audio file for an audition at the
+ * given sample rate. A WAV file comes at its own rate, which the engine converts. Any
+ * other file is decoded at the given one, so that none is converted twice.
+ */
+export async function openDry(file, rate) {
+  const { ownRate, ...opened } = await open(file, rate);
+  const { sampleRate, channels } = opened;
+  const notes = [];
+
+  if (!ownRate) {
+    notes.push(
+      `Converted by the browser to ${formatRate(rate)}, the rate of the recording, unless the file has that rate already.`,
+    );
+  } else if (sampleRate !== rate) {
+    const frames = Math.round((channels[0].length * rate) / sampleRate);
+    // The engine says so if none is left.
+    if (frames > 0) checkLength(frames, rate);
+    notes.push(`Converted to ${formatRate(rate)}, the rate of the recording.`);
+  }
+  if (channels.length === 2) {
+    notes.push("Only the first of its two channels is used.");
+  }
+
+  return { ...opened, note: notes.join(" ") };
+}
+
+/**
+ * Returns { name, sampleRate, channels, ownRate } of an audio file. ownRate says that
+ * it has its own sample rate, which only that of a WAV file is known to be. Any other
+ * file has the given one.
+ */
+async function open(file, rate) {
   if (file.size === 0) throw new Error("The file is empty.");
 
   const wav = await reading(() => readWavHeader(file));
-  const { sampleRate, channels } = await (wav
-    ? openWav(file, wav)
-    : openOther(file));
 
   return {
     name: file.name,
-    stem: file.name.replace(/\.[^.]*$/, "") || "recording",
-    sampleRate,
-    channels,
-    note: wav
-      ? ""
-      : `Converted to ${formatRate(DECODE_RATE)}, unless the file has that rate already. Only a WAV file is split at its own rate.`,
+    ...(await (wav ? openWav(file, wav) : openOther(file, rate))),
+    ownRate: wav !== undefined,
   };
 }
 
@@ -204,12 +241,13 @@ async function readIntegers(file, wav) {
   });
 }
 
-async function openOther(file) {
+/** Opens a file that is no WAV file. The browser converts it to the given rate. */
+async function openOther(file, rate) {
   // A compressed file can be small and hours long, so its length is asked for
   // before it is decoded.
-  checkLength((await durationOf(file)) * DECODE_RATE, DECODE_RATE);
+  checkLength((await durationOf(file)) * rate, rate);
 
-  return decode(file, new OfflineAudioContext(1, 1, DECODE_RATE));
+  return decode(file, new OfflineAudioContext(1, 1, rate));
 }
 
 /**
