@@ -129,8 +129,9 @@ of the recording.
 | What was removed                       | `y − Result.Direct`, for channel 1 only                                          |
 
 - **One time axis.** Another signal, or another channel, goes on at the same position,
-  with a linear fade of 10 ms that begins some 50 ms after the click (130 ms at 3 kHz). All signals last as
-  long as the longest one, which is that in the room: the others end with silence.
+  with a linear fade of 10 ms that begins some 50 ms after the click (130 ms at 3 kHz).
+  All signals last as long as the longest one, which is that in the room: the others end
+  with silence.
 - **True levels.** Nothing is normalised and the loudness is not matched. Only if a sample
   of any of the four signals, in either channel, is beyond ±1, all of them are played with
   one common gain that brings the largest sample to 1. The page gives that gain in dB.
@@ -183,12 +184,12 @@ with a gain of its own that holds for the dry file and both channels.
 - **At most 8 640 000 samples per channel**, `MAX_FRAMES` in `recording.js`: 3 minutes
   at 48 kHz. Two channels of that length take 41 to 51 s and 1.9 to 2.2 GiB in Chromium
   (Apple M5 Pro), the plots and the sound 3 s of it, of the 4 GiB that a WebAssembly
-  module can have. The page itself then holds 234 MiB of samples. One channel gets no more than
-  two, because it needs about as much memory: 1.7 GiB at 48 kHz, and 2.7 GiB for the
-  18 minutes at 8 kHz (in node). With twice the length the memory ran out at 32 kHz
-  and below. If an engine stops all the same, the page says so and goes on with a new
-  one. A longer WAV file is refused by its header, another file by the length that the
-  browser reads from its start, before it is decoded, and again by its samples after
+  module can have. The page itself then holds 234 MiB of samples. One channel gets no
+  more than two, because it needs about as much memory: 1.7 GiB at 48 kHz, and 2.7 GiB
+  for the 18 minutes at 8 kHz (in node). With twice the length the memory ran out at
+  32 kHz and below. If an engine stops all the same, the page says so and goes on with a
+  new one. A longer WAV file is refused by its header, another file by the length that
+  the browser reads from its start, before it is decoded, and again by its samples after
   that.
 
 ## What it does not show
