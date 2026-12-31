@@ -84,15 +84,20 @@ func TestMeasureSustain(t *testing.T) {
 
 				t.Logf("%-38s %+.2f", tc.name, got[0])
 
-				if math.Abs(got[0].Loss-tc.loss) > tc.tolerance {
+				// near is false for NaN, and unread wants nothing.
+				near := func(got, want float64) bool {
+					return math.IsNaN(want) || math.Abs(got-want) <= tc.tolerance
+				}
+
+				if !near(got[0].Loss, tc.loss) {
 					t.Errorf("%s: a loss of %+.2f dB, want %+.2f", tc.name, got[0].Loss, tc.loss)
 				}
 
-				if tc.late == nothing && got[0].Late > -12 || !math.IsInf(tc.late, 0) && math.Abs(got[0].Late-tc.late) > tc.tolerance {
+				if tc.late == nothing && !(got[0].Late <= -12) || tc.late != nothing && !near(got[0].Late, tc.late) {
 					t.Errorf("%s: late reverberation at %+.2f dB, want %+.2f", tc.name, got[0].Late, tc.late)
 				}
 
-				if math.Abs(got[0].Rest-tc.rest) > tc.tolerance {
+				if !near(got[0].Rest, tc.rest) {
 					t.Errorf("%s: the rest at %+.2f dB, want %+.2f", tc.name, got[0].Rest, tc.rest)
 				}
 			}
@@ -117,7 +122,7 @@ func TestMeasureSustainWithoutRoom(t *testing.T) {
 		}
 
 		got, err := MeasureSustain(c, c.Y[0], c.Y[0])
-		if err != nil || len(got) != 2 || math.Abs(got[1].Loss) > 1e-9 || !math.IsNaN(got[1].Late) || !math.IsNaN(got[1].Rest) {
+		if err != nil || len(got) != 2 || !(math.Abs(got[1].Loss) <= 1e-9) || !math.IsNaN(got[1].Late) || !math.IsNaN(got[1].Rest) {
 			t.Errorf("the dry recording through %v: %+v, %v", h, got, err)
 		}
 

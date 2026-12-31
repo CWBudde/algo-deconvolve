@@ -390,6 +390,11 @@ func TestBands(t *testing.T) {
 			t.Errorf("%d Hz, frame of %d: bands %v of %d bins, want an edge at %d", tc.rate, s.nfft, s.bands, bins, tc.edge)
 		}
 
+		hop := float64(s.hop) / float64(tc.rate)
+		if low.taps != int(math.Round(0.1/hop)) || len(s.bands) == 2 && s.bands[1].taps != int(math.Round(0.2/hop)) {
+			t.Errorf("%d Hz: filters of %v frames of %g s, want 0.1 and 0.2 s", tc.rate, s.bands, hop)
+		}
+
 		if tc.edge == bins && len(s.bands) != 1 {
 			t.Errorf("%d Hz: an empty band in %v", tc.rate, s.bands)
 		}
@@ -583,6 +588,12 @@ func TestSubtractManyChannels(t *testing.T) {
 
 			if whole > maxValues || s.bands[0].taps < 1 {
 				t.Errorf("%d Hz, %d channels: %g values, bands %v", rate, channels, whole, s.bands)
+			}
+
+			// It is not shorter than it has to be.
+			longer := float64(s.bins) * math.Pow(float64(channels*(s.bands[1].taps+1)), 2)
+			if s.bands[1].taps != int(math.Round(DefaultSubtractFilterSeconds/hop)) && longer <= maxValues {
+				t.Errorf("%d Hz, %d channels: the filter of %d coefficients could be longer", rate, channels, s.bands[1].taps)
 			}
 		}
 	}
