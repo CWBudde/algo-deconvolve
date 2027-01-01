@@ -50,10 +50,9 @@ func splitVariants() []splitVariant {
 	}
 }
 
-// developmentSet is the set of recordings that the settings of a suppression are
-// chosen on: the 40 responses of drrDevelopment with the five sparse dry kinds,
-// gated noise and sustained chords at 30, 35, 40 and 60 dB SNR, and 28 recordings
-// without a room.
+// developmentSet is a set of recordings: responses, and the sources that are played in
+// them. splitDevelopmentSet returns the one that the settings of a suppression are chosen
+// on, and stereoRoomSet one that scores methods for two channels.
 type developmentSet struct {
 	conditions []drrCondition
 	responses  []*IR
@@ -62,8 +61,10 @@ type developmentSet struct {
 	sources []drrSource
 }
 
-// splitDevelopmentSet renders the responses of the set. The recordings are made
-// one by one, by recording.
+// splitDevelopmentSet returns the set of recordings that the settings of a suppression are
+// chosen on: the 40 responses of drrDevelopment with the five sparse dry kinds,
+// gated noise and sustained chords at 30, 35, 40 and 60 dB SNR, and 28 recordings
+// without a room.
 func splitDevelopmentSet(t *testing.T) developmentSet {
 	t.Helper()
 
@@ -82,6 +83,14 @@ func splitDevelopmentSet(t *testing.T) developmentSet {
 			set.sources = append(set.sources, drrSource{-1, kind, snrs[(r+k)%len(snrs)], int64(800000 + len(set.sources))})
 		}
 	}
+
+	return set.render(t)
+}
+
+// render returns the set with its responses. The recordings are made one by one, by
+// recording.
+func (set developmentSet) render(t *testing.T) developmentSet {
+	t.Helper()
 
 	set.responses = make([]*IR, len(set.conditions))
 	set.ratios = make([]float64, len(set.conditions))
