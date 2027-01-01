@@ -369,9 +369,9 @@ var stereoArmPins = map[string]armStats{
 
 // TestSplitSubtractCriterion scores the option by the criterion at the top of this file. With
 // ALGO_DECONVOLVE_CALIBRATE=1 it runs the other arms as well.
+//
+// It is not parallel, because it uses every processor by itself.
 func TestSplitSubtractCriterion(t *testing.T) {
-	t.Parallel()
-
 	if testing.Short() {
 		t.Skip("renders 14 rooms and splits 95 recordings")
 	}
