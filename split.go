@@ -8,6 +8,7 @@ import (
 	"github.com/cwbudde/algo-deconvolve/dereverb"
 	"github.com/cwbudde/algo-deconvolve/params"
 	"github.com/cwbudde/algo-deconvolve/synth"
+	"github.com/cwbudde/algo-deconvolve/wpe"
 	"github.com/cwbudde/algo-dsp/dsp/conv"
 	mir "github.com/cwbudde/algo-dsp/measure/ir"
 	"github.com/cwbudde/algo-vecmath"
@@ -35,8 +36,22 @@ type Options struct {
 	// Dereverb sets the suppression of the reverberation in the direct sound.
 	// Its Amount, nil for 1, scales the effect on Result.Direct from the
 	// whole suppression down to none at 0, where Direct equals channel 0 of the
-	// recording sample for sample. It does not change the impulse response.
+	// recording sample for sample. It does not change the impulse response. With
+	// Subtract it scales that stage as well.
 	Dereverb dereverb.Options
+	// Subtract, if it is not nil, puts wpe.Subtract before the suppression: late reverberation
+	// that can be predicted from the past of both channels is subtracted from them, and
+	// Dereverb then acts on channel 0 of what is left, with the room as it was estimated
+	// from the recording. An empty value selects the defaults of that function, and nil, the
+	// default, leaves the stage out. The section "With two channels" of the package
+	// comment says what it gains, what it costs and what it does to held chords.
+	//
+	// It changes Result.Direct alone. It has no effect, and is no error, with one channel,
+	// without a room estimate and with Dry. The Amount of Dereverb multiplies the one given
+	// here. An option that is out of range for two channels at the sample rate of the
+	// recording is an error (wpe.ErrOption) also where the stage has no effect. The default
+	// frame is one above 384 kHz; set a shorter FrameSeconds there.
+	Subtract *wpe.SubtractOptions
 	// Seed selects the noise that the impulse response is made of. Equal
 	// input, options and seeds give equal output on one platform. Another seed
 	// also moves the level of Result.Direct by a fraction of a dB.
@@ -47,8 +62,8 @@ type Options struct {
 	// comment). Direct is then a copy of channel 0, every channel of IR a unit
 	// impulse of one sample and DRR +Inf, as for a recording without a room
 	// estimate, whatever the estimator found. Result.Room still holds that, so
-	// that what was set aside can be seen. Seed and Dereverb then have no
-	// effect, but an option of Dereverb that is out of range stays an error.
+	// that what was set aside can be seen. Seed, Dereverb and Subtract then have no
+	// effect, but an option of the last two that is out of range stays an error.
 	Dry bool
 }
 
@@ -58,12 +73,14 @@ type Result struct {
 	// SampleRate is the sample rate in Hz of Direct and IR.
 	SampleRate int
 	// Direct is ŝ, one signal for all channels: channel 0 of the recording
-	// with the late reverberation attenuated. It has the length and the time
+	// with the late reverberation attenuated, and with Options.Subtract subtracted
+	// before that as far as it can be predicted. It has the length and the time
 	// axis of that channel. Since the direct path of IR[0] is fixed at 1.0, the
 	// level of Direct is what puts the re-synthesis on the level of the
 	// recording: Direct is lowered as a whole until Direct * IR[0] has the
 	// energy of channel 0 (both without their mean), because the reverberation that the suppression
-	// leaves would otherwise count twice. It is never raised. An Amount below 1
+	// leaves would otherwise count twice. It is never raised, so the re-synthesis can be
+	// quieter than the recording where much was taken out. An Amount below 1
 	// scales this step in dB as it scales the attenuation.
 	Direct []float64
 	// IR is ĥ, one impulse response per channel, all of equal length, with the
@@ -110,8 +127,8 @@ type Result struct {
 // It returns the errors of params.EstimateRoom (no or more than two channels,
 // channels of unequal length, NaN or Inf, a recording shorter than an analysis
 // frame of about 0.1 s, a sample rate out of range), those of
-// dereverb.Suppress for options out of range, and ErrSilentReference. It
-// does not change y and is safe for concurrent use.
+// dereverb.Suppress and of wpe.Subtract for options out of range, and
+// ErrSilentReference. It does not change y and is safe for concurrent use.
 func Split(y [][]float64, sampleRate int, opts Options) (*Result, error) {
 	room, err := params.EstimateRoom(y, sampleRate, params.T60Options{})
 	if err != nil {
@@ -146,13 +163,12 @@ func SplitRoom(y [][]float64, sampleRate int, room *params.RoomEstimate, opts Op
 
 	ok = ok && !opts.Dry
 	if !ok {
-		// Without reverberation Suppress only checks its input and copies it.
-		parameters = dereverb.Room{SampleRate: sampleRate, T60: []float64{1}, DRR: math.Inf(1)}
+		parameters = noRoom(sampleRate)
 	}
 
-	res.Direct, err = dereverb.Suppress(y[0], parameters, opts.Dereverb)
+	res.Direct, err = direct(y, parameters, ok, opts)
 	if err != nil {
-		return nil, fmt.Errorf("deconvolve: %w", err)
+		return nil, err
 	}
 
 	if !ok {
@@ -180,12 +196,7 @@ func SplitRoom(y [][]float64, sampleRate int, room *params.RoomEstimate, opts Op
 		return nil, err
 	}
 
-	amount := 1.0
-	if opts.Dereverb.Amount != nil {
-		amount = *opts.Dereverb.Amount
-	}
-
-	err = res.matchLevel(reference, scale, h.Channels[0], amount)
+	err = res.matchLevel(reference, scale, h.Channels[0], opts.amount())
 	if err != nil {
 		return nil, err
 	}
@@ -194,6 +205,71 @@ func SplitRoom(y [][]float64, sampleRate int, room *params.RoomEstimate, opts Op
 	res.place(h, level, room.ChannelDelay.Value)
 
 	return res, nil
+}
+
+// direct returns channel 0 of y without its late reverberation: as wpe.Subtract leaves it,
+// if opts ask for that and there is a room and a second channel, and then as
+// dereverb.Suppress does.
+func direct(y [][]float64, room dereverb.Room, ok bool, opts Options) ([]float64, error) {
+	x := y[0]
+
+	if opts.Subtract != nil {
+		// The checks alone, those of Suppress first, whose errors are then the same as
+		// without the option. Subtract has nothing to do for silence.
+		_, err := dereverb.Suppress(x, noRoom(room.SampleRate), opts.Dereverb)
+		if err != nil {
+			return nil, fmt.Errorf("deconvolve: %w", err)
+		}
+
+		_, err = wpe.Subtract([][]float64{{0}, {0}}, room.SampleRate, *opts.Subtract)
+		if err != nil {
+			return nil, fmt.Errorf("deconvolve: %w", err)
+		}
+
+		if ok && len(y) == 2 {
+			out, err := wpe.Subtract(y, room.SampleRate, opts.scaledSubtract())
+			if err != nil {
+				return nil, fmt.Errorf("deconvolve: %w", err)
+			}
+
+			x = out[0]
+		}
+	}
+
+	out, err := dereverb.Suppress(x, room, opts.Dereverb)
+	if err != nil {
+		return nil, fmt.Errorf("deconvolve: %w", err)
+	}
+
+	return out, nil
+}
+
+// noRoom returns parameters without reverberation, for which dereverb.Suppress only checks
+// its input and copies it.
+func noRoom(sampleRate int) dereverb.Room {
+	return dereverb.Room{SampleRate: sampleRate, T60: []float64{1}, DRR: math.Inf(1)}
+}
+
+// scaledSubtract returns a copy of the options of wpe.Subtract with their Amount times that
+// of Dereverb.
+func (o Options) scaledSubtract() wpe.SubtractOptions {
+	scaled, amount := *o.Subtract, o.amount()
+	if scaled.Amount != nil {
+		amount *= *scaled.Amount
+	}
+
+	scaled.Amount = &amount
+
+	return scaled
+}
+
+// amount returns Dereverb.Amount, or its default.
+func (o Options) amount() float64 {
+	if o.Dereverb.Amount == nil {
+		return 1
+	}
+
+	return *o.Dereverb.Amount
 }
 
 // matchLevel lowers Direct so that its convolution with h has the energy of the
