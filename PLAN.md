@@ -21,8 +21,8 @@ An item carries up to three lines:
   targets, taken from the just-noticeable differences in §7. Revise them after
   the first bench run, in the pull request that produces the numbers.
 
-**Order**: 4.x comes before the rest of the methods, 5.x needs it, and 9.1 waits for all
-of them. An upstream item is done when an item that names it needs it.
+**Order**: 5.1 comes next among the methods, 4.4 waits for it, and 9.1 waits for all
+of them. 4.7 and 4.8 depend on nothing. An upstream item is done when an item that names it needs it.
 
 ## Web demo
 
@@ -41,6 +41,10 @@ its layer to it.
       page should say. Measure time and memory in the browser first: natively three minutes
       take 30 s instead of 18 s. `Direct * IR[0]` can then be quieter than the recording, which
       the page plays and plots.
+- [ ] 3.7 `web` — Show `informed` (docs/decisions.md 4.5): a second file for the dry signal, and
+      the measured response in the plots and the convolution. Natively 13 s take 7 s with one channel, and
+      three minutes need 2.5 GB, which is close to the 4 GB of WebAssembly, so the page needs a
+      limit. `SolverWiener` takes a tenth of the time. Show `Result.Explained`.
 
 ## Parametric layer and scorer (§5.1)
 
@@ -76,27 +80,37 @@ its layer to it.
 
 ## Linear prediction and pseudo-intrusive IR (§5.2)
 
-- [ ] 4.4 `ir` — Pseudo-intrusive `ĥ`, two routes. (a) Virtual measurement: a
-      log sweep through the per-band prediction/CTF filters, then the inverse
-      sweep filter. (b) Robust deconvolution of `y` by `ŝ` with an ℓ1 data term
-      (IRLS), with Wiener as the baseline. Then direct-path alignment and
-      normalisation (§3), the Lundeby point, and replacement of the tail below
-      it by the decay of the parametric layer.
-      **Refs:** Wang & Li 2025 (Rec-RIR, second stage); Lee 2025 (AnyRIR); Lundeby
-      1995; Avargel & Cohen 2007 (what the band-to-band model drops).
-      **Reuse:** the filters of 4.2 (`filters` in `wpe/irls.go`). They describe the
-      inverse, `X = Y − gᴴu`, not the response, and start three hops back, so they say
-      nothing about the first 128 ms. `measure/sweep.LogSweep` (`Generate`, `InverseFilter`,
-      `Deconvolve`); `dsp/conv.Deconvolve` (pass a constant of your own, see 0.14);
-      `measure/ir` (`FindImpulseStart`, `Lundeby`, `Analyzer.FitDecay`). Limits of
-      `FitDecay`: the noise level cannot be recovered when the decay is cut before the
-      crossover; the fast term of two slopes needs a fit start at the peak (the default
-      is 5 dB down); and it does not choose between one and two slopes.
+- [ ] 4.4 `ir` — Pseudo-intrusive `ĥ` without the dry signal: an estimate `ŝ` goes into
+      `informed.Estimate` (docs/decisions.md 4.5) in its place. **Waits for 5.1**: no `ŝ` that
+      exists today is good enough. Probes on a third of the development set, 55 recordings with two
+      channels: the best variant with `ŝ` from `Split`, `wpe.Subtract` or both beats the
+      synthesised response of 2.4 in the early spectrum (`LSDEarlySmoothedBand`) in at most 15, and the source
+      with the first 128 ms of the room, which is the best that linear prediction can return, in 10. `T60` and the late part get worse. With the true dry signal it is ahead in 51. The other
+      route of this item, a log sweep through the filters of 4.2, is dropped: its recursion
+      diverges in 43 of 62 recordings with two channels and in 30 of 57 with one.
+      `Result.Explained` is a check of `ŝ`; an `ŝ` that holds reverberation leaves a residual that
+      is not sparse.
+      **Refs:** Wang & Li 2025 (Rec-RIR, second stage); Lee 2025 (AnyRIR).
       **Done when:** early log-spectral distance beats the synthesised IR of 2.4,
       with no loss in per-band `T60` error.
-- [ ] 4.5 `informed` — Public informed mode: the user supplies the dry signal,
-      and 4.4 (b) returns the IR. The practical upper bound of the blind layers.
-      **Refs:** Lee 2025 (AnyRIR).
+- [ ] 4.7 `informed` — Correct the drift between the clocks of the two files. Found in 4.5: half a
+      sample from start to end costs most of the accuracy (NPM −59 to −11 dB in a probe at
+      16 kHz), and two devices with clocks of their own reach that within about a second. So today
+      the dry signal has to be played and recorded by one device. Estimate the ratio of the clocks
+      from the delay along the recording, and resample the dry signal.
+      **Reuse:** `algo-dsp/dsp/resample` (see 0.24 for its level at high frequencies).
+      **Done when:** on recordings of `Grid` with a drift of 10 to 100 ppm `NPMBand` is within 1 dB
+      of that without drift in the median, and recordings without drift do not get worse.
+- [ ] 4.8 `informed` — The level of the direct path behind a loudspeaker, the miss of 4.5: on
+      DIFFRIR the response is 4.4 dB too quiet against the measured one, because the direct path is
+      taken to be flat outside of the 30 dB band of the dry signal. Two repairs failed: the
+      frequencies that the solver knows in place of that band (0.7 instead of 7.3 dB with a chain made up for
+      it, but up to 0.8 dB instead of 0.01 dB on ordinary recordings), and a wider band (at
+      best 1.6 dB at 50 dB on 16 real recordings, 0.2 dB instead of 0.01 dB on ordinary ones). Not tried:
+      the colour of the direct path from the first milliseconds of the fitted response, where
+      the noise of the other 2.5 s does not count.
+      **Done when:** (d) of 4.5 holds, a median `LSDEarlySmoothedBand` of at most 1 dB on DIFFRIR,
+      and (a) to (c) as well.
 
 ## Joint refinement (§5.4)
 
@@ -160,13 +174,16 @@ its layer to it.
 
 - [ ] 8.1 `cmd/algo-deconvolve` — CLI: WAV in; `direct.wav`, `ir.wav`,
       `ir-wet.wav` and a JSON with the room parameters out. Flags for the
-      layer, the direct-sound definition (2.9) and the informed mode (4.5).
+      layer, the direct-sound definition (2.9) and the informed mode (docs/decisions.md 4.5):
+      the dry file, `LengthSeconds`, `MaxOffsetSeconds`, `NoTail`, `NoFill`. Print
+      `Explained`, and warn below 0.4 if the recording is several times as long as the response.
       **Reuse:** `github.com/cwbudde/wav` for WAV input, as the siblings do;
       `internal/wavfile` for output.
 - [ ] 8.2 `bench` — Real-data runs on the corpus of `cmd/corpus`, skipped when it is
       absent: (a) DIFFRIR triplets, scored against the measured IR; `readDiffrir` in
-      `bench` reads the 40 binaural ones and `TestSplitSubtractReal` scores `ŝ` there, so what is
-      left are the mono ones and `ĥ`; (b) Arni IRs
+      `bench` reads the 40 binaural ones, `TestSplitSubtractReal` scores `ŝ` and `TestInformedReal` the
+      `ĥ` of `informed` there, so what is left are the mono ones and the `ĥ` of `Split` (compare it
+      at the best level too, `bestLevel`, until 4.8 is settled); (b) Arni IRs
       convolved with OpenAIR and EGFxSet dry signals, for `T60` tracking over
       0.44–1.21 s; (c) EGFxSet reverb pairs, where no IR exists and only the
       re-synthesis error counts; (d) an ACE-style protocol for `T60`/`DRR`.
@@ -340,6 +357,12 @@ Work in sibling repositories. One checkbox is one pull request **there**.
       for `onset.Detect`.
 - [ ] 0.23 `algo-dsp/measure/ir` — Compare `Analyzer.FitDecay` with DecayFitNet.
       **Refs:** Götz 2022.
+- [ ] 0.26 `algo-linalg` — An iterative solver for linear systems (conjugate gradients, LSMR). Found
+      in 4.5, which uses `optimize.LBFGS` for a quadratic function: that takes about 1.35 evaluations
+      per step where conjugate gradients take one, some 20 % of the time of `informed`.
+- [ ] 0.27 `algo-fft` — The inverse real FFT rejects an imaginary part above 1e-12 at 0 Hz and at half the
+      sample rate (`spectrumImagTol64`), whatever the level of the spectrum is, so the rounding of a
+      loud one is an error. Found in 4.5, which clears it by hand. Make it relative.
 
 ## Later, out of scope for now
 

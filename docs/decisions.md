@@ -206,7 +206,7 @@ at least half their width do not count for the `T60`.
   and then. A mono recording of a room on two channels, with a delay and separate noise,
   reads as dry.
 
-## Linear prediction
+## Linear prediction and informed deconvolution
 
 ### Item 4.1: late reverberation from delayed linear prediction
 
@@ -292,6 +292,45 @@ at least half their width do not count for the `T60`.
   notes, which 4.2 leaves alone, lose 5.6 and 3.0 dB of their SI-SDR of 40 dB.
 - **The stereo rooms stay** as a test set for methods with two channels (`stereoRooms`). No
   setting may be chosen on them.
+
+### Item 4.5: the impulse response from a recording and its dry signal
+
+- `informed.Estimate` takes a recording with one or two channels and the dry signal, finds the
+  one in the other, and returns a response per channel by definition A, the level and the offset
+  of the dry signal, the excited band, and what became of the decay in every octave band. The
+  residual counts by a Huber loss in the time-frequency domain (Lee 2025, AnyRIR);
+  plain Wiener deconvolution is an option.
+- **Criteria**, fixed before the first run on the test sets, settings from the development set only:
+  - (a) Against `Split` on the 100 sparse recordings of `Grid` with a room and at least 30 dB SNR
+    (`TestInformedGrid`): held. The early spectral distance is lower in all of them, 0.02 against 1.52 dB,
+    the `T60` error 0.8 % against 9.2 %.
+  - (b) With bursts of another sound 10 and 0 dB below the recording ahead of the best Wiener filter in
+    `NPMBand` in at least 80 % (`TestInformedBursts`): held, 95 and 82 of 100. The second is
+    close: an earlier version of the solver read 76, and half a sample in the place of the window
+    turns single recordings. The seven that CI scores cannot tell 80 % and are only pinned.
+  - (c) Without bursts at most 1 dB behind Wiener: held, 4.8 dB ahead.
+  - (d) On the 40 binaural recordings of DIFFRIR a median early distance of at most 1 dB
+    against the measured response (`TestInformedReal`): **missed, 4.49 dB**, and accepted for now.
+- **Why (d) is missed**: the level, not the shape. At its best level the distance is 0.62 dB. The
+  package takes the direct path to be flat where the dry signal excites nothing, and a
+  loudspeaker is not. A probe that scaled both responses by their largest sample read 0.6 dB on half of these
+  recordings, but on band-limited sources that makes the response up to 12 dB too loud. PLAN 4.8.
+- **What made the robust solver work** without bursts, where a probe was 7 dB behind Wiener: a response
+  of limited length instead of a filter over the whole recording, about 10 dB; a threshold that also
+  follows the predicted signal and falls from pass to pass; a start from the best of seven Wiener
+  filters per frequency; and the level from the excited band instead of from the largest sample.
+- **The tail** below the noise is a synthetic decay with the decay times measured above it. It hardly
+  changes the scores. What it gives is a response without a noise floor.
+- **Where no decay is measured the response keeps its noise**, and `Decay.Status` says so. With bursts
+  that is most bands.
+- **The returned response explains less than `Explained`**, which is that of the fit. On one real
+  recording the dry signal through `IR` explains 0.982 and 0.964 of the two channels, and
+  `Explained` reads 0.993 and 0.995: what the 30 dB band leaves out, the filled gaps and the
+  synthetic tail make the difference.
+- **Known limits**: the clocks of the two files must not drift apart (PLAN 4.7). A dry signal of another
+  recording reads below 0.25 in `Explained`, but up to 0.65 if the recording is not much longer than
+  the response. Sustained chords excite little between their partials: NPM −5.5 dB. Nobody has listened
+  to a response.
 
 ### Item 4.6: `wpe.Subtract` as an option of `Split`
 
