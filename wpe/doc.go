@@ -111,6 +111,17 @@
 // on and with two from 16 s on. Below LowHz the filter can have a length of its own. Shorter ones
 // there did not help on the development set, so the default is one length for all.
 //
+// A longer frame keeps more of held chords. At twice the default, 341 ms, and with the delay
+// of 256 ms that comes with it, chords in 14 stereo rooms lose 2.4 dB with both channels instead
+// of 5.7 dB, and the reverberation that arrives after 128 ms falls by 5.5 dB instead of 10.7 dB.
+// At an equal reduction, which the default frame reaches with a smaller Shape or Amount, the longer
+// one is 0.5 dB ahead there and 0.1 to 0.4 dB with one channel (TestWPELongFrame). Notes with pauses,
+// impulses and chirps gain about half as much with it.
+//
+// Weights from a model of the source instead of the power of each frame, as in Jukić,
+// Mohammadiha et al. (ICASSP 2015), were tried and are not part of the package
+// (docs/decisions.md item 4.3).
+//
 // The loading is a share of the weighted diagonal, to which the quiet frames contribute
 // most. The same number is therefore a heavier load than in Suppress, and the default is
 // 1e-5.

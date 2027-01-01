@@ -174,7 +174,7 @@ at least half their width do not count for the `T60`.
   them worse too. The soft notes in the tail of 0.3 s get no estimate and come back
   unchanged (`splitMissed` in `TestSplitCriterion`).
 - The gains are small, about 1 dB, and knowing the true room adds little. More has to
-  come from linear prediction (items 4.1 and 4.2, PLAN 4.3 and later).
+  come from linear prediction (items 4.1 and 4.2, PLAN 4.4 and later).
 
 ### Item 2.6: a dry voice is no room
 
@@ -263,6 +263,35 @@ at least half their width do not count for the `T60`.
   with one.
 - A filter that is shorter at low frequencies (§5.2) did not raise the number of
   improvements. The option exists, the default does not use it.
+
+### Item 4.3: a source model for the weights, not kept
+
+- **What was tried**: the variance behind each weight of `wpe.Subtract` from an
+  Itakura-Saito NMF of the power spectrogram (Jukić, Mohammadiha et al. 2015, without a trained
+  dictionary), as an option. The code is in pull request #27, which was closed.
+- **Criterion**: at an equal reduction of the late reverberation (`sustainCurve` in
+  `bench`), held chords lose less in the median than with the weights of 4.2, with one channel on
+  `Grid` and with two in 14 new stereo rooms. It held, with +0.38 dB (13 of 22 better) and +1.48 dB
+  (17 of 19).
+- **Why it was not kept all the same**: the setting chosen for it has a frame of 341 ms, and
+  much of the gain is that of the frame. Against the same frame without a model +0.16 and +0.48 dB
+  are left. On the 40 real recordings of item 4.2 the model keeps 0.06 dB (one channel) and 0.09 dB
+  (two) more of the early sound than 4.2 at an equal reduction. As the session measured, three
+  minutes with one channel take 34 s instead of 3.5 s, the number of components has to grow with the length, and dry
+  chords lose 8.2 dB where 4.2 takes 0.3 dB.
+- **Likely why it gains so little**: its activations are free in every frame, so it can follow
+  the decay of the room as it follows the source. Weights from the power of the true dry source show
+  what a better model could reach: on 14 chords of the development set, in a probe outside the
+  repository, they lose 0.4 dB of the chord at −11 dB of late reverberation with one channel,
+  and nothing at −20 dB with two (7 of the 14).
+- **A frame of 341 ms without a model** is ahead of 4.2 by +0.12 dB in tails, +0.41 dB in rooms
+  and +0.48 dB in the stereo rooms, 19 of 19 (`TestWPELongFrame`), at no extra time. By itself
+  it is no better default: it reduces about half as much, in dB, and the sparse recordings of
+  the criterion of 4.2 gain +0.11, +0.15 and +0.24 dB instead of +0.39, +0.25 and +0.55 dB. On the
+  real recordings it gains 0.28 dB with two channels instead of 0.89 dB. Dry impulses and hard
+  notes, which 4.2 leaves alone, lose 5.6 and 3.0 dB of their SI-SDR of 40 dB.
+- **The stereo rooms stay** as a test set for methods with two channels (`stereoRooms`). No
+  setting may be chosen on them.
 
 ## Browser demo
 

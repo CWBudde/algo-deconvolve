@@ -365,7 +365,9 @@ Pitfall for music: WPE's source model is a free variance per time-frequency bin.
 A sustained note is predictable from its own past, so with a long filter WPE
 removes part of the sustain together with the reverb. Counter-measures: a longer
 prediction delay, a shorter filter at low frequencies, and a structured source
-model (NMF) that cannot explain room decay as source variance. No published
+model (NMF). An NMF whose activations are free in every frame can still explain room
+decay as source variance, and gained too little to be kept
+([decisions.md](decisions.md), item 4.3). No published
 evaluation of WPE on sustained instrument tones was found, so the bench has to
 measure this itself (§7).
 

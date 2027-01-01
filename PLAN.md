@@ -71,16 +71,6 @@ its layer to it.
 
 ## Linear prediction and pseudo-intrusive IR (§5.2)
 
-- [ ] 4.3 `wpe` — NMF source model for the WPE weights, for music.
-      **Refs:** Jukić, Mohammadiha et al. 2015 (ICASSP).
-      **Reuse:** `algo-dsp/dsp/separate.NMF`; the equations of 4.2: `model.accumulate`
-      (`wpe/irls.go`) takes the weights as a callback, so the model replaces `weigh`. It
-      needs the power of all frames at once, which `model.pass` hands out one by one:
-      8 bytes per bin and frame, twice the memory of one channel.
-      **Done when:** sustain loss on the sustained-tone scenarios is lower than in
-      4.2 at equal late-reverb reduction: `Loss` at equal `Late` of `bench.MeasureSustain`
-      against `sustainPins`. A tone that is held until the recording ends is the worst
-      case of 4.2 (docs/decisions.md 4.2).
 - [ ] 4.4 `ir` — Pseudo-intrusive `ĥ`, two routes. (a) Virtual measurement: a
       log sweep through the per-band prediction/CTF filters, then the inverse
       sweep filter. (b) Robust deconvolution of `y` by `ŝ` with an ℓ1 data term
@@ -112,13 +102,18 @@ its layer to it.
       the development set; real recordings only score.
       **Done when:** it is scored next to `Split` on more stereo rooms than the two of
       `Grid` and on the binaural recordings of DIFFRIR (8.2 a), with the numbers of `Split`
-      without the option unchanged.
+      without the option unchanged. The stereo rooms exist: `stereoRoomSet` in `bench` plays
+      any kind of source in 14 of them. No setting is chosen there.
+      Try a frame of 341 ms as well (docs/decisions.md 4.3): it keeps more of held chords at an
+      equal reduction, and reduces half as much.
 
 ## Joint refinement (§5.4)
 
 - [ ] 5.1 `joint` — Non-negative CTF + NMF source model, in the integrated and
       the weighted form, with the weight as a bench parameter. Initialised from
-      the parametric layer and 4.x.
+      the parametric layer and 4.x. An NMF with activations that are free in every frame
+      can explain the decay of the room as source (docs/decisions.md 4.3), so the two have to be
+      kept apart by more than the rank.
       **Refs:** Kameoka 2009; Mohammadiha 2015; Mohammadiha & Doclo 2016.
       **Reuse:** `algo-dsp/dsp/separate.NMF`; `dsp/stft`; `algo-vecmath` block
       primitives.
@@ -247,6 +242,12 @@ Work in sibling repositories. One checkbox is one pull request **there**.
       stationary noise in narrow bands; the first is not, nothing in 2.1
       shows a floor that rises too fast for the tracker. The one band that 2.1
       misses has been accepted without it.
+- [ ] 0.25 `algo-dsp/dsp/separate` — The speed and the memory of `NMF`. Found in 4.3: 15
+      updates of 60 components on three minutes at 48 kHz take some 30 s on one processor.
+      As the session measured, the block primitives of `algo-vecmath` in the updates halve the
+      time, and not working out the cost when the tolerance is 0 saves another 6 %. Three
+      scratch matrices of the size of the spectrogram make three quarters of the memory;
+      working frame by frame would save them. Due when 5.1 needs it.
 
 ### `bench` works around it
 
