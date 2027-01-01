@@ -43,18 +43,24 @@ func TestFind(t *testing.T) {
 	}
 }
 
-// TestLoudest checks that frames without the signal are not loud, however few hold it.
+// TestLoudest checks that frames without the signal are not loud, however few hold it, and that
+// quiet ones are.
 func TestLoudest(t *testing.T) {
 	t.Parallel()
 
 	quiet := make([]float64, 100)
 	for i := range quiet {
-		quiet[i] = 1e-20
+		quiet[i] = 1e-16
 	}
 
 	quiet[7], quiet[8], quiet[40] = 2, 3, 1
 	if got := loudest(quiet); got != 1 {
 		t.Errorf("three frames of a hundred: loud from %g on, want 1", got)
+	}
+
+	quiet[60] = 1e-9
+	if got := loudest(quiet); got != 1e-9 {
+		t.Errorf("a quiet frame: loud from %g on, want 1e-9", got)
 	}
 
 	even := make([]float64, 100)

@@ -18,10 +18,10 @@ const (
 	smoothWidth, smoothShare = 4, 1.0 / 12
 	// playedWidth is the half-width in bins of the mean over the prediction of a frame.
 	playedWidth = 2
-	// loudShare is the largest share of the frames that count as loud at a frequency, and
-	// loudEnergy the share of the energy there beyond which no more frames do: a dry signal can
-	// be silent for most of a recording.
-	loudShare, loudEnergy = 0.25, 0.99
+	// loudShare is the share of the frames that count as loud at a frequency. Less of them do if the
+	// others have less than silentShare of the power of the loudest one: where the dry signal is
+	// silent there is only rounding.
+	loudShare, silentShare = 0.25, 1e-12
 	// minWhole is the least share of bins within the limit that is assumed for the variance.
 	minWhole = 0.05
 	// maxLevelFrames bounds the number of frames that the levels are taken from.
@@ -184,28 +184,17 @@ func (f *frames) readLevels(rest, played []float64) (levels, curve, error) {
 	return l, loud.smooth(), nil
 }
 
-// loudest returns the power from which on a frame counts as loud among those with the powers p:
-// that of the last of the loudest frames that together hold loudEnergy, or are loudShare of all if
-// that is fewer.
+// loudest returns the power from which on a frame counts as loud among those with the powers p.
 func loudest(p []float64) float64 {
-	order, whole := slices.Clone(p), 0.0
+	order := slices.Clone(p)
 	slices.Sort(order)
 
-	for _, v := range order {
-		whole += v
+	i := int(float64(len(order)) * (1 - loudShare))
+	for order[i] < silentShare*order[len(order)-1] {
+		i++
 	}
 
-	least := int(float64(len(order)) * (1 - loudShare))
-	sum := 0.0
-
-	for i := len(order) - 1; i > least; i-- {
-		sum += order[i]
-		if sum >= loudEnergy*whole {
-			return order[i]
-		}
-	}
-
-	return order[least]
+	return order[i]
 }
 
 // exponentialMean returns the mean of the exponential distribution with the median of v, which
