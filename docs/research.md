@@ -352,8 +352,11 @@ best **first** deliverable.
   instruments too, and `algo-transcribe` can supply the pitch tracks.
 - **From `ŝ` to `ĥ`**: once a good `ŝ` exists, estimate `h` non-blindly by
   regularised (Wiener / Tikhonov) deconvolution of `y` by `ŝ`, per band, then
-  synthesise the time-domain IR. This "pseudo-intrusive" step is exactly what
-  `algo-dsp/dsp/conv.Deconvolve` already does in its Wiener mode.
+  synthesise the time-domain IR. In its plain form this "pseudo-intrusive" step is
+  what `algo-dsp/dsp/conv.Deconvolve` does in its Wiener mode. Package `informed`
+  does it with a robust loss and for a response of limited length, which matters as much:
+  it takes the noise of all frequencies between two partials together
+  ([decisions.md](decisions.md), item 4.5).
 
 Pitfall: the IR obtained this way inherits the estimation error of `ŝ` as a noise
 floor in the tail. Post-process it: detect the noise floor (Lundeby et al. 1995)
@@ -747,9 +750,8 @@ A layered design, each layer usable on its own and each improving the next:
    colouration convention of §1.2 an explicit, adjustable step, and optionally a
    kurtosis-based phase refinement for onset-rich material.
 7. **Informed mode**: when the user does have the dry signal, the same ℓ1
-   deconvolution (AnyRIR) gives the IR directly. It costs almost nothing once
-   layer 3 exists, and it is the upper bound against which the blind layers are
-   scored.
+   deconvolution (AnyRIR) gives the IR directly: package `informed`. It is the
+   upper bound against which the blind layers are scored.
 8. **Optional learned prior (§5.5/5.6)**: only if layers 2–6 plateau on the bench.
    Would follow the `algo-separate` pattern (pure-Go inference on `algo-tensor`).
 
@@ -855,6 +857,8 @@ Theory and models
 - H. Kuttruff, _Room Acoustics_, 6th ed., CRC Press, 2016 (chapter 5: the reverberation time with the absorption of the air).
 - M. R. Schroeder, "New method of measuring reverberation time," _JASA_ 37, 1965.
 - A. Lundeby et al., "Uncertainties of measurements in room acoustics," _Acustica_ 81, 1995.
+- P. J. Huber, "Robust estimation of a location parameter," _Annals of Mathematical Statistics_ 35(1), 73–101, 1964; _Robust Statistics_, Wiley, 1981 (the loss of `informed`, and its solution by modified residuals).
+- T. F. Chan, "An optimal circulant preconditioner for Toeplitz systems," _SIAM Journal on Scientific and Statistical Computing_ 9(4), 766–771, 1988.
 - R. Martin, "Noise power spectral density estimation based on optimal smoothing and minimum statistics," _IEEE TSAP_ 9(5), 2001.
 - B. W. Silverman, _Density Estimation for Statistics and Data Analysis_, Chapman & Hall, 1986 (section 3.4: the rule of thumb for the bandwidth of a kernel density, used by `params` to group decay times).
 - I. Cohen, "Noise spectrum estimation in adverse environments: Improved minima controlled recursive averaging," _IEEE TSAP_ 11(5), 2003.

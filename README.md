@@ -38,7 +38,11 @@ other dry signal into the same space.
 > [synth/](synth/doc.go) synthesises
 > an impulse response from a `T60` per octave band, a `DRR` and a pre-delay
 > (band-filtered noise or velvet noise, a generic sparse early part, mono or
-> decorrelated stereo, direct path 1.0 at the pre-delay). What else exists is
+> decorrelated stereo, direct path 1.0 at the pre-delay).
+> [informed/](informed/doc.go) is for the case where the dry signal is at hand:
+> `informed.Estimate` finds it in the recording and returns the measured impulse
+> response, robust against other sounds in the room (Lee 2025), with a synthetic decay
+> below the noise. What else exists is
 > the bench that every estimator will be scored by: the synthetic ground truth in
 > [bench/](bench/doc.go) (dry signals, impulse responses and their noisy
 > convolution, generated from seeds; Polack tails of 0.3 s to 3 s and
@@ -116,7 +120,7 @@ early part becomes identifiable from the cross-relation between the channels.
 2. Linear-prediction dereverberation (WPE) and a "pseudo-intrusive" IR.
 3. Joint refinement with a subband decay operator and an NMF source prior.
 4. Stereo refinement of the early reflections from the cross-relation.
-5. An informed mode for the case where the dry signal is known.
+5. An informed mode for the case where the dry signal is known: done, see `informed` above.
 
 Built on [algo-fft](https://github.com/cwbudde/algo-fft),
 [algo-dsp](https://github.com/cwbudde/algo-dsp),
