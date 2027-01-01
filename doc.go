@@ -19,6 +19,47 @@
 // the room, but none of its reflections, and ŝ keeps what a gain per
 // frequency and frame cannot take out.
 //
+// # With two channels
+//
+// Options.Subtract adds a stage before the second step: wpe.Subtract takes out of both
+// channels what can be predicted of their late reverberation from the past of the two. The
+// suppression then acts on what is left, with the room as it was estimated from the
+// recording. The impulse response, the pre-delays and the ratio stay as they are without the
+// option. It is off by default, and it does nothing for one channel, without a room estimate or
+// with Options.Dry.
+//
+// Take it for two channels of a source with pauses between its sounds, such as percussion or
+// single notes. On 95 recordings of five such sources in 14 synthetic rooms of bench, with a
+// DRR of −8 to +4 dB, the SI-SDR of Direct rises by 3.2 dB in the median instead of 1.2 dB, and
+// 91 are ahead of Split without the option (TestSplitSubtractCriterion). On 28 real recordings
+// of music in four rooms it rises by 1.7 dB instead of 0.8 dB, and all 28 are ahead. What arrives
+// later than 128 ms after the direct sound falls by 14 dB there instead of 5 dB, without the
+// step that matches the level (TestSplitSubtractReal).
+//
+// What it costs:
+//
+//   - Held chords lose more of the chord. In 12 recordings of them in the same synthetic rooms
+//     that have an estimate, the chord itself falls by 9.4 dB in the median instead of 3.1 dB, and
+//     its late reverberation by 16 dB instead of 4 dB (TestSplitSubtractChords). The SI-SDR falls by
+//     up to 3.5 dB there, and by up to 13 dB on the development set. Nothing detects
+//     this. For such material leave the option out, or try a frame of twice the default length,
+//     wpe.SubtractOptions.FrameSeconds = 2·wpe.DefaultSubtractFrameSeconds: the chord then falls by
+//     5.8 dB and its late reverberation by 9.3 dB, and the 95 recordings above gain 2.2 dB.
+//   - Where the recording hardly correlates with the source, the SI-SDR can fall, as it can
+//     without the option, and by more.
+//   - The re-synthesis Direct * IR[0] can be quieter than the recording, because IR still holds
+//     all of the reverberation that was estimated and Direct is never raised: by more than
+//     1 dB in 26 of the 95 recordings and in 11 of the 12 chords, against 1 and none without the
+//     option.
+//   - Time: 3 minutes of two channels at 48 kHz take 30 s instead of 18 s on an Apple M5 Pro. The
+//     memory is about the same, because the estimate of the room needs the most.
+//
+// A dry recording that reads as a room is harmed by Split, and a little more with the option:
+// 2 of 56 dry recordings of bench with two channels are, and lose 16 and 22 dB instead of 15
+// and 21 dB (TestSplitSubtractDry).
+//
+// # Recordings without a room
+//
 // A source that rings on by itself, such as a string instrument, can read as a
 // room (package params, "Limits"). Options.Dry is for a caller who knows that a
 // recording holds no room: it comes back unchanged, with a unit impulse.

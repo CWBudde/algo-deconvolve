@@ -205,5 +205,6 @@ AGENTS.md rule 7: every public layer is shown here or listed below.
 | `Options.Seed` and the other fields of `Options.Dereverb`             | Out of scope; the page uses the defaults                                 |
 | `SplitRoom` with other options for the same room                      | Out of scope; the page estimates the room again for each split           |
 | `dereverb`, `synth` and the estimators of `params` by themselves      | Out of scope; `Split` runs them                                          |
-| `wpe`                                                                 | Out of scope; `Split` does not use `Suppress` or `Subtract`              |
+| `Options.Subtract`                                                    | Not shown yet; the page leaves it off, as is the default                 |
+| `wpe` by itself                                                       | Out of scope; `Split` runs `Subtract` with the option above only         |
 | `metrics`                                                             | Out of scope; it scores against a known truth                            |

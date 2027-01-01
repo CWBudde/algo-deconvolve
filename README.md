@@ -25,7 +25,8 @@ other dry signal into the same space.
 > is not part of `Split` and also lowers held tones and dry recordings; its
 > `wpe.Subtract` is the weighted prediction error method for one or more channels
 > (Nakatani 2010, Jukić 2015), which pays with two channels of one room and removes a tone
-> that is held to the end of the recording, and is not part of `Split` either;
+> that is held to the end of the recording; `Split` runs it before the suppression if
+> `Options.Subtract` is set;
 > [params/](params/doc.go) estimates the `T60` per octave band from one
 > channel of a recording, by a maximum-likelihood fit of its free decays
 > (Ratnam 2003, Löllmann 2010, Kendrick 2008) and, independently, from the
@@ -77,6 +78,14 @@ ir := res.IR         // ĥ per channel; ir[0][res.PreDelay[0]] == 1
 again with other options without estimating the room again. `Options.Dry`
 says that a recording holds no room: a string instrument that rings on can read as
 one, and with this option it comes back unchanged, with a unit impulse.
+
+For two channels, `Options.Subtract: &wpe.SubtractOptions{}` subtracts what can be predicted
+of the late reverberation from the past of both before the rest is attenuated. On 95
+synthetic recordings of sparse sources in 14 rooms the SI-SDR of the direct sound then rises by
+3.2 dB in the median instead of 1.2 dB, and on 28 real ones by 1.7 dB instead of 0.8 dB. It is off by
+default because held chords lose much more of the chord with it: 9.4 dB instead of 3.1 dB in the
+median. It has no effect with one channel, without a room estimate or with `Options.Dry`. The
+[package comment](doc.go) has the details, and a setting that is gentler to chords.
 
 ## Browser demo
 
