@@ -39,12 +39,14 @@
 // What it costs:
 //
 //   - Held chords lose more of the chord. In 12 recordings of them in the same synthetic rooms
-//     that have an estimate, the chord itself falls by 9.4 dB in the median instead of 3.1 dB, and
-//     its late reverberation by 16 dB instead of 4 dB (TestSplitSubtractChords). The SI-SDR falls by
-//     up to 3.5 dB there, and by up to 13 dB on the development set. Nothing detects
-//     this. For such material leave the option out, or try a frame of twice the default length,
+//     that have an estimate, the chord itself falls by 9.4 dB in the median instead of 4.4 dB, and
+//     its late reverberation by 15.6 dB instead of 5.4 dB. That is Direct as it is returned, the
+//     step that matches its level included: −1.3 dB in the median without the option and 0 dB
+//     with it (TestSplitSubtractChords). The SI-SDR falls by up to 3.5 dB there, and by up to
+//     13 dB on the development set. Nothing detects this. For such material leave the option
+//     out, or try a frame of twice the default length,
 //     wpe.SubtractOptions.FrameSeconds = 2·wpe.DefaultSubtractFrameSeconds: the chord then falls by
-//     5.8 dB and its late reverberation by 9.3 dB, and the 95 recordings above gain 2.2 dB.
+//     6.0 dB and its late reverberation by 9.3 dB, and the 95 recordings above gain 2.2 dB.
 //   - Where the recording hardly correlates with the source, the SI-SDR can fall, as it can
 //     without the option, and by more.
 //   - The re-synthesis Direct * IR[0] can be quieter than the recording, because IR still holds
@@ -55,8 +57,8 @@
 //     memory is about the same, because the estimate of the room needs the most.
 //
 // A dry recording that reads as a room is harmed by Split, and a little more with the option:
-// 2 of 56 dry recordings of bench with two channels are, and lose 16 and 22 dB instead of 15
-// and 21 dB (TestSplitSubtractDry).
+// 2 of 56 dry recordings of bench with two channels are, and the worse one loses 22 dB
+// instead of 21 dB (TestSplitSubtractDry).
 //
 // # Recordings without a room
 //

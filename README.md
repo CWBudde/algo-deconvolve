@@ -83,7 +83,7 @@ For two channels, `Options.Subtract: &wpe.SubtractOptions{}` subtracts what can 
 of the late reverberation from the past of both before the rest is attenuated. On 95
 synthetic recordings of sparse sources in 14 rooms the SI-SDR of the direct sound then rises by
 3.2 dB in the median instead of 1.2 dB, and on 28 real ones by 1.7 dB instead of 0.8 dB. It is off by
-default because held chords lose much more of the chord with it: 9.4 dB instead of 3.1 dB in the
+default because held chords lose more of the chord with it: 9.4 dB instead of 4.4 dB in the
 median. It has no effect with one channel, without a room estimate or with `Options.Dry`. The
 [package comment](doc.go) has the details, and a setting that is gentler to chords.
 

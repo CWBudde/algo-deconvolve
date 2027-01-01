@@ -26,7 +26,7 @@
 // chirps.
 //
 // deconvolve.Split runs Subtract before dereverb if Options.Subtract asks for it, for two
-// channels with a room estimate. In 14 synthetic rooms the two together gain 3.2 dB in the median,
+// channels with a room estimate. On sparse sources in 14 synthetic rooms the two together gain 3.2 dB in the median,
 // where Subtract alone gains 1.9 dB and dereverb alone 1.2 dB (TestSplitSubtractCriterion). The
 // package comment of deconvolve says what that costs. Split does not use Suppress.
 //
