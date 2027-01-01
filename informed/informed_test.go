@@ -195,7 +195,7 @@ func TestEstimateOffsets(t *testing.T) {
 		t.Logf("%-28s delay %d, want %d; level %.3f; NPM in the band %.1f dB; explained %.4f",
 			tc.name, res.Offset+res.PreDelay[0], tc.delay, res.Level, r.NPMBand, res.Explained[0])
 
-		if got := res.Offset + res.PreDelay[0]; got != tc.delay || !(r.NPMBand < tc.npm) || math.Abs(res.Level-1) > 0.1 {
+		if got := res.Offset + res.PreDelay[0]; got != tc.delay || !(r.NPMBand < tc.npm) || !(math.Abs(res.Level-1) <= 0.1) {
 			t.Errorf("%s: delay %d, want %d; NPM %.1f dB, level %.3f", tc.name, got, tc.delay, r.NPMBand, res.Level)
 		}
 	}
@@ -241,7 +241,7 @@ func TestEstimateStereo(t *testing.T) {
 		delay, ratio := res.PreDelay[1]-res.PreDelay[0], res.IR[1][res.PreDelay[1]]
 		t.Logf("%s: %d samples later, %.4f as loud, level %.4f", tc.name, delay, ratio, res.Level)
 
-		if delay != tc.delay || math.Abs(ratio/tc.ratio-1) > 0.02 || math.Abs(res.Level/tc.level-1) > 0.02 {
+		if delay != tc.delay || !(math.Abs(ratio/tc.ratio-1) <= 0.02) || !(math.Abs(res.Level/tc.level-1) <= 0.02) {
 			t.Errorf("%s: %d samples later, %.3f as loud, level %.3f", tc.name, delay, ratio, res.Level)
 		}
 
@@ -313,18 +313,19 @@ func TestEstimateSparse(t *testing.T) {
 
 	silence := make([]float64, 26*testRate)
 
+	// Measured: −27.4 dB and −16.7 dB. The best Wiener filter reads −10 dB.
 	for _, tc := range []struct {
-		name string
-		y, s []float64
+		name  string
+		y, s  []float64
+		limit float64
 	}{
-		{"long recording", slices.Concat(y, silence), s},
-		{"both long", slices.Concat(y, silence), slices.Concat(s, silence)},
+		{"long recording", slices.Concat(y, silence), s, -23},
+		{"both long", slices.Concat(y, silence), slices.Concat(s, silence), -14},
 	} {
-		// Measured: −27.4 dB and −16.7 dB. The best Wiener filter reads −10 dB.
 		npm := score(t, estimate(t, [][]float64{tc.y}, tc.s, testOptions()), 0, s, h, testPre).NPMBand
 		t.Logf("%s: NPM in the band %.1f dB", tc.name, npm)
 
-		if !(npm < -14) {
+		if !(npm < tc.limit) {
 			t.Errorf("%s: NPM %.1f dB", tc.name, npm)
 		}
 	}
@@ -358,7 +359,7 @@ func TestEstimateChannels(t *testing.T) {
 			res := estimate(t, [][]float64{a, b}, s, opts)
 			ratio := math.Ldexp(res.IR[1][res.PreDelay[1]], tc.first-tc.second)
 
-			if res.PreDelay[1]-res.PreDelay[0] != tc.shift || math.Abs(ratio-1) > 0.02 || math.Abs(math.Ldexp(res.Level, -tc.first)-1) > 0.02 ||
+			if res.PreDelay[1]-res.PreDelay[0] != tc.shift || !(math.Abs(ratio-1) <= 0.02) || !(math.Abs(math.Ldexp(res.Level, -tc.first)-1) <= 0.02) ||
 				!(res.Explained[0] > 0.99 && res.Explained[1] > 0.95) {
 				t.Errorf("%+v, %v: %d samples later, level %g of 1, explained %.3f", tc, solver, res.PreDelay[1]-res.PreDelay[0], ratio, res.Explained)
 			}
@@ -399,7 +400,7 @@ func TestEstimateTail(t *testing.T) {
 		if d.Status == DecayMeasured {
 			measured++
 
-			if math.Abs(d.T60/0.3-1) > 0.35 || !(d.Splice >= 0.05 && d.Splice < 0.5) {
+			if !(math.Abs(d.T60/0.3-1) <= 0.35) || !(d.Splice >= 0.05 && d.Splice < 0.5) {
 				t.Errorf("%g Hz: T60 %g s, splice at %g s", d.CenterFreq, d.T60, d.Splice)
 			}
 		} else if !math.IsNaN(d.T60) || !math.IsNaN(d.Splice) {
@@ -424,7 +425,7 @@ func TestEstimateTail(t *testing.T) {
 	}
 
 	for i := range with.PreDelay[0] + int((first-0.03)*testRate) {
-		if math.Abs(with.IR[0][i]-without.IR[0][i]) > 2e-3 {
+		if !(math.Abs(with.IR[0][i]-without.IR[0][i]) <= 2e-3) {
 			t.Fatalf("sample %d differs before the splice: %g and %g", i, with.IR[0][i], without.IR[0][i])
 		}
 	}
@@ -531,12 +532,12 @@ func TestEstimateBand(t *testing.T) {
 	// The level reads up to 8 % low, because the dry signal ends at 2 kHz and the band at 2.2 kHz.
 	// The direct path takes a part of the band that the dry signal excites, and that is how much
 	// louder the response is without the rest.
-	if math.Abs(filled.Level-1) > 0.15 || math.Abs(over(filled, 400, 1800)) > 1.5 || math.Abs(over(filled, 3000, 7000)) > 3 {
+	if !(math.Abs(filled.Level-1) <= 0.15) || !(math.Abs(over(filled, 400, 1800)) <= 1.5) || !(math.Abs(over(filled, 3000, 7000)) <= 3) {
 		t.Errorf("filled: level %.3f, in the band %+.2f dB, above it %+.2f dB", filled.Level, over(filled, 400, 1800), over(filled, 3000, 7000))
 	}
 
 	louder := over(empty, 400, 1800)
-	if !(over(empty, 3000, 7000) < -35) || !(louder > 8 && louder < 16) || math.Abs(20*math.Log10(empty.Level)+louder) > 1 {
+	if !(over(empty, 3000, 7000) < -35) || !(louder > 8 && louder < 16) || !(math.Abs(20*math.Log10(empty.Level)+louder) <= 1) {
 		t.Errorf("empty: level %.3f, in the band %+.2f dB, above it %+.2f dB", empty.Level, louder, over(empty, 3000, 7000))
 	}
 
@@ -703,7 +704,7 @@ func TestEstimateShortest(t *testing.T) {
 			}
 		}
 
-		if res.Offset+res.PreDelay[0] != 0 || math.Abs(res.Level-1) > 0.05 {
+		if res.Offset+res.PreDelay[0] != 0 || !(math.Abs(res.Level-1) <= 0.05) {
 			t.Errorf("%d Hz: delay %d, level %g", rate, res.Offset+res.PreDelay[0], res.Level)
 		}
 	}

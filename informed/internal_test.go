@@ -95,7 +95,7 @@ func TestFittedT60(t *testing.T) {
 	got := fittedT60(analyzer, x)
 	t.Logf("T20 %g s, fitted %.3f s", decay.T20, got)
 
-	if decay.T20 != 0 || math.Abs(got-1) > 0.1 {
+	if decay.T20 != 0 || !(math.Abs(got-1) <= 0.1) {
 		t.Errorf("T20 %g s, fitted %.3f s, want none and 1 s", decay.T20, got)
 	}
 
@@ -121,7 +121,7 @@ func TestMatch(t *testing.T) {
 	r := &response{sampleRate: fs, h: h}
 	d := Decay{T60: 1, Splice: 0.5, Status: DecayMeasured}
 
-	if got := math.Exp(r.match(h, z, &d, 0.04)); math.Abs(got-0.1) > 0.02 {
+	if got := math.Exp(r.match(h, z, &d, 0.04)); !(math.Abs(got-0.1) <= 0.02) {
 		t.Errorf("level %.3f, want 0.1", got)
 	}
 
@@ -142,7 +142,7 @@ func TestSpread(t *testing.T) {
 	}
 
 	for i, want := range []float64{1, 1, 2, 3, 4, 4} {
-		if math.Abs(v[i]-want) > 1e-12 {
+		if !(math.Abs(v[i]-want) <= 1e-12) {
 			t.Errorf("value %d is %g, want %g", i, v[i], want)
 		}
 	}
@@ -170,7 +170,7 @@ func TestOctaveWeights(t *testing.T) {
 	}
 
 	for k, v := range sum {
-		if math.Abs(v-1) > 1e-12 {
+		if !(math.Abs(v-1) <= 1e-12) {
 			t.Fatalf("the weights at bin %d add up to %g", k, v)
 		}
 	}
