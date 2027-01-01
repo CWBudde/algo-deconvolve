@@ -20,6 +20,12 @@ const (
 	DefaultSubtractFilterSeconds = 1.0
 	// DefaultShape is the default of SubtractOptions.Shape.
 	DefaultShape = 0.25
+	// DefaultModelFrameSeconds is the default of SubtractOptions.FrameSeconds with
+	// SubtractOptions.Components.
+	DefaultModelFrameSeconds = 16384.0 / 48000
+	// DefaultModelShape is the default of SubtractOptions.Shape with
+	// SubtractOptions.Components.
+	DefaultModelShape = 0.25
 	// DefaultIterations is the default of SubtractOptions.Iterations.
 	DefaultIterations = 1
 	// DefaultSubtractLoading is the default of SubtractOptions.Loading.
@@ -28,8 +34,8 @@ const (
 	// applies.
 	LowHz = 500.0
 
-	// maxIterations bounds the time.
-	maxIterations = 100
+	// maxIterations and maxComponents bound the time.
+	maxIterations, maxComponents = 100, 1000
 )
 
 // SubtractOptions sets how the reverberation is predicted and how much of the
@@ -42,12 +48,13 @@ type SubtractOptions struct {
 	Amount *float64
 	// FrameSeconds is the length of a frame in seconds, rounded to the nearest power
 	// of two in samples, with a hop of a quarter of it. Zero selects
-	// DefaultSubtractFrameSeconds.
+	// DefaultSubtractFrameSeconds, and with Components DefaultModelFrameSeconds, twice as
+	// much.
 	FrameSeconds float64
 	// DelaySeconds is the time between a frame and the latest one it is predicted
 	// from, rounded to the nearest hop, at least one and at most 512 hops. What
 	// arrives within it is kept. Zero selects three hops, three quarters of a
-	// frame; with a shorter delay the direct sound is predicted from the samples that
+	// frame: 128 ms, and 256 ms with the default frame of Components; with a shorter delay the direct sound is predicted from the samples that
 	// the frames share.
 	DelaySeconds float64
 	// FilterSeconds is the time that the frames span that a prediction is made
@@ -70,9 +77,22 @@ type SubtractOptions struct {
 	// the original weighted prediction error; 1 is the Laplacian one; 2 counts every
 	// frame alike, as Suppress does. Quiet frames count more the smaller it is:
 	// that keeps notes followed by a pause, and removes less of the
-	// reverberation. nil selects DefaultShape. It is a pointer because 0 is a value
-	// of its own.
+	// reverberation. nil selects DefaultShape, and with Components DefaultModelShape. It
+	// is a pointer because 0 is a value of its own.
 	Shape *float64
+	// Components switches on a model of the source and is the number of spectra in it, up
+	// to 1000: the power that a weight is worked out from is then not that of the frame but
+	// that of a sum of so many spectra, each with a level per frame, which is fitted to the
+	// whole recording (Jukić, Mohammadiha et al. 2015). 0 is no model. It is meant for held
+	// chords in a room, is off by default, and is rarely better than the same frame without
+	// it: read the section on the source model in the package comment first. 60 was
+	// chosen on recordings of 12 s, and a longer piece with more notes needs more. A source that
+	// so few spectra do not describe loses more of itself.
+	//
+	// The model takes most of the time of Subtract and, other than the rest, memory that
+	// grows with the recording: a recording for which it would need more than 2 GiB, of
+	// some 11 minutes at 48 kHz, is an error (ErrOption).
+	Components int
 	// Iterations is the number of times that the weights are worked out and the
 	// filters fitted to them, from 1 to 100. The first weights are those of the
 	// recording as it is. The time grows with it. Zero selects DefaultIterations.
@@ -93,9 +113,14 @@ type subtraction struct {
 
 // resolve validates the options and fills in the defaults.
 func (o SubtractOptions) resolve(sampleRate, channels int) (subtraction, error) {
+	frame, shape := DefaultSubtractFrameSeconds, DefaultShape
+	if o.Components > 0 {
+		frame, shape = DefaultModelFrameSeconds, DefaultModelShape
+	}
+
 	stage, err := gainstage.Options{
 		Amount:       o.Amount,
-		FrameSeconds: gainstage.OrDefault(o.FrameSeconds, DefaultSubtractFrameSeconds),
+		FrameSeconds: gainstage.OrDefault(o.FrameSeconds, frame),
 	}.Resolve(sampleRate)
 	if err != nil {
 		return subtraction{}, fmt.Errorf("%w: %w", ErrOption, err)
@@ -124,7 +149,7 @@ func (o SubtractOptions) resolve(sampleRate, channels int) (subtraction, error) 
 		}
 	}
 
-	shape, iterations := DefaultShape, o.Iterations
+	iterations := o.Iterations
 
 	if o.Shape != nil {
 		shape = *o.Shape
@@ -147,6 +172,8 @@ func (o SubtractOptions) resolve(sampleRate, channels int) (subtraction, error) 
 		return subtraction{}, fmt.Errorf("%w: a filter of %g frames for %d bins and %d channels needs more than 1 GiB", ErrOption, taps, bins, channels)
 	case !(shape >= 0 && shape <= 2):
 		return subtraction{}, fmt.Errorf("%w: a shape of %g, want 0 to 2", ErrOption, shape)
+	case o.Components < 0 || o.Components > maxComponents:
+		return subtraction{}, fmt.Errorf("%w: %d components, want 0 to %d", ErrOption, o.Components, maxComponents)
 	case iterations < 1 || iterations > maxIterations:
 		return subtraction{}, fmt.Errorf("%w: %d iterations, want 1 to %d", ErrOption, iterations, maxIterations)
 	case !(loading >= minLoading && loading <= maxLoading):
@@ -155,7 +182,8 @@ func (o SubtractOptions) resolve(sampleRate, channels int) (subtraction, error) 
 
 	s := subtraction{amount: stage.Amount, nfft: stage.NFFT, hop: stage.Hop, model: model{
 		channels: channels, bins: bins, delay: int(delay), shape: shape, iterations: iterations, loading: loading,
-		bands: []band{{0, edge, int(low)}, {edge, bins, int(taps)}},
+		source: lowRank{o.Components},
+		bands:  []band{{0, edge, int(low)}, {edge, bins, int(taps)}},
 	}}
 
 	if edge == bins {
@@ -205,7 +233,7 @@ func (s *subtraction) limit(frames int) bool {
 // It fails without a channel or a sample (ErrEmpty), for channels of different length
 // (ErrChannels), NaN or Inf (ErrNonFinite), a sample rate that is not positive
 // (ErrSampleRate) and options out of range (ErrOption), also those that a low sample
-// rate makes so. It keeps no state and may be called from several goroutines at
+// rate or, with SubtractOptions.Components, a long recording makes so. It keeps no state and may be called from several goroutines at
 // once. Equal input gives equal output, and a recording scaled by a power of two gives the
 // output scaled by it, as long as neither leaves the range of a float64: the output can have a
 // larger peak than the input.
@@ -230,7 +258,14 @@ func Subtract(channels [][]float64, sampleRate int, opts SubtractOptions) ([][]f
 		return nil, fmt.Errorf("wpe: %w", err)
 	}
 
-	if s.amount == 0 || peak == 0 || !s.limit(transform.FrameCount(len(out[0]))) {
+	count := transform.FrameCount(len(out[0]))
+
+	// Here and not in resolve, because it depends on the length of the recording.
+	if values := modelValues(s.source.components, count, s.bins); s.source.components > 0 && values > maxModelValues {
+		return nil, fmt.Errorf("%w: a source model of %d frames of %d bins needs %.1f GiB, more than 2", ErrOption, count, s.bins, values/(1<<27))
+	}
+
+	if s.amount == 0 || peak == 0 || !s.limit(count) {
 		return out, nil
 	}
 

@@ -1,10 +1,14 @@
 package wpe
 
-import "math"
+import (
+	"math"
+	"slices"
+)
 
 // This file estimates the filters of Subtract by iteratively reweighted least
-// squares. It has three parts that do not know each other: the weight of a frame
-// (weigh), the equations (normal in predictor.go) and the filtering
+// squares. It has four parts that do not know each other: the variance of the source in a
+// frame, which is the power of the frame or comes from a model (lowRank in source.go), the
+// weight of a frame (weigh), the equations (normal in predictor.go) and the filtering
 // (filters.predict).
 
 const (
@@ -37,6 +41,9 @@ type model struct {
 	shape      float64
 	iterations int
 	loading    float64
+	// source is the model that the variance of a frame comes from. With no component it is
+	// the power of that frame.
+	source lowRank
 }
 
 // past returns the past that the filters of the model read from, with room for a batch
@@ -114,7 +121,7 @@ func weigh(power, peak []float64, shape float64) {
 // reads it twice, for the largest powers and for the equations, and holds one
 // number per bin in between. The transforms and the predictions that are made
 // twice cost little next to the equations, and nothing that is held grows with the
-// length of the recording.
+// length of the recording. Only a source model needs the power of all frames at once.
 func (m model) estimate(read frames) (*filters, error) {
 	var f *filters
 
@@ -124,18 +131,12 @@ func (m model) estimate(read frames) (*filters, error) {
 	}
 
 	for range m.iterations {
-		peak := make([]float64, m.bins)
-
-		err := m.pass(read, f, func(power []float64, _ *past) {
-			for k, p := range power {
-				peak[k] = math.Max(peak[k], p)
-			}
-		})
+		weigh, err := m.weights(read, f)
 		if err != nil {
 			return nil, err
 		}
 
-		err = m.accumulate(equations, read, f, func(power []float64) { weigh(power, peak, m.shape) })
+		err = m.accumulate(equations, read, f, weigh)
 		if err != nil {
 			return nil, err
 		}
@@ -147,6 +148,50 @@ func (m model) estimate(read frames) (*filters, error) {
 	}
 
 	return f, nil
+}
+
+// weights reads the recording once and returns the function that accumulate calls with the
+// power of each frame that the prediction of f leaves. It turns that power into the weights of
+// the frame. With a source model it puts the variance of the model in the place of the
+// power, by the order of the frames, so it serves one pass.
+func (m model) weights(read frames, f *filters) (func(power []float64), error) {
+	peak := make([]float64, m.bins)
+	largest := func(power []float64) {
+		for k, p := range power {
+			peak[k] = math.Max(peak[k], p)
+		}
+	}
+
+	if m.source.components == 0 {
+		err := m.pass(read, f, func(power []float64, _ *past) { largest(power) })
+
+		return func(power []float64) { weigh(power, peak, m.shape) }, err
+	}
+
+	var variance [][]float64
+
+	err := m.pass(read, f, func(power []float64, _ *past) { variance = append(variance, slices.Clone(power)) })
+	if err != nil {
+		return nil, err
+	}
+
+	err = m.source.fit(variance)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, v := range variance {
+		largest(v)
+	}
+
+	next := 0
+
+	return func(power []float64) {
+		copy(power, variance[next])
+		weigh(power, peak, m.shape)
+
+		next++
+	}, nil
 }
 
 // accumulate sets the equations, one normal per band, to those of the recording. weigh
