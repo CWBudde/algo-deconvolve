@@ -11,7 +11,7 @@ import (
 )
 
 // This file holds a set of stereo rooms that scores methods for two channels (docs/decisions.md
-// item 4.3, PLAN.md item 4.6), because Grid has only two such rooms. The list was fixed on
+// items 4.3 and 4.6), because Grid has only two such rooms. The list was fixed on
 // 2027-01-01, before any method ran on it, by the properties of the rooms alone. It must
 // not change, and no setting is chosen on it.
 //
