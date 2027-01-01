@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/cwbudde/algo-deconvolve/metrics"
@@ -206,6 +207,25 @@ func stereoRoomSet(t *testing.T, kinds ...DryKind) developmentSet {
 	return set.render(t)
 }
 
+var (
+	stereoOnce sync.Once
+	stereoSet  developmentSet
+)
+
+// stereoChords returns the set of the sustained chords, rendered once per test binary. A
+// test must only read it.
+func stereoChords(t *testing.T) developmentSet {
+	t.Helper()
+
+	stereoOnce.Do(func() { stereoSet = stereoRoomSet(t, DrySustained) })
+
+	if stereoSet.responses == nil {
+		t.Fatal("the stereo rooms could not be rendered")
+	}
+
+	return stereoSet
+}
+
 // TestStereoRooms checks that the rooms share nothing with the other sets, and that they
 // have the T60 and the DRR that stereoRooms states.
 func TestStereoRooms(t *testing.T) {
@@ -229,7 +249,7 @@ func TestStereoRooms(t *testing.T) {
 		}
 	}
 
-	set := stereoRoomSet(t, DrySustained)
+	set := stereoChords(t)
 
 	for i, c := range set.conditions {
 		for _, o := range others {
