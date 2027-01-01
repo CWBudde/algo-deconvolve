@@ -12,6 +12,7 @@ import (
 	"github.com/cwbudde/algo-deconvolve/dereverb"
 	"github.com/cwbudde/algo-deconvolve/params"
 	"github.com/cwbudde/algo-deconvolve/wpe"
+	"github.com/cwbudde/algo-dsp/dsp/conv"
 )
 
 // stereoEstimate returns a recording of two channels as recording does, with its
@@ -69,6 +70,20 @@ func stages(t *testing.T, y [][]float64, room *params.RoomEstimate, o wpe.Subtra
 	return x
 }
 
+// levelOf returns the gain that SplitRoom has to give x, the output of stages, so that its
+// convolution with the response of channel 0 in res has the energy of y, as far as that
+// lowers it: by the share amount in dB.
+func levelOf(t *testing.T, y, x []float64, res *Result, amount float64) float64 {
+	t.Helper()
+
+	z, err := conv.Convolve(centre(x, 0), res.IR[0][res.PreDelay[0]:])
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return math.Pow(min(1, energy(centre(y, 0))/energy(z)), amount/2)
+}
+
 // sameRoom checks that everything but Direct is the same in both results, to the bit.
 func sameRoom(t *testing.T, name string, got, want *Result) {
 	t.Helper()
@@ -79,8 +94,8 @@ func sameRoom(t *testing.T, name string, got, want *Result) {
 }
 
 // TestSplitSubtract: with the option Direct is that of wpe.Subtract on both channels and
-// then dereverb.Suppress with the room as it was estimated, up to one gain that is at
-// most 1, and nothing else changes, whichever channel is the earlier one.
+// then dereverb.Suppress with the room as it was estimated, lowered to the level of the
+// recording, and nothing else changes, whichever channel is the earlier one.
 func TestSplitSubtract(t *testing.T) {
 	t.Parallel()
 
@@ -111,7 +126,7 @@ func TestSplitSubtract(t *testing.T) {
 			}
 
 			want := stages(t, y, room, o, 1, 1)
-			gain := math.Sqrt(energy(res.Direct) / energy(want))
+			gain := levelOf(t, y[0], want, res, 1)
 
 			for i, v := range want {
 				if math.Abs(res.Direct[i]-gain*v) > 1e-12 {
@@ -119,8 +134,10 @@ func TestSplitSubtract(t *testing.T) {
 				}
 			}
 
-			if gain > 1+1e-12 {
-				t.Errorf("%s: Direct was raised by %g", name, gain)
+			// The long frame leaves so much that the level has to be matched: by −0.19 and
+			// −0.16 dB.
+			if name == "long frame" && !(gain < 0.99) {
+				t.Errorf("%s: a gain of %g, which shows nothing about the level", name, gain)
 			}
 
 			input, with, without := siSDR(s, y[0]), siSDR(s, res.Direct), siSDR(s, plain.Direct)
@@ -210,10 +227,14 @@ func TestSplitSubtractAmount(t *testing.T) {
 		"half of all, of half": {&half, &half, 0.25, 0.5},
 	} {
 		want := stages(t, y, room, wpe.SubtractOptions{}, tc.first, tc.second)
-		got := run(tc.whole, tc.subtract).Direct
+		res := run(tc.whole, tc.subtract)
+		gain := levelOf(t, y[0], want, res, tc.second)
+		t.Logf("%s: level step %.2f dB", name, 20*math.Log10(gain))
 
-		if d := siSDR(want, got); d < 200 {
-			t.Errorf("%s: Direct differs from the two stages by %.0f dB", name, d)
+		for i, v := range want {
+			if math.Abs(res.Direct[i]-gain*v) > 1e-12 {
+				t.Fatalf("%s: sample %d is %g, want %g of %g", name, i, res.Direct[i], gain, v)
+			}
 		}
 	}
 
@@ -274,7 +295,7 @@ func TestSplitSubtractErrors(t *testing.T) {
 	x := drySound(1, 1)
 	bad := slices.Clone(x)
 	bad[7] = math.Inf(1)
-	one, two, minus := estimate(testRate, 0.5, 0, 0.005), 2.0, -1.0
+	one, two, three, minus := estimate(testRate, 0.5, 0, 0.005), 2.0, 3.0, -1.0
 	pair, none := estimate(testRate, 0.5, 0, 0.005), estimate(testRate, 0.5, 0, 0.005)
 	pair.T60 = append(pair.T60, pair.T60[0])
 	none.T60, none.Status = pair.T60, params.StatusNoDecay
@@ -282,7 +303,8 @@ func TestSplitSubtractErrors(t *testing.T) {
 
 	for name, o := range map[string]wpe.SubtractOptions{
 		"amount":     {Amount: &two},
-		"shape":      {Shape: &two, Loading: -1},
+		"shape":      {Shape: &three},
+		"loading":    {Loading: -1},
 		"iterations": {Iterations: -1},
 		"frame":      {FrameSeconds: 1e6},
 		"filter":     {FilterSeconds: math.NaN()},
@@ -314,8 +336,8 @@ func TestSplitSubtractErrors(t *testing.T) {
 		o    dereverb.Options
 		want error
 	}{
-		"NaN in 1":        {[][]float64{x, bad}, pair, dereverb.Options{}, params.ErrNonFinite},
-		"NaN in 0":        {[][]float64{bad, x}, pair, dereverb.Options{}, dereverb.ErrNonFinite},
+		"Inf in 1":        {[][]float64{x, bad}, pair, dereverb.Options{}, params.ErrNonFinite},
+		"Inf in 0":        {[][]float64{bad, x}, pair, dereverb.Options{}, dereverb.ErrNonFinite},
 		"empty":           {[][]float64{{}, {}}, pair, dereverb.Options{}, dereverb.ErrEmpty},
 		"unequal":         {[][]float64{x, x[1:]}, pair, dereverb.Options{}, params.ErrChannels},
 		"no room":         {[][]float64{x, x}, nil, dereverb.Options{}, ErrRoom},
