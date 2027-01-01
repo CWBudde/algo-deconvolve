@@ -93,13 +93,15 @@ type armCell struct {
 
 	// Gains are the changes of the SI-SDR in dB.
 	Gains [arms]float64
-	// Sustain is set for the sustained chords in a room. Step is left out of it.
+	// Sustain is set for the sustained chords in a room. It holds for Direct as it is
+	// returned, so Step is part of it.
 	Sustain [arms]Sustain
 	// Step is the gain in dB by which SplitRoom lowers Direct as a whole at last, 0 for the
 	// arms without that. It is NaN unless every arm was run.
 	Step [arms]float64
 	// Level is the energy of Direct * IR[0] over that of channel 0 of the recording in dB, and
-	// Resynthesis the error of metrics.ChannelReport.Resynthesis for that channel.
+	// Resynthesis the error of metrics.ChannelReport.Resynthesis for that channel. Both are
+	// worked out only with ALGO_DECONVOLVE_CALIBRATE=1.
 	Level, Resynthesis [arms]float64
 }
 
@@ -133,7 +135,7 @@ func armCellOf(c *Case, cell splitCell, room *params.RoomEstimate, which []arm) 
 		out.Gains[a] = after - cell.Trivial
 		estimates = append(estimates, run.Direct)
 
-		if run.Result != nil {
+		if run.Result != nil && calibrating() {
 			out.Level[a], out.Resynthesis[a], err = resynthesis(c.Y[0], splitEstimate(run.Result))
 			if err != nil {
 				return out, nil, err
@@ -160,8 +162,7 @@ func armCellOf(c *Case, cell splitCell, room *params.RoomEstimate, which []arm) 
 	}
 
 	for i, a := range which {
-		m := measured[i]
-		out.Sustain[a] = Sustain{Loss: m.Loss - out.Step[a], Late: m.Late - out.Step[a], Rest: m.Rest - out.Step[a]}
+		out.Sustain[a] = measured[i]
 	}
 
 	return out, estimates, nil
@@ -296,7 +297,8 @@ func summariseArm(cells []armCell, a arm, sel func(armCell) bool) armStats {
 }
 
 // armRow logs an arm over a group and compares it with its pin: the counts exactly, the
-// medians within 0.1 dB and the lowest gain as pinStats does.
+// medians within 0.1 dB and the lowest gain as pinStats does, and those of the re-synthesis only
+// where it is worked out.
 func armRow(t *testing.T, pins map[string]armStats, group string, cells []armCell, a arm, sel func(armCell) bool) armStats {
 	t.Helper()
 
@@ -307,9 +309,9 @@ func armRow(t *testing.T, pins map[string]armStats, group string, cells []armCel
 	want, ok := pins[name]
 	near := func(a, b, tol float64) bool { return math.Abs(a-b) <= tol || math.IsNaN(a) && math.IsNaN(b) }
 
-	if !ok || s.N != want.N || s.Improved != want.Improved || s.Ahead != want.Ahead || s.Missing != want.Missing || s.Quiet != want.Quiet ||
+	if !ok || s.N != want.N || s.Improved != want.Improved || s.Ahead != want.Ahead || s.Missing != want.Missing ||
 		!near(s.Median, want.Median, 0.1) || !near(s.Lowest, want.Lowest, max(0.1, 0.2*math.Abs(want.Lowest))) ||
-		!near(s.Level, want.Level, 0.1) || !near(s.Resynthesis, want.Resynthesis, 0.1) {
+		calibrating() && (s.Quiet != want.Quiet || !near(s.Level, want.Level, 0.1) || !near(s.Resynthesis, want.Resynthesis, 0.1)) {
 		t.Errorf("%s: %+v, measured %+v", name, s, want)
 	}
 
@@ -419,9 +421,9 @@ var (
 	}
 	// chordSustainPins holds the medians of Sustain over the chords with an estimate.
 	chordSustainPins = map[string]Sustain{
-		"Split":                  {Loss: -3.14, Late: -3.98, Rest: -3.51},
+		"Split":                  {Loss: -4.36, Late: -5.43, Rest: -4.95},
 		"with Subtract":          {Loss: -9.36, Late: -15.61, Rest: -11.00},
-		"with Subtract, 341 ms":  {Loss: -5.75, Late: -9.28, Rest: -7.27},
+		"with Subtract, 341 ms":  {Loss: -6.04, Late: -9.28, Rest: -7.76},
 		"Subtract alone":         {Loss: -6.23, Late: -11.05, Rest: -7.29},
 		"Subtract alone, 341 ms": {Loss: -2.82, Late: -5.74, Rest: -3.87},
 	}
@@ -449,7 +451,7 @@ func TestSplitSubtractChords(t *testing.T) {
 		}
 
 		got, want := Sustain{Loss: t60MedianOf(loss), Late: t60MedianOf(late), Rest: t60MedianOf(rest)}, chordSustainPins[a.String()]
-		t.Logf("%-24s n %d | source %+.2f dB (%+.2f to %+.2f) | late reverberation %+.2f dB | all but the source %+.2f dB | step of the level, not in these, %+.2f dB",
+		t.Logf("%-24s n %d | source %+.2f dB (%+.2f to %+.2f) | late reverberation %+.2f dB | all but the source %+.2f dB | step of the level, part of these, %+.2f dB",
 			a, len(loss), got.Loss, slices.Min(loss), slices.Max(loss), got.Late, got.Rest, t60MedianOf(step))
 
 		if !(math.Abs(got.Loss-want.Loss) <= 0.1 && math.Abs(got.Late-want.Late) <= 0.1 && math.Abs(got.Rest-want.Rest) <= 0.1) {
@@ -463,7 +465,9 @@ func calibrating() bool { return os.Getenv("ALGO_DECONVOLVE_CALIBRATE") != "" }
 
 // TestResynthesisIsThatOfMetrics checks resynthesis against metrics.Score.
 func TestResynthesisIsThatOfMetrics(t *testing.T) {
-	t.Parallel()
+	if !calibrating() {
+		t.Skip("set ALGO_DECONVOLVE_CALIBRATE=1 to check the re-synthesis that only those tests work out")
+	}
 
 	c := splitScenario(t, "room-live_far-stereo_snr40dB_impulses")
 
