@@ -239,7 +239,7 @@ at least half their width do not count for the `T60`.
   (`TestWPESubtractCriterion`): +0.39, +0.25 and +0.55 dB. Parity with NARA-WPE holds to
   1.1e-14 (`TestParity`, a small file and the script that made it).
 - **It pays with two channels.** With one, `Split` and `Suppress` gain more on `Grid`.
-  `Split` is to offer it as an option that is off by default (PLAN 4.6).
+  `Split` offers it as an option that is off by default (item 4.6).
 - **Outside the repository's tests** it does better: on 40 real binaural recordings of
   music in four rooms (DIFFRIR, 13 s each), scored against the dry signal through the
   first 5 ms of the measured response, the median gain is +0.89 dB with two channels (39 of
@@ -292,6 +292,35 @@ at least half their width do not count for the `T60`.
   notes, which 4.2 leaves alone, lose 5.6 and 3.0 dB of their SI-SDR of 40 dB.
 - **The stereo rooms stay** as a test set for methods with two channels (`stereoRooms`). No
   setting may be chosen on them.
+
+### Item 4.6: `wpe.Subtract` as an option of `Split`
+
+- With `Options.Subtract`, off by default, `wpe.Subtract` runs on both channels and then the
+  suppression of item 2.5 on channel 0, with the room as it was estimated from the recording. The
+  impulse response does not change. No setting was chosen for it: those of 4.2 and 2.5 hold.
+- **Criterion**, fixed before the first run: on 95 recordings of sparse sources in the 14 stereo
+  rooms the median gain in SI-SDR is higher with the option than without. It holds
+  (`TestSplitSubtractCriterion`): +3.21 against +1.22 dB, ahead in 91 of 95.
+- **The two stages add up.** `Subtract` alone gains 1.93 dB there. On the 28 of 40 real
+  recordings with a room estimate `Split` gains 0.78 dB, `Subtract` alone 1.21 dB and both 1.75 dB
+  (`TestSplitSubtractReal`, with ALGO_DECONVOLVE_CALIBRATE=1).
+- **The room is not corrected** for what `Subtract` removed. In a probe on the development set a
+  corrected ratio gained up to 0.2 dB less, and so did a second estimate from the output.
+- **Only with a second channel and a room estimate.** With one channel both stages gain only 0.2
+  to 0.5 dB more than `Split` on the development set, and held chords lose up to 3.0 dB instead of 0.4 dB. The
+  12 real recordings without an estimate would gain 0.3 dB, but there `Subtract` also meets
+  dry tonal recordings, which it harms.
+- **Accepted: held chords lose more**, 9.4 dB of the chord instead of 4.4 dB in the median of
+  the 12 stereo rooms that have an estimate, and nothing detects it. A switch on
+  `params.FusedBand.Confidence` was tried on the development set: it catches one of the two worst
+  chords, costs up to 0.7 dB in rooms, and would apply to half of the real recordings.
+- **A frame of 341 ms** gains 2.19 dB in the stereo rooms and takes 6.0 dB of the chords. It is
+  what the documentation names for such material, not the default.
+- **Known limits**: `Direct * IR[0]` is more than 1 dB quieter than the recording in 26 of the 95
+  recordings, in one without the option, because the response still holds all of the estimated room
+  and `Direct` is never raised. Recordings that hardly correlate with their source can fall
+  further than with `Split`, one by 23.8 dB from −25.9 dB. What arrives before 128 ms falls by 4.5 dB on
+  the real recordings instead of 3.2 dB.
 
 ## Browser demo
 

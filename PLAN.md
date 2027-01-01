@@ -36,6 +36,11 @@ its layer to it.
       which is about 90 % of the time. `SplitRoom` takes an estimate that exists; the
       obstacle is that every split gets a worker of its own, so the estimate has to
       leave the worker and come back.
+- [ ] 3.6 `web` — Offer `Options.Subtract` (docs/decisions.md 4.6) for files with two
+      channels: off at first, and without effect where there is no room estimate, which the
+      page should say. Measure time and memory in the browser first: natively three minutes
+      take 30 s instead of 18 s. `Direct * IR[0]` can then be quieter than the recording, which
+      the page plays and plots.
 
 ## Parametric layer and scorer (§5.1)
 
@@ -92,20 +97,6 @@ its layer to it.
 - [ ] 4.5 `informed` — Public informed mode: the user supplies the dry signal,
       and 4.4 (b) returns the IR. The practical upper bound of the blind layers.
       **Refs:** Lee 2025 (AnyRIR).
-- [ ] 4.6 `deconvolve` — `wpe.Subtract` as an option of `Split`, off by default, for
-      recordings with two or more channels and a room estimate; without an estimate the
-      recording stays as it is, because `Subtract` harms dry tonal ones. Compare it alone
-      and followed by the suppression of `dereverb`, whose room is then no longer the one
-      that was estimated.
-      The evidence so far (docs/decisions.md 4.2) is 10 synthetic recordings in two rooms,
-      where `Split` is ahead, and 40 real ones, where `Subtract` is. Settings are chosen on
-      the development set; real recordings only score.
-      **Done when:** it is scored next to `Split` on more stereo rooms than the two of
-      `Grid` and on the binaural recordings of DIFFRIR (8.2 a), with the numbers of `Split`
-      without the option unchanged. The stereo rooms exist: `stereoRoomSet` in `bench` plays
-      any kind of source in 14 of them. No setting is chosen there.
-      Try a frame of 341 ms as well (docs/decisions.md 4.3): it keeps more of held chords at an
-      equal reduction, and reduces half as much.
 
 ## Joint refinement (§5.4)
 
@@ -173,7 +164,9 @@ its layer to it.
       **Reuse:** `github.com/cwbudde/wav` for WAV input, as the siblings do;
       `internal/wavfile` for output.
 - [ ] 8.2 `bench` — Real-data runs on the corpus of `cmd/corpus`, skipped when it is
-      absent: (a) DIFFRIR triplets, scored against the measured IR; (b) Arni IRs
+      absent: (a) DIFFRIR triplets, scored against the measured IR; `readDiffrir` in
+      `bench` reads the 40 binaural ones and `TestSplitSubtractReal` scores `ŝ` there, so what is
+      left are the mono ones and `ĥ`; (b) Arni IRs
       convolved with OpenAIR and EGFxSet dry signals, for `T60` tracking over
       0.44–1.21 s; (c) EGFxSet reverb pairs, where no IR exists and only the
       re-synthesis error counts; (d) an ACE-style protocol for `T60`/`DRR`.
