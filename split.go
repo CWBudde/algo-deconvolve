@@ -49,8 +49,8 @@ type Options struct {
 	// It changes Result.Direct alone. It has no effect, and is no error, with one channel,
 	// without a room estimate and with Dry. The Amount of Dereverb multiplies the one given
 	// here. An option that is out of range for two channels at the sample rate of the
-	// recording is an error (wpe.ErrOption) also where the stage has no effect. The default
-	// frame is one above 384 kHz; set a shorter FrameSeconds there.
+	// recording is an error (wpe.ErrOption) also where the stage has no effect. Above
+	// 384 kHz the default frame is out of range; set a shorter FrameSeconds there.
 	Subtract *wpe.SubtractOptions
 	// Seed selects the noise that the impulse response is made of. Equal
 	// input, options and seeds give equal output on one platform. Another seed
