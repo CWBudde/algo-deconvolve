@@ -93,6 +93,12 @@
 // reverberation, on the chords of Grid and on those in the 14 rooms of stereoRooms, a set for methods
 // with two channels that is not part of Grid (docs/decisions.md item 4.3).
 //
+// TestSplitSubtractCriterion scores Split with wpe.Subtract as an option on the same rooms, next to
+// Split without it (docs/decisions.md item 4.6). With ALGO_DECONVOLVE_CALIBRATE=1 it does so
+// for Subtract alone and for the longer frame too, and the other tests of that name run: on held
+// chords, on the two-channel recordings of Grid and of the development set, on dry ones, and
+// on the real binaural recordings of DIFFRIR.
+//
 // Voice is a synthetic voice, a dry source of its own next to those of Dry and
 // not part of DryKinds or Grid (docs/decisions.md item 2.6). TestVoiceCriterion and
 // TestVoiceSpeech check that a dry voice, synthetic or read by a person, does not
