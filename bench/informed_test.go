@@ -26,8 +26,12 @@ import (
 // at least half of them, and the truth is not at the limit of the octave filter. A band without a
 // T60 is an infinite error.
 //
-// All three hold: (a) in 100 of 100 recordings, (b) in 95 and 82 of 100, and (c) by 4.8 dB. Nothing
-// was changed after the first run.
+// All three hold: (a) in 100 of 100 recordings, (b) in 95 and 81 of 100, and (c) by 4.8 dB. Where (b)
+// does not, the source is mostly notes near the microphone: what a very large constant leaves of the
+// response there is little more than the direct path, which is most of it. No setting was changed after
+// the first run, which read 95 and 82. A review later found that the solver took silent frames for
+// loud ones and the whole of a long recording for its noise. A first repair of that read 85 and
+// 76 and was replaced, by a comparison on the development set.
 //
 // A run on all of them takes an hour of processor time. What every run scores was fixed before
 // the first one as well: every seventh recording (informedAlways) for (a) and (c), and every other
@@ -207,8 +211,8 @@ func (p informedPin) near(want informedPin) bool {
 var informedGridPins = map[string]informedPin{
 	"every run":                       {N: 14, Ahead: 14, Robust: 0.02, Other: 1.37, RobustNPM: -25.50, WienerNPM: -22.32, T60: 1.1},
 	"every run, with a room estimate": {N: 12, Ahead: 12, Robust: 0.01, Other: 1.37, RobustNPM: -26.65, WienerNPM: -23.31, T60: 0.9},
-	"all":                             {N: 100, Ahead: 100, Robust: 0.03, Other: 1.52, RobustNPM: -28.64, WienerNPM: -23.83, T60: 0.7},
-	"all, with a room estimate":       {N: 97, Ahead: 97, Robust: 0.02, Other: 1.52, RobustNPM: -28.95, WienerNPM: -23.93, T60: 0.7},
+	"all":                             {N: 100, Ahead: 100, Robust: 0.02, Other: 1.52, RobustNPM: -28.64, WienerNPM: -23.87, T60: 0.8},
+	"all, with a room estimate":       {N: 97, Ahead: 97, Robust: 0.02, Other: 1.52, RobustNPM: -28.95, WienerNPM: -24.03, T60: 0.7},
 }
 
 func TestInformedGrid(t *testing.T) {
@@ -356,10 +360,10 @@ func informedBursts() ([]informedBurstCell, []int) {
 
 // informedBurstPins holds the rows of TestInformedBursts, in which Other is SolverWiener.
 var informedBurstPins = map[string]informedPin{
-	"every run, 10 dB": {N: 7, Ahead: 7, Robust: 0.10, Other: 1.06, RobustNPM: -10.07, WienerNPM: -4.06},
+	"every run, 10 dB": {N: 7, Ahead: 7, Robust: 0.12, Other: 1.06, RobustNPM: -10.07, WienerNPM: -4.06},
 	"every run, 0 dB":  {N: 7, Ahead: 6, Robust: 0.24, Other: 1.54, RobustNPM: -5.03, WienerNPM: -2.38},
-	"all, 10 dB":       {N: 100, Ahead: 95, Robust: 0.07, Other: 1.51, RobustNPM: -10.95, WienerNPM: -5.16},
-	"all, 0 dB":        {N: 100, Ahead: 82, Robust: 0.13, Other: 2.91, RobustNPM: -5.47, WienerNPM: -3.01},
+	"all, 10 dB":       {N: 100, Ahead: 95, Robust: 0.07, Other: 1.51, RobustNPM: -10.86, WienerNPM: -5.16},
+	"all, 0 dB":        {N: 100, Ahead: 81, Robust: 0.14, Other: 2.91, RobustNPM: -5.52, WienerNPM: -3.02},
 }
 
 func TestInformedBursts(t *testing.T) {

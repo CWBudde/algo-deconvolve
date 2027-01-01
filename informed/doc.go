@@ -53,7 +53,8 @@
 //   - Their threshold is the standard deviation of the background noise. Here it has a second part
 //     that grows with the level that the dry signal is predicted to have at a time and frequency,
 //     since the error of the response is heard there. That part, as a power, falls at least 33-fold
-//     from pass to pass. Without it the error of the start is taken for other sounds, and the search stalls.
+//     from pass to pass. Without it the error of the start is taken for other sounds, and the
+//     search stalls.
 //   - A frequency counts by the variance that what is left of its residual has as a noise, and the
 //     search ends after 60 steps in each pass, which is what keeps the noise out of the response
 //     where the dry signal is weak. They weight by the residual alone and go on until the search
@@ -68,23 +69,24 @@
 // # Results
 //
 // The numbers are medians over the 100 recordings of bench.Grid of a sparse source (clicks, chirps,
-// notes) in a synthetic tail or room at an SNR of 30 dB or more, 13 s each, in the band that the
-// source excites. NPM is the misalignment of the waveform, and "early" the spectral distance of the
+// notes) in a synthetic tail or room at an SNR of 30 dB or more, 10 to 14 s each, in the band that
+// the source excites. NPM is the misalignment of the waveform, and "early" the spectral distance of the
 // first 50 ms in octaves (TestInformedGrid, TestInformedBursts):
 //
 //	                                          NPM         early     T60 error
-//	SolverRobust                              −28.6 dB    0.03 dB   0.7 %
-//	SolverWiener                              −23.8 dB    0.03 dB   1.3 %
+//	SolverRobust                              −28.6 dB    0.02 dB   0.8 %
+//	SolverWiener                              −23.9 dB    0.03 dB   1.3 %
 //	deconvolve.Split, which is blind          −0.4 dB     1.5 dB    9 %
-//	with other sounds 10 dB below, robust     −11.0 dB    0.07 dB
+//	with other sounds 10 dB below, robust     −10.9 dB    0.07 dB
 //	the same, best Wiener filter (0.1)        −5.2 dB     1.5 dB
-//	with other sounds as loud, robust         −5.5 dB     0.13 dB
+//	with other sounds as loud, robust         −5.5 dB     0.14 dB
 //	the same, best Wiener filter (1)          −3.0 dB     2.9 dB
 //
 // The other sounds are bursts of noise, or a voice in a room of its own, in about a sixth of the
 // time. With them most decay times cannot be measured, and the noise stays in the response. In the
-// ten recordings with two channels the delay between them is right to the sample. Sustained chords excite little between
-// their partials: NPM −5.5 dB, early 0.7 dB on 14 recordings of the development set.
+// ten recordings with two channels the delay between them is right to the sample. Sustained chords
+// excite little between their partials: NPM −5.5 dB, early 0.7 dB on 14 recordings of the
+// development set.
 //
 // On 40 real recordings of music, binaural, from a loudspeaker in four rooms (DIFFRIR), the dry
 // signal through the response explains 98.9 % of the recording, and through the response measured
@@ -97,10 +99,10 @@
 // the development set of bench it reads 0.999 and more, and with the dry signal of another
 // recording 0.03 to 0.24, because 2.5 s of response fit a part of anything. The shorter the
 // recording against Options.LengthSeconds, the less this says: a dry signal that does not belong to
-// it reads 0.3 with 5 s, and about 0.6 with 1 to 3 s. Other sounds lower it by
-// their share of the energy: to 0.91 if they are 10 dB below the recording and to about 0.53 if they
-// are as loud. So does a dry file that starts late or ends early: 0.69 to 0.81 with a fifth to
-// two fifths of it missing.
+// it reads 0.3 with 5 s, and about 0.6 with 1 to 3 s. Other sounds lower it by their share of the
+// energy: to 0.91 if they are 10 dB below the recording and to about 0.53 if they are as loud. So
+// does a dry file that starts late or ends early: 0.69 to 0.81 with a fifth to two fifths of it
+// missing.
 //
 // # Limits
 //
@@ -119,7 +121,7 @@
 //   - The direct path of a loudspeaker has several peaks, and PreDelay names the first that reaches
 //     half of the largest. On DIFFRIR that is mostly 6 samples before the largest.
 //   - Where the dry signal ends abruptly inside of the hearing range, as behind the lowpass of a codec,
-//     the level of the direct path reads up to 0.7 dB low, and so the response as much too loud.
+//     the level of the direct path reads up to 1 dB low, and so the response as much too loud.
 //   - A reflection that is stronger than twice the direct path is taken for it.
 //   - A dry signal that repeats itself within the length of the response, such as a regular click,
 //     leaves open which part of the response belongs to which repetition.

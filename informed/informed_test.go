@@ -529,7 +529,7 @@ func TestEstimateBand(t *testing.T) {
 	t.Logf("filled: level %.3f, in the band %+.2f dB, above it %+.2f dB", filled.Level, over(filled, 400, 1800), over(filled, 3000, 7000))
 	t.Logf("empty: level %.3f, in the band %+.2f dB, above it %+.2f dB", empty.Level, over(empty, 400, 1800), over(empty, 3000, 7000))
 
-	// The level reads up to 8 % low, because the dry signal ends at 2 kHz and the band at 2.2 kHz.
+	// The level reads some 10 % low, because the dry signal ends at 2 kHz and the band at 2.2 kHz.
 	// The direct path takes a part of the band that the dry signal excites, and that is how much
 	// louder the response is without the rest.
 	if !(math.Abs(filled.Level-1) <= 0.15) || !(math.Abs(over(filled, 400, 1800)) <= 1.5) || !(math.Abs(over(filled, 3000, 7000)) <= 3) {
