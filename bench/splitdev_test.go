@@ -68,6 +68,12 @@ type developmentSet struct {
 func splitDevelopmentSet(t *testing.T) developmentSet {
 	t.Helper()
 
+	return splitDevelopmentSources().render(t)
+}
+
+// splitDevelopmentSources returns splitDevelopmentSet without its responses, which takes no
+// time. The recordings without a room need no more.
+func splitDevelopmentSources() developmentSet {
 	set := developmentSet{conditions: drrDevelopment()}
 	kinds := append(sparseKinds(), drrGated, DrySustained)
 	snrs := []float64{40, 30, 60, 35}
@@ -84,7 +90,7 @@ func splitDevelopmentSet(t *testing.T) developmentSet {
 		}
 	}
 
-	return set.render(t)
+	return set
 }
 
 // render returns the set with its responses. The recordings are made one by one, by
