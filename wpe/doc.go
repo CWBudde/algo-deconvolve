@@ -146,7 +146,8 @@
 // distance, meets every chord of a steady rhythm at the same place, and the result is worse than
 // without a model in all six recordings of 40 and 60 s tried (TestModelLongRecording). In a minute of
 // chords 60 components lost 3 to 4 dB to the default without a model at the same reduction, and
-// 240 were 0.4 to 1.3 dB ahead of it. The time grows with the product of length and components,
+// 240 were 0.4 to 1.3 dB ahead of it. From 200 s on the limit of 1000 leaves fewer than 5 per
+// second; 1.5 per second were about as good as no model on 40 s. The time grows with the product of length and components,
 // so a whole piece takes long: see the section on the cost.
 //
 // It deviates from the paper in these points:

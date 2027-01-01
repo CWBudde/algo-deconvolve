@@ -11,7 +11,7 @@ import (
 
 // withoutModelHashes holds, per platform, the SHA-256 of what TestSubtractWithoutModel makes,
 // as computed on d63b50c, the commit before the source model. The last bits differ between
-// platforms, so it is pinned only where it was measured.
+// platforms and with the race detector, so it is pinned only where it was measured.
 var withoutModelHashes = map[string]string{
 	"darwin/arm64": "12bf1ea1c9da368b747b37a5a963a9a5d1ccd961b53be3d7543953baa212bf6b",
 }
@@ -46,8 +46,8 @@ func TestSubtractWithoutModel(t *testing.T) {
 	t.Logf("SHA-256 on %s: %s", platform, got)
 
 	want, ok := withoutModelHashes[platform]
-	if !ok {
-		t.Skipf("no hash on record for %s", platform)
+	if !ok || raceDetector {
+		t.Skipf("no hash on record for %s, race detector %t", platform, raceDetector)
 	}
 
 	if got != want {

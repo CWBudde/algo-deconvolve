@@ -64,7 +64,8 @@ type SubtractOptions struct {
 	// number of channels, and equations that would need more than 1 GiB are out of
 	// range. Zero selects DefaultSubtractFilterSeconds, or the longest filter below it
 	// that is in range for the frame, the number of channels and the sample rate. One
-	// coefficient per channel is in range for up to 90 channels at 48 kHz.
+	// coefficient per channel is in range for up to 90 channels at 48 kHz, and for 63 with
+	// the default frame of Components.
 	FilterSeconds float64
 	// LowFilterSeconds takes the place of FilterSeconds below LowHz. A shorter filter
 	// there is one way to keep more of low notes that are held
@@ -86,8 +87,9 @@ type SubtractOptions struct {
 	// whole recording (Jukić, Mohammadiha et al. 2015). 0 is no model. It is meant for held
 	// chords in a room, does harm where there is none, and gains little over the same
 	// frame without it: read the section on the source model in the package comment first. 60
-	// was chosen on recordings of 12 s. Take some 5 per second of the recording: with one per
-	// second it does more harm than no model. A source that so few spectra do not describe
+	// was chosen on recordings of 12 s. Take some 5 per second of the recording, which reaches
+	// 1000 at 200 s: with one per second it does more harm than no model, and with 1.5 it
+	// was about as good. A source that so few spectra do not describe
 	// loses more of itself.
 	//
 	// The model takes most of the time of Subtract, and it needs memory that
@@ -263,7 +265,7 @@ func Subtract(channels [][]float64, sampleRate int, opts SubtractOptions) ([][]f
 
 	// Here and not in resolve, because it depends on the length of the recording.
 	if values := modelValues(s.source.components, count, s.bins); s.source.components > 0 && values > maxModelValues {
-		return nil, fmt.Errorf("%w: a source model of %d frames of %d bins needs %.1f GiB, more than 2", ErrOption, count, s.bins, values/(1<<27))
+		return nil, fmt.Errorf("%w: a source model of %d frames of %d bins needs %.2f GiB, more than 2", ErrOption, count, s.bins, values/(1<<27))
 	}
 
 	if s.amount == 0 || peak == 0 || !s.limit(count) {

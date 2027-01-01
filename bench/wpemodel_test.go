@@ -207,8 +207,8 @@ func modelCellOf(c *Case, name, class string, channels int, curve wpe.SubtractOp
 // modelStats summarises a setting over a group of cells.
 type modelStats struct {
 	N, Better, Beyond int
-	// Advantage, Loss and Late are medians in dB, PlainLoss and PlainLate those of the default
-	// without a model. Least is the smallest advantage.
+	// Advantage, Loss and Late are medians in dB, PlainLoss and PlainLate those of
+	// modelCell.Plain. Least is the smallest advantage.
 	Advantage, Loss, Late, PlainLoss, PlainLate, Least float64
 }
 
@@ -247,7 +247,7 @@ func summariseModel(cells []modelCell, variant int, sel func(modelCell) bool) mo
 // modelRow logs a row and compares it with its pin.
 func modelRow(t *testing.T, pins map[string]modelStats, name string, s modelStats) modelStats {
 	t.Helper()
-	t.Logf("%-46s n %2d, better %2d, beyond the curve %d | advantage %+.2f dB, least %+.2f | source %+.2f dB, late %+.2f dB | default without a model: source %+.2f dB, late %+.2f dB",
+	t.Logf("%-46s n %2d, better %2d, beyond the curve %d | advantage %+.2f dB, least %+.2f | source %+.2f dB, late %+.2f dB | shape 0.25 on the curve: source %+.2f dB, late %+.2f dB",
 		name, s.N, s.Better, s.Beyond, s.Advantage, s.Least, s.Loss, s.Late, s.PlainLoss, s.PlainLate)
 
 	want, ok := pins[name]

@@ -140,13 +140,22 @@ func TestWPEModelDevelopment(t *testing.T) {
 			name, counts[v], sums[v], one.Advantage, one.Better, one.N, one.Loss, one.Late, two.Advantage, two.Better, two.N, two.Loss, two.Late, dry.Loss)
 	}
 
+	allowed := func(v int) bool { return counts[v] >= counts[0]-4 }
+	largest := math.Inf(-1)
+
+	for v, opts := range settings {
+		if opts.Components > 0 && allowed(v) {
+			largest = max(largest, sums[v])
+		}
+	}
+
+	if !allowed(1) || sums[1] < largest-0.1 {
+		t.Errorf("the chosen setting improves %d recordings, the default without a model %d; its sum is %+.3f dB, the largest %+.3f", counts[1], counts[0], sums[1], largest)
+	}
+
 	// The model is the slower, the more components it has.
 	for v, opts := range settings {
-		switch allowed := counts[v] >= counts[0]-4; {
-		case v == 1 && !allowed:
-			t.Errorf("the chosen setting improves %d recordings, the default without a model %d", counts[v], counts[0])
-		case !allowed || opts.Components == 0:
-		case sums[v] > sums[1]+0.1, sums[v] >= sums[1]-0.1 && opts.Components < settings[1].Components:
+		if opts.Components > 0 && opts.Components < settings[1].Components && allowed(v) && sums[v] >= largest-0.1 {
 			t.Errorf("the rule prefers %s to the chosen setting", variants[v-1].name)
 		}
 	}
