@@ -16,9 +16,9 @@ const (
 	// alignLimit is the largest magnitude of a bin of a frame of the recording that the filter
 	// hears, over the usual one at its frequency.
 	alignLimit = 2.0
-	// channelSeconds is the largest delay between the direct paths of the two channels, as sound
-	// travels some 7 m.
-	channelSeconds = 0.02
+	// channelSeconds is the largest delay between the direct paths of the two channels, in which
+	// sound travels some 34 m.
+	channelSeconds = 0.1
 	// leadSeconds is the time before the earliest direct path at which the response starts.
 	leadSeconds = 0.005
 	// arrivalSeconds is how far before the largest sample of the rough response the direct path

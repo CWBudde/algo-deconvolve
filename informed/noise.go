@@ -18,8 +18,10 @@ const (
 	smoothWidth, smoothShare = 4, 1.0 / 12
 	// playedWidth is the half-width in bins of the mean over the prediction of a frame.
 	playedWidth = 2
-	// loudShare is the share of the frames that count as loud.
-	loudShare = 0.25
+	// loudShare is the largest share of the frames that count as loud at a frequency, and
+	// loudEnergy the share of the energy there beyond which no more frames do: a dry signal can
+	// be silent for most of a recording.
+	loudShare, loudEnergy = 0.25, 0.99
 	// minWhole is the least share of bins within the limit that is assumed for the variance.
 	minWhole = 0.05
 	// maxLevelFrames bounds the number of frames that the levels are taken from.
@@ -137,7 +139,7 @@ type levels struct{ noise, share curve }
 // readLevels returns the levels of a residual, and its power per sample in the loud frames of
 // played. All three are medians over the frames, as those of a Gaussian noise, so that what sounds
 // for less than about half of the time hardly changes them: the noise over all frames, the other
-// two over the loudShare of them in which played is loudest at the frequency.
+// two over those in which played is loud at the frequency (loudest).
 func (f *frames) readLevels(rest, played []float64) (levels, curve, error) {
 	bins := len(f.bins)
 	residual, power2 := make([][]float64, bins), make([][]float64, bins)
@@ -157,9 +159,7 @@ func (f *frames) readLevels(rest, played []float64) (levels, curve, error) {
 	l, loud := levels{noise: make(curve, bins), share: make(curve, bins)}, make(curve, bins)
 
 	for k := range bins {
-		order := slices.Clone(power2[k])
-		slices.Sort(order)
-		least := order[int(float64(len(order))*(1-loudShare))]
+		least := loudest(power2[k])
 
 		var values, ratios []float64
 
@@ -182,6 +182,30 @@ func (f *frames) readLevels(rest, played []float64) (levels, curve, error) {
 	l.noise, l.share = l.noise.smooth(), l.share.smooth()
 
 	return l, loud.smooth(), nil
+}
+
+// loudest returns the power from which on a frame counts as loud among those with the powers p:
+// that of the last of the loudest frames that together hold loudEnergy, or are loudShare of all if
+// that is fewer.
+func loudest(p []float64) float64 {
+	order, whole := slices.Clone(p), 0.0
+	slices.Sort(order)
+
+	for _, v := range order {
+		whole += v
+	}
+
+	least := int(float64(len(order)) * (1 - loudShare))
+	sum := 0.0
+
+	for i := len(order) - 1; i > least; i-- {
+		sum += order[i]
+		if sum >= loudEnergy*whole {
+			return order[i]
+		}
+	}
+
+	return order[least]
 }
 
 // exponentialMean returns the mean of the exponential distribution with the median of v, which
@@ -216,9 +240,10 @@ func (c curve) smooth() curve {
 
 // clip limits every bin of every frame of rest to limit times the magnitude that l expects, and
 // returns what is left: the derivative ψ of the Huber loss of the frames with respect to rest.
-// variance is the power per sample of the stationary noise that would leave a response of the same
-// error: E|ψ|²/E ψ', the variance of an M-estimator but for its second factor 1/E ψ', which the
-// equations bring along, with the frames weighted by the power of played.
+// variance is about the power per sample of the stationary noise that would leave a response of the
+// same error: E|ψ|²/E ψ', the variance of an M-estimator but for its second factor 1/E ψ', which the
+// equations bring along, with the frames weighted by the power of played. E ψ' is taken as the
+// share of the bins within the limit.
 func (f *frames) clip(rest, played []float64, l levels, limit float64) (out []float64, variance curve, err error) {
 	out, variance = make([]float64, len(rest)), make(curve, len(f.bins))
 	whole, weight := make([]float64, len(f.bins)), make([]float64, len(f.bins))

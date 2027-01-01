@@ -238,12 +238,10 @@ func spread(v []float64) bool {
 	return last >= 0
 }
 
-// finish returns the response over reference, the level of the direct path of channel 0, with
-// what the options ask for: the tail below the noise, and the frequencies that the dry signal
+// finish returns the response over the level of its direct path, with what the options ask for: the tail below the noise, and the frequencies that the dry signal
 // does not excite, continued by a synthetic decay.
-func (r *response) finish(reference float64, mask []float64, opts Options, seed int64) ([]float64, []Decay, error) {
-	vecmath.ScaleBlockInPlace(r.h, 1/reference)
-	r.level /= reference
+func (r *response) finish(mask []float64, opts Options, seed int64) ([]float64, []Decay, error) {
+	vecmath.ScaleBlockInPlace(r.h, 1/r.level)
 
 	centres := synth.Bands(r.sampleRate)
 
@@ -383,8 +381,13 @@ func (r *response) join(tail []float64, decays []Decay, noise, centres []float64
 
 	for k := range rest {
 		sin, cos := math.Sincos(-2 * math.Pi * float64(k) * float64(r.direct) / float64(t.Len()))
-		rest[k] += complex(r.level*(1-share[k])*cos, r.level*(1-share[k])*sin)
+		rest[k] += complex((1-share[k])*cos, (1-share[k])*sin)
 	}
+
+	// Half the sample rate is real. The sine leaves a residue of rounding there, which algo-fft
+	// takes for an error.
+	top := len(rest) - 1
+	rest[top] = complex(real(rest[top]), 0)
 
 	s, err := t.signal(rest)
 	if err != nil {

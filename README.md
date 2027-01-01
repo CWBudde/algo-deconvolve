@@ -120,7 +120,7 @@ early part becomes identifiable from the cross-relation between the channels.
 2. Linear-prediction dereverberation (WPE) and a "pseudo-intrusive" IR.
 3. Joint refinement with a subband decay operator and an NMF source prior.
 4. Stereo refinement of the early reflections from the cross-relation.
-5. An informed mode for the case where the dry signal is known: done, see `informed` above.
+5. An informed mode for the case where the dry signal is known: package `informed`.
 
 Built on [algo-fft](https://github.com/cwbudde/algo-fft),
 [algo-dsp](https://github.com/cwbudde/algo-dsp),

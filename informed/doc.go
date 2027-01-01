@@ -31,7 +31,7 @@
 //     one that leaves the lowest median residual in the frames in which the dry signal is loud.
 //  3. Fit. Five times, the expected level of the residual is read per frequency, what exceeds
 //     Options.Limit times that level is cut off in every bin of every frame, and the response
-//     moves to the regularised least squares of what is left.
+//     moves towards the least squares of what is left.
 //  4. Finish. The direct path is the first peak of the response, in the excited band, that reaches
 //     half of its largest sample. In every octave band the decay time is measured, and the response
 //     continued by a synthetic decay (package synth) from 5 dB above the point on at which it meets
@@ -44,7 +44,7 @@
 //   - They solve a weighted least-squares problem over the whole recording by LSMR for each set of
 //     weights. Here the residual is modified instead of weighted (Huber 1981), so that the matrix
 //     of the least squares is that of the autocorrelation of the dry signal. A step of its search
-//     then costs four transforms of twice the length of the response, however long the
+//     then costs six transforms of twice the length of the response, however long the
 //     recording is, and the recording itself is gone through 5 times instead of some hundred
 //     times.
 //   - The search is L-BFGS (algo-linalg) with the optimal circulant preconditioner of T. Chan
@@ -54,8 +54,10 @@
 //     that grows with the level that the dry signal is predicted to have at a time and frequency,
 //     since the error of the response is heard there. That part, as a power, falls at least 33-fold
 //     from pass to pass. Without it the error of the start is taken for other sounds, and the search stalls.
-//   - The least squares are regularised by the energy that the response should have, against the
-//     variance that what is left of the residual has as a noise. They do not regularise.
+//   - A frequency counts by the variance that what is left of its residual has as a noise, and the
+//     search ends after 60 steps in each pass, which is what keeps the noise out of the response
+//     where the dry signal is weak. They weight by the residual alone and go on until the search
+//     has converged.
 //   - The frames are 43 ms long with a sine window and half a frame of overlap, not 256 samples
 //     without a window, and they start from the Wiener filters above and not from zero.
 //   - Alignment, normalisation, tail and the excited band are not in the paper.
@@ -80,8 +82,8 @@
 //	the same, best Wiener filter (1)          −3.0 dB     2.9 dB
 //
 // The other sounds are bursts of noise, or a voice in a room of its own, in about a sixth of the
-// time. With them most decay times cannot be measured, and the noise stays in the response. In two
-// channels the delay between them is right to the sample. Sustained chords excite little between
+// time. With them most decay times cannot be measured, and the noise stays in the response. In the
+// ten recordings with two channels the delay between them is right to the sample. Sustained chords excite little between
 // their partials: NPM −5.5 dB, early 0.7 dB on 14 recordings of the development set.
 //
 // On 40 real recordings of music, binaural, from a loudspeaker in four rooms (DIFFRIR), the dry
@@ -93,7 +95,9 @@
 //
 // Result.Explained is the share of the recording that the dry signal explains. On 15 recordings of
 // the development set of bench it reads 0.999 and more, and with the dry signal of another
-// recording 0.03 to 0.24, because 2.5 s of response fit a part of anything. Other sounds lower it by
+// recording 0.03 to 0.24, because 2.5 s of response fit a part of anything. The shorter the
+// recording against Options.LengthSeconds, the less this says: a dry signal that does not belong to
+// it reads 0.3 with 5 s, and about 0.6 with 1 to 3 s. Other sounds lower it by
 // their share of the energy: to 0.91 if they are 10 dB below the recording and to about 0.53 if they
 // are as loud. So does a dry file that starts late or ends early: 0.69 to 0.81 with a fifth to
 // two fifths of it missing.
@@ -114,6 +118,8 @@
 //     the response holds the colour of that chain.
 //   - The direct path of a loudspeaker has several peaks, and PreDelay names the first that reaches
 //     half of the largest. On DIFFRIR that is mostly 6 samples before the largest.
+//   - Where the dry signal ends abruptly inside of the hearing range, as behind the lowpass of a codec,
+//     the level of the direct path reads up to 0.7 dB low, and so the response as much too loud.
 //   - A reflection that is stronger than twice the direct path is taken for it.
 //   - A dry signal that repeats itself within the length of the response, such as a regular click,
 //     leaves open which part of the response belongs to which repetition.

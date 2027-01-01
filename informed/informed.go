@@ -95,8 +95,7 @@ type Options struct {
 	// selects DefaultMaxOffsetSeconds.
 	MaxOffsetSeconds float64
 	// NoTail leaves the response as it was fitted below the point where its decay meets the
-	// noise, instead of continuing it by a synthetic decay (see Decay). The response is then
-	// LengthSeconds long, unless what NoFill turns off is longer.
+	// noise, instead of continuing it by a synthetic decay (see Decay).
 	NoTail bool
 	// NoFill leaves out of the response what the dry signal does not excite (Result.Band),
 	// instead of continuing the direct path and the decay there. IR is then limited to that band.
@@ -176,8 +175,9 @@ type Result struct {
 	// of the estimate, and what arrives before the sound that was taken for the direct path.
 	IR [][]float64
 	// PreDelay is the sample of the direct path in each channel of IR: the first peak that
-	// reaches half the largest sample, in the excited band. In the earlier channel it is 5 ms.
-	// It is not the travel time to the microphone. Offset+PreDelay[c] is the delay of the direct
+	// reaches half the largest sample, in the excited band. In the earlier channel it is 5 ms
+	// as a rule. It is not the travel time to the microphone. The direct paths of the two channels
+	// can be up to 0.1 s apart. Offset+PreDelay[c] is the delay of the direct
 	// sound in channel c of the recording against the dry signal.
 	PreDelay []int
 	// Level is the level of the dry signal in the recording, by its direct path in channel 0. It
@@ -191,11 +191,13 @@ type Result struct {
 	// defines it: those within 30 dB of its loudest one, smoothed in third octaves. Outside of it
 	// IR is not measured but continued, or empty with Options.NoFill.
 	Band metrics.Band
-	// Explained is the share of the energy of each channel of the recording that the dry signal
-	// through the fitted response explains, before any of it is replaced. It is 1 for a recording
-	// that holds nothing else, and can be negative. A dry signal that does not belong to the
-	// recording reads below 0.25 in the tests, and one that does above 0.4 even if something
-	// else in the recording is as loud. The package comment has the numbers.
+	// Explained is the share of the energy of each channel of the recording, from the start of the
+	// dry signal to LengthSeconds after its end, that the dry signal through the fitted response
+	// explains, before any of it is replaced. It is 1 for a recording
+	// that holds nothing else, and can be negative. It tells a dry signal that does not belong to
+	// the recording only if the recording is several times as long as the response: with 13 s and
+	// the default of 2.5 s such a signal reads below 0.25, and with 3 s up to 0.65. The package
+	// comment has more numbers.
 	Explained []float64
 	// Decays holds the decay per channel and octave band, low to high.
 	Decays [][]Decay
@@ -245,11 +247,16 @@ func Estimate(recording [][]float64, dry []float64, sampleRate int, opts Options
 // estimate fills in the result from input that was checked.
 func (res *Result) estimate(recording [][]float64, dry []float64, opts Options) error {
 	// Powers of two, so that the level of a signal changes no bit of the response.
-	s, dryScale := scaled([][]float64{dry})
-	y, scale := scaled(recording)
+	s, dryScale := scaled(dry)
+	y, scales := make([][]float64, len(recording)), make([]int, len(recording))
+
+	for c, x := range recording {
+		y[c], scales[c] = scaled(x)
+	}
+
 	fs := float64(res.SampleRate)
 
-	arrivals, err := align(y, s[0], res.Band, res.SampleRate, int(math.Round(opts.MaxOffsetSeconds*fs)))
+	arrivals, err := align(y, s, res.Band, res.SampleRate, int(math.Round(opts.MaxOffsetSeconds*fs)))
 	if err != nil {
 		return err
 	}
@@ -263,17 +270,32 @@ func (res *Result) estimate(recording [][]float64, dry []float64, opts Options) 
 	length := min(int(math.Round(opts.LengthSeconds*fs)), len(y[0]))
 	res.Offset = first - lead
 
-	responses, mask, err := res.fit(y, s[0], lead, length, last-first+2*lead+1, opts)
+	// What the recording holds before the dry signal starts and after its reverberation has gone
+	// says nothing about the response.
+	from, to := max(0, res.Offset), min(len(y[0]), res.Offset+len(dry)+length)
+	if to <= from {
+		return ErrNoResponse
+	}
+
+	for c := range y {
+		y[c] = y[c][from:to]
+		if energy(y[c]) == 0 {
+			return ErrNoResponse
+		}
+	}
+
+	responses, mask, err := res.fit(y, s, res.Offset-from, lead, length, last-first+2*lead+1, opts)
 	if err != nil {
 		return err
 	}
 
-	reference, early := responses[0].level, responses[0].direct
-	if reference == 0 || math.IsNaN(reference) || math.IsInf(reference, 0) {
-		return ErrNoResponse
-	}
+	early := responses[0].direct
 
 	for _, r := range responses {
+		if r.level == 0 || math.IsNaN(r.level) || math.IsInf(r.level, 0) {
+			return ErrNoResponse
+		}
+
 		early = min(early, r.direct)
 	}
 
@@ -284,24 +306,28 @@ func (res *Result) estimate(recording [][]float64, dry []float64, opts Options) 
 	for c, r := range responses {
 		r.h, r.direct = r.h[early:], r.direct-early
 
-		h, decays, err := r.finish(reference, mask, opts, 2*opts.Seed+int64(c))
+		h, decays, err := r.finish(mask, opts, 2*opts.Seed+int64(c))
 		if err != nil {
 			return err
 		}
+
+		// Channel 1 at its level over that of channel 0.
+		vecmath.ScaleBlockInPlace(h, math.Ldexp(r.level/responses[0].level, scales[c]-scales[0]))
 
 		res.IR, res.PreDelay, res.Decays = append(res.IR, h), append(res.PreDelay, r.direct), append(res.Decays, decays)
 	}
 
 	res.normalise()
-	res.Level *= math.Ldexp(reference, scale-dryScale)
+	res.Level *= math.Ldexp(responses[0].level, scales[0]-dryScale)
 
 	return nil
 }
 
 // fit returns the fitted response of every channel, whose direct path lies among the first search
-// samples, and the weights of the excited band that it is limited to.
-func (res *Result) fit(y [][]float64, s []float64, lead, length, search int, opts Options) ([]*response, []float64, error) {
-	p, err := newProblem(s, res.Offset, lead, length, len(y[0]), res.SampleRate)
+// samples, and the weights of the excited band that it is limited to. Its sample 0 brings sample 0
+// of s to sample lag of y.
+func (res *Result) fit(y [][]float64, s []float64, lag, lead, length, search int, opts Options) ([]*response, []float64, error) {
+	p, err := newProblem(s, lag, lead, length, len(y[0]), res.SampleRate)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -426,20 +452,12 @@ func check(recording [][]float64, dry []float64, sampleRate int) error {
 
 // scaled returns x over the power of two that brings its largest sample between 0.5 and 1, and
 // the exponent of that power.
-func scaled(x [][]float64) ([][]float64, int) {
-	peak := 0.0
-	for _, c := range x {
-		peak = math.Max(peak, vecmath.MaxAbs(c))
-	}
+func scaled(x []float64) ([]float64, int) {
+	_, exponent := math.Frexp(vecmath.MaxAbs(x))
+	out := make([]float64, len(x))
 
-	_, exponent := math.Frexp(peak)
-	out := make([][]float64, len(x))
-
-	for c := range x {
-		out[c] = make([]float64, len(x[c]))
-		for i, v := range x[c] {
-			out[c][i] = math.Ldexp(v, -exponent)
-		}
+	for i, v := range x {
+		out[i] = math.Ldexp(v, -exponent)
 	}
 
 	return out, exponent

@@ -288,8 +288,8 @@ func (p *problem) start(y []float64) ([]float64, error) {
 }
 
 // robust minimises the Huber loss of the frames of the residual, over the level that is expected at
-// a frequency, plus the energy of h over its expected energy. limit is the threshold of the loss
-// over the expected level.
+// a frequency, plus a small share of the energy of h. limit is the threshold of the loss over the
+// expected level.
 //
 // Every pass reads the levels anew and then replaces h by the minimum of a quadratic function that
 // touches the loss at h and lies above it everywhere: the least squares for the recording without
@@ -306,6 +306,11 @@ func (p *problem) robust(y []float64, limit float64) (fit, error) {
 		gain  = make(curve, len(p.frames.bins))
 		least = minNoise * energy(y) / float64(len(y))
 		// The energy that the response has by the levels of the two signals is energy(y)/p.energy.
+		// Least squares for a noise and a response as expected would take one over its power per
+		// sample as the ridge, which is p.length times as much. That holds the response down in the
+		// first passes, in which other sounds still count, and the falling limit then keeps it there.
+		// This one only keeps the equations regular. What bounds the noise in the response at
+		// frequencies at which the dry signal is weak is the number of iterations.
 		ridge = p.energy / energy(y)
 	)
 
@@ -436,7 +441,9 @@ func (p *problem) quadratic(gain curve, ridge float64) (*quadratic, error) {
 	return q, nil
 }
 
-// known returns the share of the response that the data determine over the frequency.
+// known returns the share of the response that the data determine over the frequency, as the
+// preconditioner sees the dry signal. Right outside of an edge at which the dry signal ends abruptly
+// it is too high, because the lags of the response do not resolve the edge better.
 func (q *quadratic) known() curve {
 	out := make(curve, len(q.half))
 	for k, v := range q.half {
