@@ -25,6 +25,11 @@
 // estimated, package dereverb leaves dry recordings alone and does more for impulses and
 // chirps.
 //
+// deconvolve.Split runs Subtract before dereverb if Options.Subtract asks for it, for two
+// channels with a room estimate. In 14 synthetic rooms the two together gain 3.2 dB in the median,
+// where Subtract alone gains 1.9 dB and dereverb alone 1.2 dB (TestSplitSubtractCriterion). The
+// package comment of deconvolve says what that costs. Split does not use Suppress.
+//
 // # Subtract: the weighted prediction error method
 //
 // With X_c(ℓ) a bin of frame ℓ in channel c, the prediction of every channel is made from
