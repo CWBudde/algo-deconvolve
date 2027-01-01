@@ -285,8 +285,8 @@ var sustainPins = map[string]Sustain{
 // 3.4 dB, so it hardly tells one from the other. Shape 0 does less of both, shape 1 more
 // of both: 7.7 and 12 dB. Suppress takes 5.3 and 5.9 dB. A second channel is what makes a
 // difference: in the two rooms that have one, the loss grows from 2.6 to 3.6 dB and the
-// reduction of the late reverberation from 3.8 to 12.7 dB. PLAN.md item 4.3 is to lose less
-// at an equal reduction.
+// reduction of the late reverberation from 3.8 to 12.7 dB. TestWPELongFrame compares
+// settings at an equal reduction.
 func TestWPESustain(t *testing.T) {
 	t.Parallel()
 
