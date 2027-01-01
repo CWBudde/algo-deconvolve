@@ -89,6 +89,10 @@
 // TestWPESustain measures with MeasureSustain what held chords lose of the source and of
 // their late reverberation, and
 // TestWPESubtractDevelopment compares its settings on the development set.
+// TestWPEModelTarget scores its source model (PLAN.md item 4.3) by what it keeps of held
+// chords at an equal reduction, on Grid and on the 14 stereo rooms of stereoRooms, a set for
+// methods with two channels that is not part of Grid, and TestWPEModelDevelopment compares the
+// settings of the model.
 //
 // Voice is a synthetic voice, a dry source of its own next to those of Dry and
 // not part of DryKinds or Grid (docs/decisions.md item 2.6). TestVoiceCriterion and

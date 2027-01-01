@@ -165,6 +165,39 @@ func TestModelKeepsChords(t *testing.T) {
 	}
 }
 
+// TestModelLongRecording pins that the number of components has to grow with the recording: 60
+// were chosen on 12 s. One per second, here 40 in 40 s of chords that change every second, start
+// from one frame per chord, and take 4.3 dB more of the chords than four per second while they
+// reduce the late reverberation by 11 dB less. Without a model shape 0.6 does better on both
+// counts.
+func TestModelLongRecording(t *testing.T) {
+	t.Parallel()
+
+	type result struct{ source, late float64 }
+
+	r := inRoom(t, chords(40, 2), 1, 1)
+	run := func(o SubtractOptions, want result) result {
+		source, late := r.measure(t, subtract(t, r.channels, o)[0])
+		t.Logf("%d components: source %+.2f dB, late reverberation %+.2f dB", o.Components, source, late)
+
+		if math.Abs(source-want.source) > 0.3 || math.Abs(late-want.late) > 1 {
+			t.Errorf("%d components: measured %+.2f and %+.2f dB", o.Components, want.source, want.late)
+		}
+
+		return result{source, late}
+	}
+
+	plain := run(SubtractOptions{}.shaped(0.6), result{-9.65, -21.21})
+	few := run(SubtractOptions{Components: 40}, result{-13.82, -18.14})
+	many := run(SubtractOptions{Components: 160}, result{-9.54, -29.35})
+
+	for name, other := range map[string]result{"160 components": many, "no model": plain} {
+		if !(other.source > few.source+3 && other.late < few.late-2) {
+			t.Errorf("40 components are not worse than %s", name)
+		}
+	}
+}
+
 // TestModelHeldTone: a tone that lasts until the recording ends is removed down to the noise
 // with the model as without it, and one that is followed by a pause is kept by both.
 func TestModelHeldTone(t *testing.T) {
@@ -330,9 +363,21 @@ func TestLowRank(t *testing.T) {
 		}
 	}
 
+	// A bin that is silent in the frame that the dictionary starts from is modelled as well.
+	late := [][]float64{{1, 2}, {1, 0}, {1, 2}}
+
+	err := lowRank{1}.fit(late)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if late[0][1] < 1e-3 {
+		t.Errorf("a bin that is silent in the first frame has a variance of %g", late[0][1])
+	}
+
 	silence := [][]float64{make([]float64, 5), make([]float64, 5), make([]float64, 5)}
 
-	err := lowRank{2}.fit(silence)
+	err = lowRank{2}.fit(silence)
 	if err != nil {
 		t.Fatal(err)
 	}

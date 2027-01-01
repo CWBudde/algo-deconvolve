@@ -9,7 +9,28 @@ import (
 	"github.com/cwbudde/algo-deconvolve/wpe"
 )
 
-// @@HEAD@@
+// This file scores the source model of wpe.Subtract (SubtractOptions.Components, PLAN.md item
+// 4.3) by what it keeps of sustained chords at an equal reduction of the late reverberation.
+//
+// The target, decided on 2026-12-31 before the first run: the median advantage
+// (sustainCurve.advantage) is above 0 dB (a) with channel 0 alone over the 22 sustained
+// chords of Grid that have a room or a tail, and (b) with both channels over the chords in
+// stereoRooms. The curve to compare with is that of wpe.Subtract without a model, with its
+// default options and every shape.
+//
+// It is held, with +0.38 dB, 13 of 22 better, and +1.48 dB, 17 of 19 better. No recording
+// lies beyond its curve. Part (a) holds because of the rooms: there it is +1.22 dB and 8 of 9,
+// while the 13 synthetic tails lose 0.24 dB in the median, 8 of them, and up to 3.1 dB at an
+// SNR of 20 dB.
+//
+// The advantage is not that of the model alone. Its default frame is twice as long as that
+// without a model, and the frame alone keeps more of held chords: +0.14 dB in (a) and
+// +0.48 dB in (b) at shape 0.25, where it also reduces less. Against the curve at that same
+// frame the model has +0.16 dB in (a), 13 of 22 better, and +0.48 dB in (b), 18 of 19
+// (TestWPEModelReport).
+//
+// The settings were chosen on the development set (TestWPEModelDevelopment). These
+// recordings were run once with the model after that, and nothing was changed since.
 
 // modelOptions are the options that switch the source model on, with the number of components
 // that TestWPEModelDevelopment chooses, and frameOptions those of its frame and shape without
@@ -312,7 +333,16 @@ func modelStereoCells(t *testing.T, channels int, curve wpe.SubtractOptions, set
 }
 
 // modelTargetPins holds the rows of TestWPEModelTarget.
-var modelTargetPins = map[string]modelStats{}
+var modelTargetPins = map[string]modelStats{
+	"tails, one channel, model":                   {N: 13, Better: 5, Beyond: 0, Advantage: -0.24, Least: -3.11, Loss: -2.87, Late: -6.10, PlainLoss: -2.31, PlainLate: -4.83},
+	"rooms, one channel, model":                   {N: 9, Better: 8, Beyond: 0, Advantage: 1.22, Least: -0.70, Loss: -1.92, Late: -3.66, PlainLoss: -2.96, PlainLate: -3.44},
+	"(a) Grid, one channel, model":                {N: 22, Better: 13, Beyond: 0, Advantage: 0.38, Least: -3.11, Loss: -2.18, Late: -4.41, PlainLoss: -2.39, PlainLate: -4.08},
+	"(b) stereo rooms, two channels, model":       {N: 19, Better: 17, Beyond: 0, Advantage: 1.48, Least: -0.21, Loss: -3.43, Late: -8.93, PlainLoss: -5.67, PlainLate: -10.68},
+	"tails, one channel, frame alone":             {N: 13, Better: 10, Beyond: 0, Advantage: 0.12, Least: -0.05, Loss: -0.65, Late: -2.16, PlainLoss: -2.31, PlainLate: -4.83},
+	"rooms, one channel, frame alone":             {N: 9, Better: 6, Beyond: 0, Advantage: 0.41, Least: -0.10, Loss: -0.70, Late: -1.37, PlainLoss: -2.96, PlainLate: -3.44},
+	"(a) Grid, one channel, frame alone":          {N: 22, Better: 16, Beyond: 0, Advantage: 0.14, Least: -0.10, Loss: -0.68, Late: -1.48, PlainLoss: -2.39, PlainLate: -4.08},
+	"(b) stereo rooms, two channels, frame alone": {N: 19, Better: 19, Beyond: 0, Advantage: 0.48, Least: 0.04, Loss: -2.43, Late: -5.54, PlainLoss: -5.67, PlainLate: -10.68},
+}
 
 // TestWPEModelTarget scores the source model by the target at the top of this file and pins
 // the report, next to what the frame of the model does without it.
@@ -353,4 +383,4 @@ func TestWPEModelTarget(t *testing.T) {
 }
 
 // modelDryLoss is the level of the chords without a room after the model, in dB.
-const modelDryLoss = 0.0
+const modelDryLoss = -8.2

@@ -27,7 +27,8 @@ func TestSubtractWithoutModel(t *testing.T) {
 		x := noisy(testRecording(t, channels), 1e-4)
 
 		for _, o := range []SubtractOptions{
-			{}, quickOptions, quickOptions.shaped(0), quickOptions.shaped(0.5), quickOptions.shaped(1), quickOptions.shaped(2),
+			{},
+			quickOptions, quickOptions.shaped(0), quickOptions.shaped(0.5), quickOptions.shaped(1), quickOptions.shaped(2),
 			{FrameSeconds: 0.032, FilterSeconds: 0.08, LowFilterSeconds: 0.03, Iterations: 3, Loading: 1e-3},
 		} {
 			for _, y := range subtract(t, x, o) {

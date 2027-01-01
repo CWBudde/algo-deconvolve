@@ -84,12 +84,13 @@ type SubtractOptions struct {
 	// to 1000: the power that a weight is worked out from is then not that of the frame but
 	// that of a sum of so many spectra, each with a level per frame, which is fitted to the
 	// whole recording (Jukić, Mohammadiha et al. 2015). 0 is no model. It is meant for held
-	// chords in a room, is off by default, and is rarely better than the same frame without
-	// it: read the section on the source model in the package comment first. 60 was
-	// chosen on recordings of 12 s, and a longer piece with more notes needs more. A source that
-	// so few spectra do not describe loses more of itself.
+	// chords in a room, does harm where there is none, and gains little over the same
+	// frame without it: read the section on the source model in the package comment first. 60
+	// was chosen on recordings of 12 s. Take some 5 per second of the recording: with one per
+	// second it does more harm than no model. A source that so few spectra do not describe
+	// loses more of itself.
 	//
-	// The model takes most of the time of Subtract and, other than the rest, memory that
+	// The model takes most of the time of Subtract, and it needs memory that
 	// grows with the recording: a recording for which it would need more than 2 GiB, of
 	// some 11 minutes at 48 kHz, is an error (ErrOption).
 	Components int

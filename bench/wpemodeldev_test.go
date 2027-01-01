@@ -67,8 +67,8 @@ func modelVariants() []subtractVariant {
 // other differ by 0.1 dB and by 3 recordings for no reason that could be named, so the
 // choice says little about the values around it.
 //
-// The frame makes most of the advantage and not the model: without one, at 341 ms and shape
-// 0.75, the sum is 1.05 dB. Against the curve at that frame the chosen model has a median
+// The frame alone makes much of the advantage: without a model, at 341 ms and shape 0.75, the
+// sum is 1.05 dB. Against the curve at that frame the chosen model has a median
 // advantage of 0.26 dB with one channel and of 0.30 dB with two, on the set that it was
 // chosen on. Few updates win because they
 // reduce more reverberation, not because the model is better: it stops before it
@@ -177,12 +177,27 @@ func improvedBy(c *Case, trivial float64, channels int, settings []wpe.SubtractO
 }
 
 // modelReportPins holds the rows of chords in TestWPEModelReport.
-var modelReportPins = map[string]modelStats{}
+var modelReportPins = map[string]modelStats{
+	"Grid, one channel, against the same frame":          {N: 22, Better: 13, Beyond: 0, Advantage: 0.16, Least: -2.42, Loss: -2.18, Late: -4.41, PlainLoss: -0.68, PlainLate: -1.48},
+	"stereo rooms, one channel":                          {N: 19, Better: 18, Beyond: 0, Advantage: 0.68, Least: -0.30, Loss: -3.00, Late: -4.28, PlainLoss: -2.98, PlainLate: -3.69},
+	"stereo rooms, one channel, against the same frame":  {N: 19, Better: 17, Beyond: 0, Advantage: 0.24, Least: -0.84, Loss: -3.00, Late: -4.28, PlainLoss: -1.00, PlainLate: -1.30},
+	"stereo rooms, two channels, against the same frame": {N: 19, Better: 18, Beyond: 0, Advantage: 0.48, Least: -0.04, Loss: -3.43, Late: -8.93, PlainLoss: -2.43, PlainLate: -5.54},
+}
 
 // modelSparsePins holds the rows of the sparse scenarios in TestWPEModelReport. Told is the
 // median gain of the default without a model on the same recordings, and ToldBand that of the
 // frame of the model alone.
-var modelSparsePins = map[string]splitStats{}
+var modelSparsePins = map[string]splitStats{
+	"counted tails":               {N: 45, Improved: 43, Median: 0.18, Told: 0.39, ToldBand: 0.11, Lowest: -0.10},
+	"counted rooms":               {N: 40, Improved: 32, Median: 0.18, Told: 0.25, ToldBand: 0.15, Lowest: -0.33},
+	"counted rooms, two channels": {N: 10, Improved: 9, Median: 0.34, Told: 0.55, ToldBand: 0.24, Lowest: -0.04},
+	"dry control, impulses":       {N: 1, Improved: 0, Median: -6.49, Told: 0.05, ToldBand: -5.61, Lowest: -6.49},
+	"dry control, chirps":         {N: 1, Improved: 1, Median: 0.35, Told: 0.24, ToldBand: 0.22, Lowest: 0.35},
+	"dry control, notes-hard":     {N: 1, Improved: 0, Median: -4.53, Told: 0.17, ToldBand: -2.96, Lowest: -4.53},
+	"dry control, notes-soft":     {N: 1, Improved: 0, Median: -13.87, Told: -9.94, ToldBand: -4.90, Lowest: -13.87},
+	"dry control, plucked":        {N: 1, Improved: 0, Median: -23.89, Told: -5.56, ToldBand: -6.27, Lowest: -23.89},
+	"dry control, sustained":      {N: 1, Improved: 0, Median: -39.03, Told: -20.27, ToldBand: -12.38, Lowest: -39.03},
+}
 
 // TestWPEModelReport pins what has no target: the advantage over the curve that wpe.Subtract
 // reaches without a model with the frame of the model, one channel of the stereo rooms, the

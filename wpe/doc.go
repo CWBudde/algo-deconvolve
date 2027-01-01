@@ -5,7 +5,8 @@
 //
 //   - Subtract subtracts the prediction, for one channel or several, by the weighted
 //     prediction error method that gives the package its name (Nakatani et al. 2010,
-//     Yoshioka & Nakatani 2012, Jukić et al. 2015; docs/decisions.md item 4.2).
+//     Yoshioka & Nakatani 2012, Jukić et al. 2015; docs/decisions.md item 4.2), if asked for
+//     with a model of the source (Jukić, Mohammadiha et al. 2015).
 //   - Suppress attenuates by a gain per bin and frame what the prediction finds, for one
 //     channel (Kinoshita et al. 2009; docs/decisions.md item 4.1).
 //
@@ -98,6 +99,68 @@
 // 1 dB less, with the same filter. So give Subtract every
 // channel that there is, also when only one of them is wanted. The channels must hold
 // the same source. A silent channel or a copy of another one adds nothing.
+//
+// # Subtract: a source model
+//
+// SubtractOptions.Components puts a model of the source between the recording and the weights,
+// after Jukić, Mohammadiha, van Waterschoot, Gerkmann and Doclo (ICASSP 2015). Without it the
+// variance of a bin in a frame is the power found there, whatever the other bins and
+// frames hold. With it the powers of all frames and bins are approximated by W·H, a small
+// number of spectra (W) with a level per frame (H), by the non-negative matrix
+// factorisation of least Itakura-Saito divergence (separate.NMF of algo-dsp), and P in the
+// formula of the weights is the value of W·H. So a frame in which a bin is low by chance, where
+// two reflections cancel, no longer counts as a pause. The floor is then 1e-10 of the largest
+// value of the model in the bin.
+//
+// When to take it: for held chords in a room, where the chord matters more than the last
+// decibels of the room, and if the time does not matter. It is off by default, because it
+// gains little and has more ways to go wrong:
+//
+//   - Measured is how much less of a chord is lost than by the default at any Shape, at the same
+//     reduction of the late reverberation (TestWPEModelTarget). In 14 stereo rooms with
+//     both channels it is 1.5 dB in the median, and 17 of 19 recordings are better. With one
+//     channel it is 1.2 dB in the rooms of bench, 8 of 9, and in synthetic tails the model
+//     loses 0.2 dB, and 5 of 13 are better. The worst of them is the one at 20 dB SNR, which
+//     loses 3.1 dB.
+//   - Much of that comes from the longer frame that it has by default and not from
+//     the model. Set FrameSeconds to DefaultModelFrameSeconds without Components, with a Shape
+//     of 0.25 to 1 for more or less reduction, and compare: that costs no time. At that frame
+//     the model is ahead by 0.5 dB with two channels (18 of 19), and by 0.2 dB with one.
+//   - A recording without a room loses more than without the model: dry chords at 40 dB SNR
+//     fall by 8 dB, where the default takes 0.3 dB, and plucked tones come out at 16 dB instead
+//     of 34 dB.
+//   - A tone that is held until the recording ends is removed as without a model
+//     (TestModelHeldTone). Nothing in the model tells a tone from a room, and its levels follow
+//     the decay of the room as they follow the source.
+//   - Impulses, chirps and notes with pauses gain less than without it: 0.2 dB of SI-SDR in
+//     the median instead of 0.4 dB in tails and 0.25 dB in rooms, and 0.3 dB instead of 0.55 dB
+//     with two channels.
+//
+// A source that the spectra do not describe, one with more notes than components, with glides,
+// or a whole mix, gets weights that have little to do with it. Nothing fails then, but more of the
+// source goes: 3 components take 5.6 dB more of ten chords than 60 do
+// (TestModelKeepsChords).
+//
+// 60 components were chosen on recordings of 12 s. Give a longer one more of them, some 5 per
+// second. With one per second the start of the model, which is taken from frames at an even
+// distance, meets every chord of a steady rhythm at the same place, and the result is worse than
+// without a model in all six recordings of 40 and 60 s tried (TestModelLongRecording). In a minute of
+// chords 60 components lost 3 to 4 dB to the default without a model at the same reduction, and
+// 240 were 0.4 to 1.3 dB ahead of it. The time grows with the product of length and components,
+// so a whole piece takes long: see the section on the cost.
+//
+// It deviates from the paper in these points:
+//
+//   - The updates stop after 15, where the paper runs some hundred until the
+//     divergence settles, and the dictionary starts from frames of the recording that are
+//     spread evenly over it, not from random spectra. Both were chosen on the development set. So
+//     few updates do not describe the recording well, and that is part of the result: more of
+//     them come closer to the method without a model, which reduces less.
+//   - The filters are fitted once. A second fit, with a model of the output, made it worse.
+//   - The power is the mean over the channels, where the paper takes that of the first microphone.
+//   - The variance goes through the same Shape as without a model; the paper has shape 0.
+//   - The variant with a trained dictionary is not implemented, as no trained data belongs to
+//     this package.
 //
 // # Subtract: delay and filter
 //
@@ -254,10 +317,18 @@
 // the equations, K² values per bin: with the defaults 13 MB at 48 kHz, for any
 // length from 5 s on.
 //
-// Subtract holds none either. The floor of the weights depends on the largest power of a
+// Subtract holds none either, unless it has a source model. The floor of the weights depends on the largest power of a
 // bin over the whole recording, so each iteration reads the recording once for that power and once
 // for the equations, and a last time filters it. Its equations have
 // (C·K)² values per bin: with the defaults and long recordings 35 MB for one channel and 139 MB for
 // two at 48 kHz, next to two copies of the signal. Three minutes at 48 kHz take 3.6 s of
 // processor time for one channel and 11 s for two on an Apple M5 Pro, and 1 s with Suppress.
+//
+// A source model changes both. It holds the powers of all frames and three more matrices of
+// that size, 32 bytes per bin and frame and some 200 kB per component: 0.57 GB for three minutes
+// at 48 kHz with 60 components, for any number of channels. More than 2 GiB is an error. Its time
+// grows with the length of the recording times the number of components. Ten seconds with 60
+// of them take 2 s of processor time instead of 0.2 to 0.4 s. Three minutes take 34 s with one
+// channel and 37 s with two, of which the model has 30 s, and with the 900 components that
+// they should have some 8 minutes, on one processor.
 package wpe
