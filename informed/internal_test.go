@@ -181,3 +181,63 @@ func TestOctaveWeights(t *testing.T) {
 		}
 	}
 }
+
+// TestFrames checks, for lengths that are and are not a multiple of the hop, that the frames of a
+// signal hold its energy and that it comes back from them where nothing exceeds the limit.
+func TestFrames(t *testing.T) {
+	t.Parallel()
+
+	f, err := newFrames(8000)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	l := levels{noise: make(curve, f.Bins()), share: make(curve, f.Bins())}
+	for k := range l.noise {
+		l.noise[k] = 1
+	}
+
+	for _, n := range []int{20 * f.Hop(), 20*f.Hop() + 1, 21*f.Hop() - 1} {
+		x := make([]float64, n)
+		for i := range x {
+			x[i] = math.Cos(0.3 * float64(i))
+		}
+
+		held := 0.0
+
+		err := f.both(x, x, 0, func([]float64) error {
+			for k, v := range f.bins {
+				twice := 2.0
+				if k == 0 || k == len(f.bins)-1 {
+					twice = 1
+				}
+
+				held += twice * power(v) / float64(f.NFFT())
+			}
+
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if want := energy(x); math.Abs(held/want-1) > 1e-12 {
+			t.Errorf("%d samples: the frames hold an energy of %.12g, want %.12g", n, held, want)
+		}
+
+		got, _, err := f.clip(x, x, l, 1e6)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if len(got) != n {
+			t.Fatalf("%d samples: got %d", n, len(got))
+		}
+
+		for i, v := range got {
+			if math.Abs(v-x[i]) > 1e-12 {
+				t.Fatalf("%d samples: %g at sample %d, want %g", n, v, i, x[i])
+			}
+		}
+	}
+}

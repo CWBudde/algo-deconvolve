@@ -77,9 +77,9 @@
 //	SolverRobust                              −28.6 dB    0.02 dB   0.8 %
 //	SolverWiener                              −23.9 dB    0.03 dB   1.3 %
 //	deconvolve.Split, which is blind          −0.4 dB     1.5 dB    9 %
-//	with other sounds 10 dB below, robust     −10.9 dB    0.07 dB
+//	with other sounds 10 dB below, robust     −10.8 dB    0.07 dB
 //	the same, best Wiener filter (0.1)        −5.2 dB     1.5 dB
-//	with other sounds as loud, robust         −5.5 dB     0.14 dB
+//	with other sounds as loud, robust         −5.5 dB     0.13 dB
 //	the same, best Wiener filter (1)          −3.0 dB     2.9 dB
 //
 // The other sounds are bursts of noise, or a voice in a room of its own, in about a sixth of the

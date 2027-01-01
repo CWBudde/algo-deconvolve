@@ -193,8 +193,9 @@ type Result struct {
 	Band metrics.Band
 	// Explained is the share of the energy of each channel of the recording, from the start of the
 	// dry signal to LengthSeconds after its end, that the dry signal through the fitted response
-	// explains, before any of it is replaced. It is 1 for a recording
-	// that holds nothing else, and can be negative. It tells a dry signal that does not belong to
+	// explains, before any of it is replaced. IR explains less, because it is measured in Band only and
+	// its tail is synthetic: on a real recording of music 0.98 and 0.96 in the two channels instead
+	// of 0.99. It is 1 for a recording that holds nothing else, and can be negative. It tells a dry signal that does not belong to
 	// the recording only if the recording is several times as long as the response: with 13 s and
 	// the default of 2.5 s such a signal reads below 0.25, and with 3 s up to 0.65. The package
 	// comment has more numbers.

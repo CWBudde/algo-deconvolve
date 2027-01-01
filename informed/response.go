@@ -238,8 +238,9 @@ func spread(v []float64) bool {
 	return last >= 0
 }
 
-// finish returns the response over the level of its direct path, with what the options ask for: the tail below the noise, and the frequencies that the dry signal
-// does not excite, continued by a synthetic decay.
+// finish returns the response over the level of its direct path. Unless the options say otherwise
+// a synthetic decay continues it below the noise and at the frequencies that the dry signal does not
+// excite.
 func (r *response) finish(mask []float64, opts Options, seed int64) ([]float64, []Decay, error) {
 	vecmath.ScaleBlockInPlace(r.h, 1/r.level)
 

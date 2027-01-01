@@ -4,7 +4,8 @@ import (
 	"math"
 	"slices"
 
-	algofft "github.com/cwbudde/algo-fft"
+	"github.com/cwbudde/algo-dsp/dsp/stft"
+	"github.com/cwbudde/algo-dsp/dsp/window"
 )
 
 // This file looks at a residual frame by frame: what is expected of it per frequency, and the
@@ -30,68 +31,47 @@ const (
 
 // frames is a short-time Fourier transform with a sine window and half a frame of overlap. The
 // squares of the windows over every sample add up to 1, so that the frames of a signal hold its
-// energy, and the same window brings them back to the signal.
+// energy.
 type frames struct {
-	plan   *algofft.PlanReal[float64, complex128]
-	window []float64
-	buf    []float64
-	bins   []complex128
+	*stft.STFT
+
+	bins []complex128
 }
 
 func newFrames(sampleRate int) (*frames, error) {
 	n := 1 << int(math.Round(math.Log2(frameSeconds*float64(sampleRate))))
 
-	plan, err := algofft.NewPlanReal64(n)
+	t, err := stft.New(n, n/2, stft.WithWindow(window.TypeCosine))
 	if err != nil {
 		return nil, err
 	}
 
-	f := &frames{plan: plan, window: make([]float64, n), buf: make([]float64, n), bins: make([]complex128, n/2+1)}
-	for i := range f.window {
-		f.window[i] = math.Sin(math.Pi * (float64(i) + 0.5) / float64(n))
-	}
-
-	return f, nil
+	return &frames{STFT: t, bins: make([]complex128, t.Bins())}, nil
 }
 
 // unit is |X|² of white noise with a power of 1 per sample.
-func (f *frames) unit() float64 { return float64(len(f.window)) / 2 }
+func (f *frames) unit() float64 { return float64(f.NFFT()) / 2 }
 
-// forward transforms the frame of x that starts at sample at, which can lie before the first
-// and end after the last one.
-func (f *frames) forward(x []float64, at int) error {
-	for i, w := range f.window {
-		f.buf[i] = 0
-		if j := at + i; j >= 0 && j < len(x) {
-			f.buf[i] = x[j] * w
-		}
+// whole returns x, continued by zeros to a multiple of the hop. Only then the last frames hold
+// the end of x in full.
+func (f *frames) whole(x []float64) []float64 {
+	hops := (len(x) + f.Hop() - 1) / f.Hop()
+	if hops*f.Hop() == len(x) {
+		return x
 	}
 
-	return f.plan.Forward(f.bins, f.buf)
-}
+	out := make([]float64, hops*f.Hop())
+	copy(out, x)
 
-// addTo adds the frame in f.bins to out at sample at.
-func (f *frames) addTo(out []float64, at int) error {
-	err := f.plan.Inverse(f.buf, f.bins)
-	if err != nil {
-		return err
-	}
-
-	for i, w := range f.window {
-		if j := at + i; j >= 0 && j < len(out) {
-			out[j] += f.buf[i] * w
-		}
-	}
-
-	return nil
+	return out
 }
 
 // both goes through count frames that are spread evenly over two signals of equal length, or
 // through all frames if count is 0. visit finds the spectrum of rest in f.bins, and gets the
 // power per sample of played as a mean over neighbouring bins.
-func (f *frames) both(rest, played []float64, count int, visit func(at int, power []float64) error) error {
-	n := len(f.window)
-	places := (len(rest)+n/2-1)/(n/2) + 1
+func (f *frames) both(rest, played []float64, count int, visit func(power []float64) error) error {
+	rest, played = f.whole(rest), f.whole(played)
+	places := len(rest)/f.Hop() + 1
 
 	if count == 0 || count > places {
 		count = places
@@ -100,9 +80,7 @@ func (f *frames) both(rest, played []float64, count int, visit func(at int, powe
 	smooth, sum := make([]float64, len(f.bins)), make([]float64, len(f.bins)+1)
 
 	for i := range count {
-		at := (i*places/count - 1) * (n / 2)
-
-		err := f.forward(played, at)
+		err := f.FrameInto(f.bins, played, i*places/count)
 		if err != nil {
 			return err
 		}
@@ -116,12 +94,12 @@ func (f *frames) both(rest, played []float64, count int, visit func(at int, powe
 			smooth[k] = (sum[hi] - sum[lo]) / float64(hi-lo)
 		}
 
-		err = f.forward(rest, at)
+		err = f.FrameInto(f.bins, rest, i*places/count)
 		if err != nil {
 			return err
 		}
 
-		err = visit(at, smooth)
+		err = visit(smooth)
 		if err != nil {
 			return err
 		}
@@ -144,7 +122,7 @@ func (f *frames) readLevels(rest, played []float64) (levels, curve, error) {
 	bins := len(f.bins)
 	residual, power2 := make([][]float64, bins), make([][]float64, bins)
 
-	err := f.both(rest, played, maxLevelFrames, func(_ int, p []float64) error {
+	err := f.both(rest, played, maxLevelFrames, func(p []float64) error {
 		for k, v := range f.bins {
 			residual[k] = append(residual[k], power(v)/f.unit())
 			power2[k] = append(power2[k], p[k])
@@ -234,10 +212,24 @@ func (c curve) smooth() curve {
 // equations bring along, with the frames weighted by the power of played. E ψ' is taken as the
 // share of the bins within the limit.
 func (f *frames) clip(rest, played []float64, l levels, limit float64) (out []float64, variance curve, err error) {
-	out, variance = make([]float64, len(rest)), make(curve, len(f.bins))
+	variance = make(curve, len(f.bins))
 	whole, weight := make([]float64, len(f.bins)), make([]float64, len(f.bins))
 
-	err = f.both(rest, played, 0, func(at int, p []float64) error {
+	samples := len(f.whole(rest))
+	out = make([]float64, 0, samples)
+
+	inverse, err := f.InverseStream(int64(samples))
+	if err != nil {
+		return nil, nil, err
+	}
+
+	emit := func(_ int64, block []float64) error {
+		out = append(out, block...)
+
+		return nil
+	}
+
+	err = f.both(rest, played, 0, func(p []float64) error {
 		for k, v := range f.bins {
 			most := limit * limit * (l.noise[k] + l.share[k]*p[k]) * f.unit()
 			is := power(v)
@@ -253,8 +245,18 @@ func (f *frames) clip(rest, played []float64, l levels, limit float64) (out []fl
 			variance[k] += p[k] * is / f.unit()
 		}
 
-		return f.addTo(out, at)
+		return inverse.ProcessFrame(f.bins, emit)
 	})
+	if err != nil {
+		return nil, nil, err
+	}
+
+	for done := false; !done; {
+		done, err = inverse.FinishStep(f.NFFT(), emit)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
 
 	for k, w := range weight {
 		if w > 0 {
@@ -262,5 +264,5 @@ func (f *frames) clip(rest, played []float64, l levels, limit float64) (out []fl
 		}
 	}
 
-	return out, variance.smooth(), err
+	return out[:len(rest)], variance.smooth(), nil
 }
