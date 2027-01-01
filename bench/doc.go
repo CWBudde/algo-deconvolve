@@ -89,6 +89,9 @@
 // TestWPESustain measures with MeasureSustain what held chords lose of the source and of
 // their late reverberation, and
 // TestWPESubtractDevelopment compares its settings on the development set.
+// TestWPELongFrame compares a longer frame with it at an equal reduction of the late
+// reverberation, on the chords of Grid and on those in the 14 rooms of stereoRooms, a set for methods
+// with two channels that is not part of Grid (docs/decisions.md item 4.3).
 //
 // Voice is a synthetic voice, a dry source of its own next to those of Dry and
 // not part of DryKinds or Grid (docs/decisions.md item 2.6). TestVoiceCriterion and
