@@ -22,7 +22,7 @@ An item carries up to three lines:
   the first bench run, in the pull request that produces the numbers.
 
 **Order**: 5.1 comes next among the methods, 4.4 waits for it, and 9.1 waits for all
-of them. 4.7 and 4.8 depend on nothing. An upstream item is done when an item that names it needs it.
+of them. 4.7 to 4.9 depend on nothing. An upstream item is done when an item that names it needs it.
 
 ## Web demo
 
@@ -111,6 +111,13 @@ its layer to it.
       the noise of the other 2.5 s does not count.
       **Done when:** (d) of 4.5 holds, a median `LSDEarlySmoothedBand` of at most 1 dB on DIFFRIR,
       and (a) to (c) as well.
+- [ ] 4.9 `informed` — Continue the bands in which no decay stands out of the noise
+      (`DecayNotMeasured`) with the decay time of the bands next to them, as is done where the dry
+      signal excites nothing. With other sounds in the recording that is most bands, and today the
+      response keeps its noise there. `Decay.Status` still marks them, and an option leaves them as
+      they were fitted. Open: from where on the decay takes over, and at which level.
+      **Done when:** with the bursts of `TestInformedBursts` the late distance
+      (`LSDLateSmoothedBand`) falls in the median at both levels, and (a) to (c) of 4.5 hold.
 
 ## Joint refinement (§5.4)
 

@@ -322,7 +322,7 @@ at least half their width do not count for the `T60`.
 - **The tail** below the noise is a synthetic decay with the decay times measured above it. It hardly
   changes the scores. What it gives is a response without a noise floor.
 - **Where no decay is measured the response keeps its noise**, and `Decay.Status` says so. With bursts
-  that is most bands.
+  that is most bands. PLAN 4.9 continues them.
 - **The returned response explains less than `Explained`**, which is that of the fit. On one real
   recording the dry signal through `IR` explains 0.982 and 0.964 of the two channels, and
   `Explained` reads 0.993 and 0.995: what the 30 dB band leaves out, the filled gaps and the
