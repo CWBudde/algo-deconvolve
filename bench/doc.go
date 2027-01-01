@@ -99,6 +99,14 @@
 // chords, on the two-channel recordings of Grid and of the development set, on dry ones, and
 // on the real binaural recordings of DIFFRIR.
 //
+// Informed is the estimator that is told the dry signal, informed.Estimate of the library
+// (docs/decisions.md item 4.5): what OracleSource does, without the power of the noise and with the steps
+// that make an impulse response of it. TestInformedGrid scores its ĥ on Grid next to that of Split and to
+// plain Wiener deconvolution, TestInformedBursts with a second sound in the recording, and
+// TestInformedReal on the real recordings of DIFFRIR against the measured response. A part of
+// Grid that was fixed before the first run is scored always, and all of it with
+// ALGO_DECONVOLVE_CALIBRATE=1. TestInformedDevelopment compares its settings on the development set.
+//
 // Voice is a synthetic voice, a dry source of its own next to those of Dry and
 // not part of DryKinds or Grid (docs/decisions.md item 2.6). TestVoiceCriterion and
 // TestVoiceSpeech check that a dry voice, synthetic or read by a person, does not
