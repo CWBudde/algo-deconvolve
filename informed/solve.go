@@ -33,7 +33,7 @@ func startShares() []float64 { return []float64{1, 1e-1, 1e-2, 1e-3, 1e-4, 1e-5,
 //
 // for a channel y of the recording.
 type problem struct {
-	length, samples int
+	length, samples, sampleRate int
 	// lead is the sample of h at which the direct path is expected.
 	lead int
 
@@ -55,7 +55,7 @@ type problem struct {
 }
 
 func newProblem(dry []float64, lag, lead, length, samples, sampleRate int) (*problem, error) {
-	p := &problem{length: length, samples: samples, lead: lead}
+	p := &problem{length: length, samples: samples, sampleRate: sampleRate, lead: lead}
 
 	// Sample i of dry is heard first at sample lag+i of the recording.
 	from, to := max(0, -lag-(length-1)), min(len(dry), samples-lag)
@@ -236,11 +236,11 @@ func (p *problem) lags(x []float64, window func(t int) float64) ([]float64, erro
 	return out, nil
 }
 
-// start returns the response that the robust solver starts from: a Wiener deconvolution whose
-// constant is chosen per frequency by the residual that it leaves where the dry signal is loud. A
+// start returns the constant per frequency of the Wiener deconvolution that the robust solver starts
+// from. It is chosen among shares by the residual that it leaves where the dry signal is loud. A
 // large constant leaves much of the recording there. A small one puts other sounds into the
 // response, through which they are then heard whenever the dry signal is.
-func (p *problem) start(y []float64) ([]float64, error) {
+func (p *problem) start(y []float64, shares []float64) (curve, error) {
 	direct := make([]float64, p.length)
 	direct[min(p.lead, p.length-1)] = 1
 
@@ -254,7 +254,7 @@ func (p *problem) start(y []float64) ([]float64, error) {
 		least[k] = math.Inf(1)
 	}
 
-	for _, s := range startShares() {
+	for _, s := range shares {
 		f, err := p.wiener(y, curve{s, s})
 		if err != nil {
 			return nil, err
@@ -282,23 +282,32 @@ func (p *problem) start(y []float64) ([]float64, error) {
 		share[k] = math.Exp(v)
 	}
 
-	f, err := p.wiener(y, share)
-
-	return f.h, err
+	return share, nil
 }
 
 // robust minimises the Huber loss of the frames of the residual, over the level that is expected at
 // a frequency, plus a small share of the energy of h. limit is the threshold of the loss over the
-// expected level.
+// expected level, and share holds the constants of start, nil to work them out.
 //
 // Every pass reads the levels anew and then replaces h by the minimum of a quadratic function that
 // touches the loss at h and lies above it everywhere: the least squares for the recording without
 // what the limit cuts off.
-func (p *problem) robust(y []float64, limit float64) (fit, error) {
-	h, err := p.start(y)
+func (p *problem) robust(y []float64, share curve, limit float64) (fit, error) {
+	if share == nil {
+		var err error
+
+		share, err = p.start(y, startShares())
+		if err != nil {
+			return fit{}, err
+		}
+	}
+
+	first, err := p.wiener(y, share)
 	if err != nil {
 		return fit{}, err
 	}
+
+	h := first.h
 
 	var (
 		q     *quadratic

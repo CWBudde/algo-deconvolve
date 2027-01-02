@@ -103,6 +103,10 @@ type Options struct {
 	// 1.0, so that all of IR is louder than the true response: by 12 dB if a quarter of all
 	// frequencies up to half the sample rate is excited. Level makes up for it.
 	NoFill bool
+	// NoDrift takes the clocks of the two files to run at the same speed, as they do if one device
+	// played the dry signal and recorded it, instead of estimating the drift between them and
+	// correcting it (see Result.Drift). That saves the time of the search.
+	NoDrift bool
 	// Seed selects the noise of the synthetic parts. Equal input, options and seeds give equal
 	// output on one platform.
 	Seed int64
@@ -166,6 +170,17 @@ type Decay struct {
 // with IR[c], put Offset samples later,
 //
 //	recording[c][n] ≈ Level · Σ_i IR[c][i] · dry[n−Offset−i]
+//
+// If a drift between the clocks was corrected, IR and Offset belong to the clock of the recording, and
+// the dry signal in this equation is the one that this clock would have recorded,
+//
+//	dry′[m] = dry(m / (1 + Drift·1e-6))
+//
+// in place of dry. To get the recording back, convert the dry signal to 1+Drift·1e-6 times its
+// sample rate first, for example with dsp/resample of algo-dsp: NewRational(N+1, N) with N the
+// whole number next to 1e6/Drift, or NewRational(N−1, N) with 1e6/|Drift| for a negative drift, with
+// WithCutoffScale(1) and WithTapsPerPhase(64), and the delay of its filter, GroupDelayOutput, taken out. That
+// is a filter of 64·N coefficients, and half a gigabyte for 1 ppm.
 type Result struct {
 	// SampleRate is the sample rate in Hz of IR.
 	SampleRate int
@@ -185,8 +200,16 @@ type Result struct {
 	Level float64
 	// Offset is the sample of the recording to which sample 0 of the convolution belongs. It is
 	// negative if the dry signal starts before the recording does, and can be down to −5 ms if
-	// they start together.
+	// they start together. A drift counts from sample 0 of the dry signal on, so where that lies far
+	// outside of the recording an error of Drift moves Offset: by half a sample at 48 kHz for 0.01 ppm
+	// and a quarter of an hour.
 	Offset int
+	// Drift is how much longer the dry signal takes in the recording than in its file, in parts per
+	// million: positive if the clock of the recording runs faster than that of whatever played the
+	// dry signal. It is the one ratio for the whole recording and both channels that was corrected,
+	// and 0 if none was, because there is no drift, because it does not stand out of its uncertainty, or
+	// because it lies beyond 300 ppm. See the package comment.
+	Drift float64
 	// Band is the set of frequencies that the dry signal excites, as metrics.ExcitedBand
 	// defines it: those within 30 dB of its loudest one, smoothed in third octaves. Outside of it
 	// IR is not measured but continued, or empty with Options.NoFill.
@@ -210,8 +233,8 @@ type Result struct {
 // at PreDelay[0]).
 //
 // The two files need not start together, and either can hold what the other does not, up to
-// Options.MaxOffsetSeconds. Their clocks have to run at the same speed: a drift between them is
-// not corrected.
+// Options.MaxOffsetSeconds. Nor do their clocks have to run at the same speed: a constant drift of up to
+// 300 ppm between them is estimated and corrected (Result.Drift), unless Options.NoDrift is set.
 //
 // It returns the errors of this package, which say what the input is not. It does not change its
 // input and is safe for concurrent use.
@@ -255,37 +278,29 @@ func (res *Result) estimate(recording [][]float64, dry []float64, opts Options) 
 		y[c], scales[c] = scaled(x)
 	}
 
-	fs := float64(res.SampleRate)
-
-	arrivals, err := align(y, s, res.Band, res.SampleRate, int(math.Round(opts.MaxOffsetSeconds*fs)))
+	arrivals, loud, err := align(y, s, res.Band, res.SampleRate, opts.maxOffset(res.SampleRate))
 	if err != nil {
 		return err
 	}
 
-	first, last := arrivals[0].first, arrivals[0].largest
-	for _, a := range arrivals {
-		first, last = min(first, a.first), max(last, a.largest)
-	}
+	var starts []curve
 
-	lead := int(math.Round(leadSeconds * fs))
-	length := min(int(math.Round(opts.LengthSeconds*fs)), len(y[0]))
-	res.Offset = first - lead
-
-	// What the recording holds before the dry signal starts and after its reverberation has gone
-	// says nothing about the response.
-	from, to := max(0, res.Offset), min(len(y[0]), res.Offset+len(dry)+length)
-	if to <= from {
-		return ErrNoResponse
-	}
-
-	for c := range y {
-		y[c] = y[c][from:to]
-		if energy(y[c]) == 0 {
-			return ErrNoResponse
+	if !opts.NoDrift {
+		s, arrivals, starts, err = res.synchronise(y, s, arrivals, loud, opts)
+		if err != nil {
+			return err
 		}
 	}
 
-	responses, mask, err := res.fit(y, s, res.Offset-from, lead, length, last-first+2*lead+1, opts)
+	at, err := res.place(y, len(s), arrivals, opts)
+	if err != nil {
+		return err
+	}
+
+	lead := at.lead
+	res.Offset = at.offset
+
+	responses, mask, err := res.fit(at.window(y), s, at, starts, opts)
 	if err != nil {
 		return err
 	}
@@ -324,11 +339,61 @@ func (res *Result) estimate(recording [][]float64, dry []float64, opts Options) 
 	return nil
 }
 
-// fit returns the fitted response of every channel, whose direct path lies among the first search
-// samples, and the weights of the excited band that it is limited to. Its sample 0 brings sample 0
-// of s to sample lag of y.
-func (res *Result) fit(y [][]float64, s []float64, lag, lead, length, search int, opts Options) ([]*response, []float64, error) {
-	p, err := newProblem(s, lag, lead, length, len(y[0]), res.SampleRate)
+// placement is where the response to the dry signal is looked for in the recording.
+type placement struct {
+	// offset is the sample of the recording to which sample 0 of the response brings sample 0 of the
+	// dry signal.
+	offset int
+	// from and to bound what of the recording is used. What it holds before the dry signal starts
+	// and after its reverberation has gone says nothing about the response.
+	from, to int
+	// lead is the sample of the response at which the direct path is expected, length is its
+	// length, and the direct path is looked for in its first search samples.
+	lead, length, search int
+}
+
+// window returns the part of a recording that is used.
+func (at placement) window(y [][]float64) [][]float64 {
+	out := make([][]float64, len(y))
+	for c, x := range y {
+		out[c] = x[at.from:at.to]
+	}
+
+	return out
+}
+
+// place returns where the response is looked for, from the arrivals of a dry signal of a number of
+// samples.
+func (res *Result) place(y [][]float64, samples int, arrivals []arrival, opts Options) (placement, error) {
+	fs := float64(res.SampleRate)
+
+	first, last := arrivals[0].first, arrivals[0].largest
+	for _, a := range arrivals {
+		first, last = min(first, a.first), max(last, a.largest)
+	}
+
+	at := placement{lead: int(math.Round(leadSeconds * fs)), length: min(int(math.Round(opts.LengthSeconds*fs)), len(y[0]))}
+	at.offset, at.search = first-at.lead, last-first+2*at.lead+1
+	at.from, at.to = max(0, at.offset), min(len(y[0]), at.offset+samples+at.length)
+
+	if at.to <= at.from {
+		return placement{}, ErrNoResponse
+	}
+
+	for _, x := range at.window(y) {
+		if energy(x) == 0 {
+			return placement{}, ErrNoResponse
+		}
+	}
+
+	return at, nil
+}
+
+// fit returns the fitted response of every channel of y, the window of the recording at the given
+// place, and the weights of the excited band that it is limited to. starts holds the constants
+// that the robust solver starts from, nil if they are not known yet.
+func (res *Result) fit(y [][]float64, s []float64, at placement, starts []curve, opts Options) ([]*response, []float64, error) {
+	p, err := newProblem(s, at.offset-at.from, at.lead, at.length, len(y[0]), res.SampleRate)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -342,7 +407,12 @@ func (res *Result) fit(y [][]float64, s []float64, lag, lead, length, search int
 		if opts.Solver == SolverWiener {
 			f, err = p.wiener(x, curve{opts.WienerShare, opts.WienerShare})
 		} else {
-			f, err = p.robust(x, opts.Limit)
+			var share curve
+			if starts != nil {
+				share = starts[c]
+			}
+
+			f, err = p.robust(x, share, opts.Limit)
 		}
 
 		if err != nil {
@@ -356,7 +426,7 @@ func (res *Result) fit(y [][]float64, s []float64, lag, lead, length, search int
 
 		res.Explained = append(res.Explained, 1-energy(rest)/energy(x))
 
-		responses[c], err = newResponse(p.short, f, mask, search, res.SampleRate)
+		responses[c], err = newResponse(p.short, f, mask, at.search, res.SampleRate)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -414,6 +484,11 @@ func (o Options) resolve() (Options, error) {
 	}
 
 	return o, nil
+}
+
+// maxOffset returns MaxOffsetSeconds in samples.
+func (o Options) maxOffset(sampleRate int) int {
+	return int(math.Round(o.MaxOffsetSeconds * float64(sampleRate)))
 }
 
 // check returns an error for signals that the package cannot use.
