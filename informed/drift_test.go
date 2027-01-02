@@ -467,6 +467,97 @@ func TestEstimateDriftNoRoom(t *testing.T) {
 	}
 }
 
+// ringingNotes returns plucked notes with many partials that ring on into the next ones, and the
+// same as a clock that runs faster by drift records them. Both are read off a formula, so that no
+// conversion has a part in it.
+func ringingNotes(seconds, drift float64, seed int64) (dry, heard []float64) {
+	type partial struct{ at, hz, level, decay float64 }
+
+	rng := rand.New(rand.NewSource(seed)) //nolint:gosec // reproducible test signals
+
+	var partials []partial
+
+	for at := 0.05; at < seconds-0.3; at += 0.12 + 0.35*rng.Float64() {
+		hz := 80 * math.Pow(2, 4*rng.Float64())
+		for k := 1.0; k*hz < 0.44*testRate && k < 60; k++ {
+			partials = append(partials, partial{at, k * hz * (1 + 2e-5*k*k), (0.5 + rng.Float64()) * math.Pow(k, -0.6), 0.5 / (1 + 0.15*k)})
+		}
+	}
+
+	read := func(clock float64) []float64 {
+		out := make([]float64, int(seconds*testRate))
+
+		for _, p := range partials {
+			for n := int(math.Ceil(p.at * clock)); n < len(out); n++ {
+				t := float64(n)/clock - p.at
+				if t > 10*p.decay {
+					break
+				}
+
+				rise := 1 - math.Exp(-t/0.0008)
+				out[n] += p.level * rise * rise * math.Exp(-t/p.decay) * math.Sin(2*math.Pi*p.hz*t)
+			}
+		}
+
+		return out
+	}
+
+	return read(testRate), read(testRate * (1 + drift))
+}
+
+// TestEstimateDriftRinging checks notes that ring into each other in a reverberant room. The
+// cross-correlations of their blocks have little in common but the drift. Where that is large, it
+// takes the prominence and not the coherence to find it.
+func TestEstimateDriftRinging(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		ppm  float64
+		seed int64
+	}{{60, 41}, {-110, 42}, {-250, 46}} {
+		ppm, seed := tc.ppm, tc.seed
+		s, heard := ringingNotes(20, ppm*1e-6, seed)
+		rng := rand.New(rand.NewSource(seed)) //nolint:gosec // reproducible test signals
+
+		// A reverberation of 0.35 s that is much louder than the direct path.
+		h := make([]float64, testPre+testRate*3/10)
+		for n := testPre + testRate/300; n < len(h); n++ {
+			h[n] = 0.25 * rng.NormFloat64() * math.Pow(10, -3*float64(n-testPre)/(0.35*testRate))
+		}
+
+		h[testPre] = 1
+
+		res := estimate(t, [][]float64{played(t, heard, h, 50, seed)}, s, testOptions())
+		npm := score(t, res, 0, s, h, testPre).NPMBand
+		t.Logf("%+g ppm: found %+.4f ppm, delay %d, NPM %.1f dB", ppm, res.Drift, res.Offset+res.PreDelay[0], npm)
+
+		if !(math.Abs(res.Drift-ppm) <= 0.05) || res.Offset+res.PreDelay[0] != testPre || !(npm < -25) {
+			t.Errorf("%g ppm: found %g ppm, delay %d, NPM %.1f dB", ppm, res.Drift, res.Offset+res.PreDelay[0], npm)
+		}
+	}
+}
+
+// TestProminence checks the measure against scores with a known one.
+func TestProminence(t *testing.T) {
+	t.Parallel()
+
+	score := make([]float64, 101)
+	for i := range score {
+		score[i] = float64(i * 37 % 101)
+	}
+
+	score[slices.Index(score, 100)] = 390
+
+	// The median is 50, and 16 and 84 % are 16 and 84.
+	if got := prominence(score); got != 10 {
+		t.Errorf("prominence %g, want 10", got)
+	}
+
+	if got := prominence(make([]float64, 9)); got != 0 {
+		t.Errorf("prominence %g of silence", got)
+	}
+}
+
 // lostSignal returns 1.5 s at 8 kHz of two to four low tones that swell and fade.
 func lostSignal(rng *rand.Rand) []float64 {
 	const fs = 8000

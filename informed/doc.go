@@ -89,10 +89,10 @@
 //  2. Finely. A response is fitted by a Wiener filter, and a Gauss-Newton step taken for the drift
 //     that lowers the robust loss of the residual, until a step moves the end of the recording by
 //     less than a hundredth of a sample. This part is not in that paper.
-//  3. If at all. The blocks have to agree, the steps have to come to an end, and the drift has to be
-//     five times its standard error, which is taken from 32 parts of the recording. Otherwise
-//     nothing is corrected, Result.Drift is 0, and the result is that with Options.NoDrift to the
-//     bit.
+//  3. If at all. The blocks have to agree, either by themselves or at one drift far better than at
+//     the others, the steps have to come to an end, and the drift has to be five times its standard
+//     error, which is taken from 32 parts of the recording. Otherwise nothing is corrected,
+//     Result.Drift is 0, and the result is that with Options.NoDrift to the bit.
 //
 // On the 100 recordings below a drift of 10, 30 and 100 ppm is found to a hundredth of a sample
 // from start to end in the median, and the median of NPM is that without a drift to 0.05 dB. On
@@ -149,7 +149,8 @@
 //     48 kHz or the 0.1 % of video, and has to be converted before. A drift that is left lowers
 //     Explained.
 //   - In a recording of less than 1.2 s no drift is looked for, and in one of a few seconds it can be
-//     missed. A dry signal that does not belong to the recording now and then reads as one with a
+//     missed, as it can with notes that ring into each other in a very reverberant room and a drift
+//     of 200 ppm and more. A dry signal that does not belong to the recording now and then reads as one with a
 //     drift, mostly in such short ones: Explained tells. With SolverWiener and a noise about as loud
 //     as the recording the standard error of the drift is several times too small.
 //   - No conversion is exact right below half the sample rate. What comes out of a converter holds

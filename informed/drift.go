@@ -34,8 +34,15 @@ const (
 	// finds less than roughSamples from start to end.
 	roughRounds, roughSamples = 4, 1.0
 	// minCoherence is the least coherence of many blocks at which a drift is believed. For n blocks
-	// it is higher by the factor 1+fewBlocks/n, and half of it does while the blocks still drift.
+	// it is higher by the factor 1+fewBlocks/n.
 	minCoherence, fewBlocks = 0.07, 9.0
+	// minProminence is how far the best drift has to stand out from the others to be believed
+	// whatever the coherence is, as a multiple of their spread. Long notes in a reverberant room
+	// have a coherence below minCoherence, but stand out by 11 and more, and a dry signal that does not
+	// belong to the recording by 6 at most.
+	minProminence = 8.0
+	// driftingTrust is the share of either that does before a pass whose drift is still to be taken out.
+	driftingTrust = 0.25
 
 	// fineRounds is the largest number of steps of the fine search. It ends with a step of less
 	// than fineSamples from start to end, or without a drift: with a dry signal that does not
@@ -89,9 +96,11 @@ func (res *Result) synchronise(y [][]float64, dry []float64, arrivals []arrival,
 		return dry, arrivals, nil, nil
 	}
 
-	s, moved, at := dry, arrivals, placement{}
-
-	var err error
+	var (
+		s, moved = dry, arrivals
+		at       placement
+		err      error
+	)
 
 	if rough == 0 {
 		at, err = res.place(y, len(dry), arrivals, opts)
@@ -228,19 +237,15 @@ func (res *Result) roughDrift(y [][]float64, dry []float64, lags []int) (float64
 			break
 		}
 
-		step, coherence, err := b.search()
+		step, trust, err := b.search()
 		if err != nil {
 			return 0, err
 		}
 
 		last := math.Abs(step)*float64(b.end-b.start) < roughSamples
 
-		least := minCoherence * (1 + fewBlocks/float64(b.count))
-		if !last {
-			least /= 2
-		}
-
-		if !(coherence >= least) {
+		// A drift within the blocks costs them trust, so less will do until it is taken out.
+		if !(trust >= 1 || !last && trust >= driftingTrust) {
 			break
 		}
 
@@ -449,11 +454,12 @@ func (b *blocks) spectra(c int) ([][]complex128, float64, error) {
 	return out, (sum*sum - squares) / 2, nil
 }
 
-// search returns the drift at which the blocks agree best, and their coherence there: the sum of
-// the products of all pairs of cross-correlations, moved together, over the largest one that is
-// possible. It is 1 for a response without noise and about 0 for signals that have nothing to do
-// with each other.
-func (b *blocks) search() (drift, coherence float64, err error) {
+// search returns the drift at which the blocks agree best, and how far it can be trusted: from 1 on
+// it is believed. That is the larger one of two measures, each over the least that is asked of it.
+// The coherence is the sum of the products of all pairs of cross-correlations, moved together,
+// over the largest one that is possible: 1 for a response without noise and about 0 for signals
+// that have nothing to do with each other. The other one is the prominence of the drift.
+func (b *blocks) search() (drift, trust float64, err error) {
 	dense, err := newTransform(delayDensity * b.short.Len())
 	if err != nil {
 		return 0, 0, err
@@ -521,7 +527,25 @@ func (b *blocks) search() (drift, coherence float64, err error) {
 
 	// A bin and its mirror are one term of largest and two of the sum that signal divides by its
 	// length.
-	return place * unit, score[best] * float64(dense.Len()) / (2 * largest), nil
+	coherence := score[best] * float64(dense.Len()) / (2 * largest)
+	least := minCoherence * (1 + fewBlocks/float64(b.count))
+
+	return place * unit, max(coherence/least, prominence(score)/minProminence), nil
+}
+
+// prominence returns how far the largest score lies above the median of all, over half the
+// distance between the scores that 16 and 84 % of them lie below: for a normal distribution in
+// standard deviations. It is 0 if the scores do not differ.
+func prominence(score []float64) float64 {
+	sorted := slices.Sorted(slices.Values(score))
+	at := func(share float64) float64 { return sorted[int(share*float64(len(sorted)-1))] }
+
+	spread := (at(0.84) - at(0.16)) / 2
+	if !(spread > 0) {
+		return 0
+	}
+
+	return (at(1) - at(0.5)) / spread
 }
 
 // fineDrift improves a rough drift with which dry is s. Every round fits a response and takes a
