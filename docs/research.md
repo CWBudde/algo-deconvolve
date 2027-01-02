@@ -458,6 +458,26 @@ solve for `h` (least squares, usually per CTF band). Examples:
   - None of these constrains `|H|²` to a decay model. Adding the subband
     exponential-decay parametrisation of BUDDy (§5.6) to N-CTF + NMF is the
     combination proposed in §9 and, as far as this search found, unpublished.
+  - Package `joint` has the decay of the parametric layer behind one free energy per
+    third octave, and the NMF in both forms. What keeps room and source apart was
+    the question, and a source that is free or has 12 to 40 spectra does not do it. On the
+    development set of `bench`, updates of the room from the residual of the source model (per
+    bin or per third octave, per lag or as one factor, with and without a prior) gained up to
+    0.8 dB in the tails and lost up to 0.9 dB in the rooms when they started from the estimated room. From the
+    energies that `joint` uses, the best of them gained 0.1 dB in both medians and improved two recordings
+    fewer, and most lost. Misfit and sparsity of a free source (ℓ1, ℓ½ and
+    the logarithm), over a grid of room energies, tell no more about the energy of a band than a
+    constant does. What does is when the source stops: fitting held and stopped sources to the energy between two
+    onsets, the event model of `params`, brings the median error per band from 2.6 to 2.1 dB in
+    tails and from 4.4 to 4.1 dB in rooms.
+  - Much of what the direct sound gains has nothing to do with the free energies. The
+    estimated room as a smooth power filter, a free source and the gain of the paper, modelled
+    source over modelled recording, gain 1.8 and 1.9 dB (tails and rooms) where the suppression
+    of `dereverb` gains 1.1 and 1.1 dB. With the energies that the events give and the NMF it is 3.6 and 2.1 dB.
+  - Oracles on synthetic rooms mislead here. With the true energies per third octave the
+    gain is 4.1 dB, but in tails most of the difference comes from above 10 kHz, where those of
+    `bench` end and a click or a noise does not, and in rooms from below 450 Hz, where the late
+    field of the renderer steps up by 7 to 14 dB behind the image sources.
 - Variational Bayes / EM with a Kalman-filtered source (Schmid, Enzner et al. 2014;
   Gannot and others).
 - The 2020 joint dry-speech/system estimation of arXiv 2007.12581 [v].

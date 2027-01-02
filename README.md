@@ -39,6 +39,11 @@ other dry signal into the same space.
 > an impulse response from a `T60` per octave band, a `DRR` and a pre-delay
 > (band-filtered noise or velvet noise, a generic sparse early part, mono or
 > decorrelated stereo, direct path 1.0 at the pre-delay).
+> [joint/](joint/doc.go) models the recording as a source of a few spectra in a room whose energy per
+> third octave is read from the recording (Mohammadiha & Doclo 2016): on the same 85 scenarios the
+> SI-SDR rises by 2.4 dB in the synthetic tails and 1.8 dB in the rooms, where `Split` gains 0.9 and
+> 1.1 dB, but on 28 real recordings of music it is no better than `Split`. It is a package of its
+> own and not part of `Split`;
 > [informed/](informed/doc.go) is for the case where the dry signal is at hand:
 > `informed.Estimate` finds it in the recording and returns the measured impulse
 > response, robust against other sounds in the room (Lee 2025) and against a drift between the
@@ -118,7 +123,8 @@ early part becomes identifiable from the cross-relation between the channels.
 
 1. Parametric room estimation (`T60(f)`, `DRR`, pre-delay) and a synthesised IR.
 2. Linear-prediction dereverberation (WPE) and a "pseudo-intrusive" IR.
-3. Joint refinement with a subband decay operator and an NMF source prior.
+3. Joint refinement with a subband decay operator and an NMF source prior: package `joint` has the source and one
+   energy per third octave.
 4. Stereo refinement of the early reflections from the cross-relation.
 5. An informed mode for the case where the dry signal is known: package `informed`.
 

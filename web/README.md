@@ -208,4 +208,5 @@ AGENTS.md rule 7: every public layer is shown here or listed below.
 | `Options.Subtract`                                                    | Not shown yet; the page leaves it off, as is the default                 |
 | `wpe` by itself                                                       | Out of scope; `Split` runs `Subtract` with the option above only         |
 | `informed`                                                            | Not shown yet; it needs the dry signal of the recording as a second file |
+| `joint`                                                               | Not shown yet; it is a package of its own and not part of `Split`        |
 | `metrics`                                                             | Out of scope; it scores against a known truth                            |
