@@ -112,10 +112,11 @@ func (r jointDevelopmentRow) String() string {
 
 // TestJointDevelopment compares the settings of package joint on the development set of TestSplitDevelopment,
 // by the rule of that test, on the recordings with a room estimate: no chord falls by more than 0.5 dB and
-// no dry recording falls, the number that improve is within two of the most, and among those the sum of the
-// medians is the largest. It allows two and not one, as the settings were chosen with one on a
-// prototype that differs from the package in the start of the NMF. It takes minutes and asserts only that for the default,
-// so it runs only with ALGO_DECONVOLVE_CALIBRATE=1.
+// no dry recording falls, the number that improve is within one of the most, and among those the sum of the
+// medians is the largest. By the last part 6 components would be ahead of the default by 0.08 dB; the
+// settings were chosen on a prototype with another start of the NMF, where they were level, and were not
+// changed after the first run on Grid. It takes 9 minutes and asserts the other parts for the default, so it runs
+// only with ALGO_DECONVOLVE_CALIBRATE=1.
 func TestJointDevelopment(t *testing.T) {
 	if !calibrating() {
 		t.Skip("set ALGO_DECONVOLVE_CALIBRATE=1 to compare the settings of package joint")
@@ -148,7 +149,7 @@ func TestJointDevelopment(t *testing.T) {
 		t.Errorf("the default lowers a chord by %.2f dB and a dry recording by %.2f dB", -d.chords.Lowest, -d.control.Lowest)
 	}
 
-	if n := d.tails.Improved + d.rooms.Improved; n < most-2 {
+	if n := d.tails.Improved + d.rooms.Improved; n < most-1 {
 		t.Errorf("the default improves %d recordings, another setting %d", n, most)
 	}
 
