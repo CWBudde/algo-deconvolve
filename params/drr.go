@@ -5,20 +5,13 @@ import (
 	"math"
 	"slices"
 
+	"github.com/cwbudde/algo-deconvolve/internal/eventfit"
 	"github.com/cwbudde/algo-deconvolve/metrics"
 	mir "github.com/cwbudde/algo-dsp/measure/ir"
 	algofft "github.com/cwbudde/algo-fft"
 )
 
 const (
-	// curveClip bounds the cost by which one event can speak against a
-	// ratio.
-	curveClip = 25.0
-	// curveTemper scales the summed cost of the events before it is read as
-	// a likelihood: the frames of an event and the events of one response
-	// are not independent.
-	curveTemper = 0.3
-
 	// ratioPriorDB is the standard deviation in dB, around 0 dB, of the
 	// ratio in one band before anything is heard: rooms and mixes lie
 	// between about −15 and +15 dB. It matters only where the recording says
@@ -166,26 +159,6 @@ func commonT60(t60s []*FusedT60) ([]float64, bool) {
 	return sum, count > 0
 }
 
-// onsetFrames returns the onsets of x in frames of the event model.
-func onsetFrames(x []float64, fs float64) ([]int, error) {
-	nfft := 64
-	for float64(nfft) < 0.04*fs {
-		nfft *= 2
-	}
-
-	times, err := detectOnsets(x, fs, nfft, nfft/4)
-	if err != nil {
-		return nil, err
-	}
-
-	out := make([]int, len(times))
-	for i, t := range times {
-		out[i] = int(t * fs / float64(frameSamples(fs)))
-	}
-
-	return out, nil
-}
-
 // bandEvidence collects what the recording says about the ratio of direct
 // over reverberant energy, in dB, per band.
 type bandEvidence struct {
@@ -219,7 +192,7 @@ func (e *bandEvidence) addEvents(curves [][][]curve, channels int) int {
 	events := 0
 
 	for b, candidates := range curves {
-		sum := sumEvents(candidates)
+		sum := eventfit.Sum(candidates)
 		events += len(candidates[0])
 
 		for g := range sum {
@@ -228,45 +201,6 @@ func (e *bandEvidence) addEvents(curves [][][]curve, channels int) int {
 	}
 
 	return events
-}
-
-// sumEvents adds the curves of the events of one band, each relative to its
-// least value and limited to curveClip, scales the sum by curveTemper and
-// averages the likelihood over the candidates.
-func sumEvents(candidates [][]curve) curve {
-	sums := make([]curve, len(candidates))
-
-	for e := range candidates[0] {
-		least := math.Inf(1)
-
-		for _, events := range candidates {
-			least = math.Min(least, slices.Min(events[e][:]))
-		}
-
-		for c, events := range candidates {
-			for g, v := range events[e] {
-				sums[c][g] += curveTemper * math.Min(v-least, curveClip)
-			}
-		}
-	}
-
-	least := math.Inf(1)
-	for _, s := range sums {
-		least = math.Min(least, slices.Min(s[:]))
-	}
-
-	var out curve
-
-	for g := range out {
-		likelihood := 0.0
-		for _, s := range sums {
-			likelihood += math.Exp(-(s[g] - least) / 2)
-		}
-
-		out[g] = -2 * math.Log(likelihood/float64(len(sums))+1e-300)
-	}
-
-	return out
 }
 
 // ratios returns the ratio of reverberant over direct energy per band and the
@@ -287,7 +221,7 @@ func (e *bandEvidence) ratios() (r []float64, spread float64) {
 
 			for z := -2.0; z <= 2; z += 0.5 {
 				w := math.Exp(-z * z / 2)
-				sum += w * math.Exp(-e.cost[b].at(d+e.offset[b]+z*ratioBandDB)/2)
+				sum += w * math.Exp(-e.cost[b].At(d+e.offset[b]+z*ratioBandDB)/2)
 				norm += w
 			}
 
@@ -312,7 +246,7 @@ func (e *bandEvidence) ratios() (r []float64, spread float64) {
 		for d := ratioLow; d <= ratioAt(ratioCount-1); d += commonStepDB / 2 {
 			z := (d - level - e.offset[b]) / sd
 			at = append(at, d)
-			l = append(l, -z*z/2-e.cost[b].at(d)/2)
+			l = append(l, -z*z/2-e.cost[b].At(d)/2)
 		}
 
 		d, _ := posterior(at, l)

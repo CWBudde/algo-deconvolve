@@ -6,11 +6,9 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/cwbudde/algo-dsp/dsp/effects/restoration"
 	"github.com/cwbudde/algo-dsp/dsp/filter/bank"
 	"github.com/cwbudde/algo-dsp/dsp/separate"
 	"github.com/cwbudde/algo-dsp/measure/music/features"
-	"github.com/cwbudde/algo-dsp/measure/music/onset"
 	"github.com/cwbudde/algo-linalg"
 )
 
@@ -52,9 +50,6 @@ const (
 	// onsetMergeSeconds merges onsets of the signal and of its percussive
 	// part that lie closer than this.
 	onsetMergeSeconds = 0.02
-	// onsetRMSGateDB is the frame RMS, in dB below the loudest frame, below
-	// which onset.Detect reports no onset.
-	onsetRMSGateDB = 40.0
 )
 
 // EstimateT60 estimates the reverberation time per octave band from one
@@ -184,83 +179,6 @@ func digitalSilence(x []float64, fs, subframe float64) ([]features.Interval, err
 	return quiet, nil
 }
 
-// subframeEnergies returns the mean power per sample of x in each of frames
-// consecutive sub-frames of sub samples.
-func subframeEnergies(x []float64, sub, frames int) []float64 {
-	out := make([]float64, frames)
-
-	for k := range out {
-		sum := 0.0
-		for _, v := range x[k*sub : (k+1)*sub] {
-			sum += v * v
-		}
-
-		out[k] = sum / float64(sub)
-	}
-
-	return out
-}
-
-// noiseFloor returns the noise power per sample of each band: the lowest
-// value over time of the minimum-statistics estimate (Martin 2001, by
-// restoration.MinimumStatistics of algo-dsp) of the sub-frame energies of the
-// bands, taken over the frames after the first search window (over all frames
-// if the signal is shorter than that). The search window is that of the
-// paper, 1.536 s, or longer if the sub-frames are too long for it.
-func noiseFloor(energies [][]float64, hop float64) ([]float64, error) {
-	bands, frames := len(energies), len(energies[0])
-	window := math.Max(1.536, 3*8*hop)
-
-	ms, err := restoration.NewMinimumStatistics(restoration.MinimumStatisticsConfig{
-		Bins:          bands,
-		HopSeconds:    hop,
-		WindowSeconds: window,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("params: noise floor: %w", err)
-	}
-
-	settle := int(math.Ceil(window / hop))
-	if settle >= frames {
-		settle = 0
-	}
-
-	tracks := make([][]float64, bands)
-	frame := make([]float64, bands)
-	est := make([]float64, bands)
-
-	for k := range frames {
-		for b := range bands {
-			frame[b] = energies[b][k]
-		}
-
-		err = ms.Update(frame)
-		if err != nil {
-			return nil, fmt.Errorf("params: noise floor: %w", err)
-		}
-
-		if k < settle {
-			continue
-		}
-
-		err = ms.NoiseInto(est)
-		if err != nil {
-			return nil, fmt.Errorf("params: noise floor: %w", err)
-		}
-
-		for b := range bands {
-			tracks[b] = append(tracks[b], est[b])
-		}
-	}
-
-	out := make([]float64, bands)
-	for b, tr := range tracks {
-		out[b] = slices.Min(tr)
-	}
-
-	return out, nil
-}
-
 // findOnsets returns the onset times in seconds of x and of its percussive
 // part (separate.HPSS), merged and sorted: features.Extract and onset.Detect
 // on each, with an RMS gate onsetRMSGateDB below the loudest frame.
@@ -306,50 +224,6 @@ func findOnsets(x []float64, fs float64) ([]float64, error) {
 	}
 
 	return merged, nil
-}
-
-// detectOnsets runs features.Extract and onset.Detect on one signal.
-func detectOnsets(x []float64, fs float64, nfft, hop int) ([]float64, error) {
-	edges := []float64{}
-	for _, e := range features.DefaultBandEdges() {
-		if e < fs/2 {
-			edges = append(edges, e)
-		}
-	}
-
-	if len(edges) < 2 {
-		edges = []float64{0, fs / 2}
-	}
-
-	ch := [][]float64{x}
-
-	frames, err := features.Extract(ch, features.Config{
-		SampleRate: fs, FFTSize: nfft, Hop: hop, BandEdges: edges, Gate: 0,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("params: features: %w", err)
-	}
-
-	loudest := 0.0
-	for _, r := range frames.RMS {
-		loudest = math.Max(loudest, r)
-	}
-
-	if !(loudest > 0) {
-		return nil, nil
-	}
-
-	events, err := onset.Detect(ch, frames, onset.WithRMSGate(loudest*math.Pow(10, -onsetRMSGateDB/20)))
-	if err != nil {
-		return nil, fmt.Errorf("params: onsets: %w", err)
-	}
-
-	out := make([]float64, len(events))
-	for i, e := range events {
-		out[i] = e.Time
-	}
-
-	return out, nil
 }
 
 // candidate is a stretch of a band signal, in samples, to be fitted.
