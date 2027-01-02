@@ -106,6 +106,10 @@
 // TestInformedReal on the real recordings of DIFFRIR against the measured response. A part of
 // Grid that was fixed before the first run is scored always, and all of it with
 // ALGO_DECONVOLVE_CALIBRATE=1. TestInformedDevelopment compares its settings on the development set.
+// TestInformedDrift, TestInformedDriftBursts, TestInformedDriftReal and TestInformedDriftDevelopment do
+// the same for a dry signal that one clock played and another one recorded (docs/decisions.md item
+// 4.7). The drift is put into the recording by a conversion that shares nothing with the one that
+// takes it out.
 //
 // Voice is a synthetic voice, a dry source of its own next to those of Dry and
 // not part of DryKinds or Grid (docs/decisions.md item 2.6). TestVoiceCriterion and

@@ -20,7 +20,9 @@ import (
 // exactly 1.0 at PreDelay[0]. It stands on the time axis of the recording: if the response that
 // informed.Estimate returns starts before the recording, its first samples are left out, and if it
 // starts later, zeros are put before it, so that ŝ * ĥ compares with y as it stands. The bench
-// starts s and y together, so the pre-delay is then that of the true response.
+// starts s and y together, so the pre-delay is then that of the true response. ŝ stays at the clock of
+// its file: if a drift was corrected (informed.Result.Drift), ŝ * ĥ does not compare with y. Grid has
+// none.
 type Informed struct {
 	Options informed.Options
 }
