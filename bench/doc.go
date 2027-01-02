@@ -111,6 +111,14 @@
 // 4.7). The drift is put into the recording by a conversion that shares nothing with the one that
 // takes it out.
 //
+// Joint is the blind estimator of package joint of the library (PLAN.md item 5.1): a source of a few
+// spectra in a room whose energy per third octave is read from the recording. TestJointCriterion
+// scores its ŝ and ĥ on Grid next to those of Split: a part that was fixed before the first run always,
+// and all of it with ALGO_DECONVOLVE_CALIBRATE=1. TestJointDevelopment compares its settings, the two forms of the
+// cost among them, on the development set, TestJointSubtractDevelopment puts wpe.Subtract before it,
+// TestJointDry runs it on dry voices and strings that read as a room, and TestJointReal on the real
+// recordings of DIFFRIR.
+//
 // Voice is a synthetic voice, a dry source of its own next to those of Dry and
 // not part of DryKinds or Grid (docs/decisions.md item 2.6). TestVoiceCriterion and
 // TestVoiceSpeech check that a dry voice, synthetic or read by a person, does not
