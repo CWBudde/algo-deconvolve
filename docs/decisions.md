@@ -327,7 +327,7 @@ at least half their width do not count for the `T60`.
   recording the dry signal through `IR` explains 0.982 and 0.964 of the two channels, and
   `Explained` reads 0.993 and 0.995: what the 30 dB band leaves out, the filled gaps and the
   synthetic tail make the difference.
-- **Known limits**: the clocks of the two files must not drift apart (PLAN 4.7). A dry signal of another
+- **Known limits**: a drift between the clocks of the two files is corrected since item 4.7. A dry signal of another
   recording reads below 0.25 in `Explained`, but up to 0.65 if the recording is not much longer than
   the response. Sustained chords excite little between their partials: NPM −5.5 dB. Nobody has listened
   to a response.
@@ -360,6 +360,42 @@ at least half their width do not count for the `T60`.
   and `Direct` is never raised. Recordings that hardly correlate with their source can fall
   further than with `Split`, one by 23.8 dB from −25.9 dB. What arrives before 128 ms falls by 4.5 dB on
   the real recordings instead of 3.2 dB.
+
+### Item 4.7: the drift between two clocks in `informed`
+
+- `informed.Estimate` estimates one constant ratio between the clocks of the two files, converts the
+  dry signal by it, and reports it as `Result.Drift` in ppm, positive if the dry signal takes longer
+  in the recording than in its file. It always does, with both solvers; `Options.NoDrift` turns
+  it off. Where nothing is corrected the result is that of `NoDrift` bit for bit.
+- **Criteria**, fixed before the first run, on the 100 recordings of `TestInformedGrid`:
+  - (a) With a drift of 10, 30 and 100 ppm the median of `NPMBand` is at most 1 dB above that
+    without (`TestInformedDrift`): held, by 0.06 dB at most. Without the correction seven of them read
+    −0.3 dB instead of −25 dB at 100 ppm.
+  - (b) Without a drift nothing gets worse, as they are and with the bursts of 4.5 at both levels
+    (`TestInformedDriftBursts`): held. No drift was corrected in any of the 300.
+  - (c) The targets (a) to (c) of 4.5 hold: they do, by (b).
+- **Three steps**: cross-correlations of blocks of half a second, brought together by a delay that
+  grows with the time (Wang and Doclo 2016); Gauss-Newton steps on the robust loss of the residual; and
+  a correction only if the steps end and the drift is five times its standard error.
+- **Two ways to believe the first step.** The coherence of the blocks alone gave up drifts that it
+  had found, where long notes ring into each other in a reverberant room: 13 of 24 made-up recordings
+  of 8 to 30 s. There the best drift still stands out from all others by 11 times their spread or more, and
+  by 6 at most with a dry signal of another recording, so that from 8 on it is believed as well.
+  Neither `Grid` nor the development set holds such a signal; `TestEstimateDriftRinging` does.
+- **The conversion is `dsp/resample`, twice**, by two ratios of some thousand whose product is the one
+  wanted. One conversion alone needs a filter that grows with 1/drift, half a gigabyte at 1 ppm.
+- **Accepted: clicks lose 9 to 10 dB** in the median and up to 31 dB, from about −51 dB. They hold
+  energy up to half the sample rate, where no conversion is exact. What comes out of a converter does not.
+- **Real recordings**: DIFFRIR has one clock, and no drift is found in 36 of the 40, at most
+  0.14 ppm in the others. With dry files stretched by 50 ppm the drift
+  is found in all 40, off by 0.13 ppm in the median and 0.87 ppm at most, which does not change the scores
+  (`TestInformedDriftReal`). No recording with two real clocks was at hand.
+- **Cost**: 13 s with one channel take 6 % longer without a drift and 70 % with one; two channels 25 and
+  106 %.
+- **Known limits**: a ratio that changes, samples left out, and more than 300 ppm. One of 40 recordings of
+  the development set is not corrected at 2 ppm and loses 19 dB. Dense notes that ring for long can
+  still be missed from about 200 ppm on. In all of these `Drift` reads 0 or a mean, and only
+  `Explained` tells. A dry signal of another recording reads as one with a drift in 3 of 240 pairs.
 
 ## Browser demo
 
