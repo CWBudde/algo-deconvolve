@@ -907,6 +907,7 @@ Music-specific dereverberation and reverb estimation
 - D. Makris, A. Barják, M. Kaliakatsos-Papakostas, "A cold diffusion approach for percussive dereverberation," 2026. [v] https://arxiv.org/abs/2605.10256
 - Y. Zang, Z. Dai, M. D. Plumbley, Q. Kong, "Music source restoration," 2025 [v] https://arxiv.org/abs/2505.21827; MSRBench [v] https://arxiv.org/abs/2510.10995; challenge summary [v] https://arxiv.org/abs/2601.04343
 - K. Y. Lee, N. Meyer-Kahlen, K. Prawda, V. Välimäki, S. J. Schlecht, "AnyRIR: Robust non-intrusive room impulse response estimation in the wild," 2025. [v] https://arxiv.org/abs/2510.17788
+- L. Wang, S. Doclo, "Correlation maximization-based sampling rate offset estimation for distributed microphone arrays," _IEEE/ACM TASLP_ 24(3), 571–582, 2016 (the search for the drift between two clocks in `informed`). [v] https://uol.de/fileadmin/user_upload/mediphysik/ag/sigproc/download/papers/SP2015_47.pdf
 
 Homomorphic and higher-order statistics
 

@@ -41,8 +41,8 @@ other dry signal into the same space.
 > decorrelated stereo, direct path 1.0 at the pre-delay).
 > [informed/](informed/doc.go) is for the case where the dry signal is at hand:
 > `informed.Estimate` finds it in the recording and returns the measured impulse
-> response, robust against other sounds in the room (Lee 2025), with a synthetic decay
-> below the noise. What else exists is
+> response, robust against other sounds in the room (Lee 2025) and against a drift between the
+> clocks of two devices, with a synthetic decay below the noise. What else exists is
 > the bench that every estimator will be scored by: the synthetic ground truth in
 > [bench/](bench/doc.go) (dry signals, impulse responses and their noisy
 > convolution, generated from seeds; Polack tails of 0.3 s to 3 s and
