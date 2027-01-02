@@ -7,7 +7,7 @@ ignore ./node_modules
 
 require (
 	github.com/cwbudde/algo-dsp v0.20.0
-	github.com/cwbudde/algo-fft v0.8.0
+	github.com/cwbudde/algo-fft v0.8.1
 	github.com/cwbudde/algo-linalg v0.1.0
 	github.com/cwbudde/algo-vecmath v0.1.3
 	github.com/cwbudde/wav v0.1.4
