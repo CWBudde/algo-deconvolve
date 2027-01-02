@@ -95,11 +95,12 @@
 //     bit.
 //
 // On the 100 recordings below a drift of 10, 30 and 100 ppm is found to a hundredth of a sample
-// from start to end, and NPM is that without a drift to 0.05 dB in the median, where without the
-// correction 100 ppm leave −0.3 dB. In all of them, and with other sounds, none is corrected where
-// there is none (TestInformedDrift, TestInformedDriftBursts). On 40 real recordings of music a
-// drift of 50 ppm is found to 0.13 ppm in the median and 0.9 ppm at most, which changes the median
-// of NPM by 0.1 dB (TestInformedDriftReal).
+// from start to end in the median, and the median of NPM is that without a drift to 0.05 dB. On
+// seven of them 100 ppm leave an NPM of −0.3 dB without the correction. In none of the 100, with
+// other sounds or without, a drift is corrected where there is none (TestInformedDrift,
+// TestInformedDriftBursts). On 40 real recordings of music a drift of 50 ppm is found to 0.13 ppm in
+// the median and 0.9 ppm at most, which changes the median of NPM by 0.1 dB
+// (TestInformedDriftReal).
 //
 // # Results
 //
