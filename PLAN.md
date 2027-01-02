@@ -22,7 +22,7 @@ An item carries up to three lines:
   the first bench run, in the pull request that produces the numbers.
 
 **Order**: 5.1 comes next among the methods, 4.4 waits for it, and 9.1 waits for all
-of them. 4.7 to 4.9 depend on nothing. An upstream item is done when an item that names it needs it.
+of them. 4.8 and 4.9 depend on nothing. An upstream item is done when an item that names it needs it.
 
 ## Web demo
 
@@ -43,8 +43,10 @@ its layer to it.
       the page plays and plots.
 - [ ] 3.7 `web` — Show `informed` (docs/decisions.md 4.5): a second file for the dry signal, and
       the measured response in the plots and the convolution. Natively 13 s take 7 s with one channel, and
-      three minutes need 2.5 GB, which is close to the 4 GB of WebAssembly, so the page needs a
-      limit. `SolverWiener` takes a tenth of the time. Show `Result.Explained`.
+      three minutes need 2.5 to 3.2 GB, which is close to the 4 GB of WebAssembly, so the page needs a
+      limit. `SolverWiener` takes a tenth of the time. Show `Result.Explained`,
+      and `Result.Drift` next to it (4.7): with a drift `dry * IR` only fits the recording after the
+      dry signal was converted by it, and the package does not export its conversion.
 
 ## Parametric layer and scorer (§5.1)
 
@@ -93,14 +95,6 @@ its layer to it.
       **Refs:** Wang & Li 2025 (Rec-RIR, second stage); Lee 2025 (AnyRIR).
       **Done when:** early log-spectral distance beats the synthesised IR of 2.4,
       with no loss in per-band `T60` error.
-- [ ] 4.7 `informed` — Correct the drift between the clocks of the two files. Found in 4.5: half a
-      sample from start to end costs most of the accuracy (NPM −59 to −11 dB in a probe at
-      16 kHz), and two devices with clocks of their own reach that within about a second. So today
-      the dry signal has to be played and recorded by one device. Estimate the ratio of the clocks
-      from the delay along the recording, and resample the dry signal.
-      **Reuse:** `algo-dsp/dsp/resample` (see 0.24 for its level at high frequencies).
-      **Done when:** on recordings of `Grid` with a drift of 10 to 100 ppm `NPMBand` is within 1 dB
-      of that without drift in the median, and recordings without drift do not get worse.
 - [ ] 4.8 `informed` — The level of the direct path behind a loudspeaker, the miss of 4.5: on
       DIFFRIR the response is 4.4 dB too quiet against the measured one, because the direct path is
       taken to be flat outside of the 30 dB band of the dry signal. Two repairs failed: the
@@ -182,8 +176,8 @@ its layer to it.
 - [ ] 8.1 `cmd/algo-deconvolve` — CLI: WAV in; `direct.wav`, `ir.wav`,
       `ir-wet.wav` and a JSON with the room parameters out. Flags for the
       layer, the direct-sound definition (2.9) and the informed mode (docs/decisions.md 4.5):
-      the dry file, `LengthSeconds`, `MaxOffsetSeconds`, `NoTail`, `NoFill`. Print
-      `Explained`, and warn below 0.4 if the recording is several times as long as the response.
+      the dry file, `LengthSeconds`, `MaxOffsetSeconds`, `NoTail`, `NoFill`, `NoDrift`. Print
+      `Drift` and `Explained`, and warn below 0.4 if the recording is several times as long as the response.
       **Reuse:** `github.com/cwbudde/wav` for WAV input, as the siblings do;
       `internal/wavfile` for output.
 - [ ] 8.2 `bench` — Real-data runs on the corpus of `cmd/corpus`, skipped when it is

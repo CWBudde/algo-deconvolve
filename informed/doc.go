@@ -95,7 +95,7 @@
 //     Result.Drift is 0, and the result is that with Options.NoDrift to the bit.
 //
 // On the 100 recordings below a drift of 10, 30 and 100 ppm is found to a hundredth of a sample
-// from start to end in the median, and the median of NPM is that without a drift to 0.05 dB. On
+// from start to end in the median, and the median of NPM is that without a drift to 0.06 dB. On
 // seven of them 100 ppm leave an NPM of −0.3 dB without the correction. In none of the 100, with
 // other sounds or without, a drift is corrected where there is none (TestInformedDrift,
 // TestInformedDriftBursts). On 40 real recordings of music a drift of 50 ppm is found to 0.13 ppm in
