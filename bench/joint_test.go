@@ -255,6 +255,19 @@ func jointTargets(t *testing.T, cells []jointCell) {
 		}
 	}
 
+	var conditions []string
+
+	for _, c := range cells {
+		if c.counts() && !slices.Contains(conditions, c.Condition) {
+			conditions = append(conditions, c.Condition)
+			here := func(d jointCell) bool { return d.counts() && d.Condition == c.Condition }
+			gain, n := jointMedian(cells, here, func(d jointCell) float64 { return d.JointGain })
+			before, _ := jointMedian(cells, here, func(d jointCell) float64 { return d.Gain })
+			early, _ := jointMedian(cells, here, jointCell.early)
+			t.Logf("%-34s n %d: gain %+.2f dB, Split %+.2f dB; early distance %+.2f dB", c.Condition, n, gain, before, -early)
+		}
+	}
+
 	ahead, earlyAhead := jointShare(cells, counted, jointCell.ahead), jointShare(cells, counted, jointCell.early)
 	t.Logf("ahead in %.0f %% of those that count; early distance lower in %.0f %%", 100*ahead, 100*earlyAhead)
 
