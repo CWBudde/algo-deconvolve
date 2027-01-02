@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/cwbudde/algo-deconvolve/internal/eventfit"
 	"github.com/cwbudde/algo-deconvolve/metrics"
 	"github.com/cwbudde/algo-deconvolve/synth"
 )
@@ -804,7 +805,7 @@ func TestRoomFrameDrift(t *testing.T) {
 	early, late := 0, 0
 
 	for i, at := range onsets {
-		start, ok := eventStart(p, at)
+		start, ok := eventfit.Start(p, at)
 		if ok && p[start] > 10*p[start-1] {
 			if i < half {
 				early++
@@ -904,7 +905,7 @@ func TestEventCurves(t *testing.T) {
 
 	const dt, t60 = 0.01, 0.6
 
-	kernel := newDecayKernel(ln10e6/t60, dt)
+	kernel := eventfit.NewKernel(ln10e6/t60, dt)
 
 	for _, ratio := range []float64{-8, 0, 8} {
 		p := make([]float64, 300)
@@ -919,7 +920,7 @@ func TestEventCurves(t *testing.T) {
 			s[i] = math.Exp(-0.08 * float64(i-180))
 		}
 
-		kernel.apply(p, s)
+		kernel.Apply(p, s)
 
 		for i := range p {
 			p[i] = 1e-9 + s[i] + p[i]*math.Pow(10, -ratio/10)
@@ -930,7 +931,7 @@ func TestEventCurves(t *testing.T) {
 			t.Fatalf("%d curves for 3 events", len(curves))
 		}
 
-		sum := sumEvents([][]curve{curves})
+		sum := eventfit.Sum([][]curve{curves})
 		best := 0
 
 		for g := range sum {
