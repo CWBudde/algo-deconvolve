@@ -27,12 +27,14 @@
 //  1. Place. A Wiener deconvolution of the recording, whose loud frames are turned down, over all
 //     delays up to Options.MaxOffsetSeconds shows about where the direct path is. The response that
 //     is fitted starts 5 ms before.
-//  2. Start. Of seven Wiener deconvolutions with constants from 1 to 1e-6 each frequency takes the
+//  2. Clocks. If the dry signal takes longer or shorter in the recording than in its file, it is
+//     converted to the clock of the recording: see "Two clocks".
+//  3. Start. Of seven Wiener deconvolutions with constants from 1 to 1e-6 each frequency takes the
 //     one that leaves the lowest median residual in the frames in which the dry signal is loud.
-//  3. Fit. Five times, the expected level of the residual is read per frequency, what exceeds
+//  4. Fit. Five times, the expected level of the residual is read per frequency, what exceeds
 //     Options.Limit times that level is cut off in every bin of every frame, and the response
 //     moves towards the least squares of what is left.
-//  4. Finish. The direct path is the first peak of the response, in the excited band, that reaches
+//  5. Finish. The direct path is the first peak of the response, in the excited band, that reaches
 //     half of its largest sample. In every octave band the decay time is measured, and the response
 //     continued by a synthetic decay (package synth) from 5 dB above the point on at which it meets
 //     the noise (Lundeby et al. 1995), at the level that it has in the 15 dB before. What the
@@ -65,6 +67,39 @@
 //
 // SolverWiener is plain Wiener deconvolution Y·S*/(|S|² + λ), with the same place and finish. It is
 // a baseline, and a quick look.
+//
+// # Two clocks
+//
+// Two devices with clocks of their own are 10 to 50 ppm apart, and up to 200 ppm if both are at the
+// edge of what is usual. At 48 kHz that is half a sample after one second or less, and half a sample
+// from start to end already costs most of the accuracy at high frequencies. So the ratio of the
+// clocks is estimated, and the dry signal converted by it, so that the response belongs to the
+// clock of the recording. The literature calls this the estimation of a sampling rate offset. In
+// three steps:
+//
+//  1. Roughly. The dry signal and up to 256 blocks of half a second of the recording are
+//     cross-correlated around the place of the response, and the drift is the one between ±300 ppm
+//     at which the cross-correlations agree best when each is moved back by what the drift moves it.
+//     This is after L. Wang and S. Doclo, "Correlation maximization-based sampling rate offset
+//     estimation for distributed microphone arrays" (2016), who go through the possible offsets for
+//     the largest correlation coefficient after a correction of the phases in the STFT domain, and do
+//     so again after a conversion in the time domain. They take the coefficient at every frequency
+//     by itself. Here it is the sum over the excited band, and that of half a second instead
+//     of a frame, because one of the two signals is dry and the other reverberant.
+//  2. Finely. A response is fitted by a Wiener filter, and a Gauss-Newton step taken for the drift
+//     that lowers the robust loss of the residual, until a step moves the end of the recording by
+//     less than a hundredth of a sample. This part is not in that paper.
+//  3. If at all. The blocks have to agree, the steps have to come to an end, and the drift has to be
+//     five times its standard error, which is taken from 32 parts of the recording. Otherwise
+//     nothing is corrected, Result.Drift is 0, and the result is that with Options.NoDrift to the
+//     bit.
+//
+// On the 100 recordings below a drift of 10, 30 and 100 ppm is found to a hundredth of a sample
+// from start to end, and NPM is that without a drift to 0.05 dB in the median, where without the
+// correction 100 ppm leave −0.3 dB. In all of them, and with other sounds, none is corrected where
+// there is none (TestInformedDrift, TestInformedDriftBursts). On 40 real recordings of music a
+// drift of 50 ppm is found to 0.13 ppm in the median and 0.9 ppm at most, which changes the median
+// of NPM by 0.1 dB (TestInformedDriftReal).
 //
 // # Results
 //
@@ -106,11 +141,19 @@
 //
 // # Limits
 //
-//   - The clocks of the two files have to agree. A drift is not corrected, and it is the whole
-//     recording that counts: in a probe at 16 kHz half a sample from start to end cost most of the
-//     accuracy at the top (an NPM of −11 instead of −59 dB), and one and a half all of it. Two
-//     devices with clocks of their own are 10 to 50 ppm apart, which is half a sample at 48 kHz
-//     after one second or less. Explained falls with it.
+//   - One constant ratio of the clocks is corrected, up to 300 ppm. A ratio that changes along the
+//     recording, as with a clock that warms up, is corrected by about its mean only, and a player
+//     that leaves out or repeats samples not at all. Beyond 300 ppm nothing is corrected, and
+//     Result.Drift is 0. Such a file mostly has another sample rate than it says, 44.1 instead of
+//     48 kHz or the 0.1 % of video, and has to be converted before. A drift that is left lowers
+//     Explained.
+//   - In a recording of less than 1.2 s no drift is looked for, and in one of a few seconds it can be
+//     missed. A dry signal that does not belong to the recording now and then reads as one with a
+//     drift, mostly in such short ones: Explained tells. With SolverWiener and a noise about as loud
+//     as the recording the standard error of the drift is several times too small.
+//   - No conversion is exact right below half the sample rate. What comes out of a converter holds
+//     nothing there. Clicks made by a computer do, and after a correction the NPM of their response
+//     is about −45 dB at best, where without a drift it can be −70 dB.
 //   - The room has to stay as it is, and so do the source and the microphone.
 //   - Outside of Result.Band the response is not known. The direct path is assumed to be flat there,
 //     as the colouration convention of docs/research.md §1.2 has it. With a loudspeaker and a
@@ -132,7 +175,7 @@
 //
 // # Cost
 //
-// On one core of an Apple M5 Pro, at 48 kHz with the default options:
+// On one core of an Apple M5 Pro, at 48 kHz with the default options but for NoDrift:
 //
 //	                       robust   Wiener   memory of the process
 //	13 s, one channel      7.4 s    0.7 s
@@ -143,4 +186,15 @@
 // The time of the search for the response depends on Options.LengthSeconds and not on the
 // recording, which is why a short recording takes so long. Time and memory grow in proportion to
 // both.
+//
+// The search for a drift comes on top, with this much where there is none and where one is
+// corrected:
+//
+//	13 s, one channel      0.2 s and 2.2 s
+//	13 s, two channels     1.4 s and 6 s
+//	3 min, one channel     4 s and 18 s
+//	3 min, two channels    6 s and 28 s
+//
+// Where there is none it shares the start of the robust solver. With SolverWiener it takes 0.1 s
+// and 1.4 s for 13 s, and 3 s and 12 s for three minutes. The memory grows by up to 0.3 GB.
 package informed

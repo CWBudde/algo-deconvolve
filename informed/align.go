@@ -2,6 +2,7 @@ package informed
 
 import (
 	"math"
+	"slices"
 
 	"github.com/cwbudde/algo-deconvolve/metrics"
 )
@@ -24,6 +25,8 @@ const (
 	// arrivalSeconds is how far before the largest sample of the rough response the direct path
 	// is looked for, and arrivalShare the share of that sample that an earlier one has to reach.
 	arrivalSeconds, arrivalShare = 0.1, 0.25
+	// places is the number of stretches that are looked at for a drift.
+	places = 2
 	// edgeOctaves is the width of the transition outside of an interval of the excited band.
 	edgeOctaves = 1.0 / 12
 )
@@ -37,34 +40,40 @@ type arrival struct{ first, largest int }
 // within channelSeconds of the first. Where the dry signal excites few frequencies, or the direct
 // path is weak, the largest sample can be a reflection: newResponse decides, by the better
 // response of the solver.
-func align(recording [][]float64, dry []float64, band metrics.Band, sampleRate, limit int) ([]arrival, error) {
+//
+// loud holds the places to look at for a drift, loud[i][c] place i in channel c: the largest
+// sample, and since a drift smears a peak, so that single samples say little, the middles of the
+// parts of the rough response with the most energy (candidates).
+func align(recording [][]float64, dry []float64, band metrics.Band, sampleRate, limit int) (out []arrival, loud [][]int, err error) {
 	// With this length a lag within the limit is not taken for another one.
 	t, err := newTransform(max(len(recording[0]), len(dry)) + limit + 1)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	f, err := newFrames(sampleRate)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	s, y := t.bins(), t.bins()
 
 	err = t.spectrum(s, dry, 0)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	mask := excited(band, len(s), sampleRate)
 	added := neighbourhood(s, sampleRate)
 	lo, hi := max(-limit, 1-len(dry)), min(limit, len(recording[0])-1)
-	out := make([]arrival, len(recording))
+	lowest, highest := lo, hi
+	out = make([]arrival, len(recording))
+	spread := int(channelSeconds * float64(sampleRate))
 
 	for c, x := range recording {
 		noise, err := limited(t, f, y, x)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
 		// The energy of the noise at a bin over that of the response.
@@ -80,19 +89,54 @@ func align(recording [][]float64, dry []float64, band metrics.Band, sampleRate, 
 
 		h, err := t.signal(y)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
 		if c > 0 {
-			spread := int(channelSeconds * float64(sampleRate))
 			lo, hi = max(lo, out[0].first-spread), min(hi, out[0].largest+spread)
 		}
 
-		out[c] = find(func(lag int) float64 { return math.Abs(h[(lag+len(h))%len(h)]) },
-			lo, hi, int(arrivalSeconds*float64(sampleRate)))
+		at := func(lag int) float64 { return math.Abs(h[(lag+len(h))%len(h)]) }
+		out[c] = find(at, lo, hi, int(arrivalSeconds*float64(sampleRate)))
+
+		// That filter undoes the dry signal as a whole, and it leans on the high frequencies,
+		// because limited leaves about the same of all. If the clocks drift apart these agree the
+		// least, and what the filter fails to undo covers the response. A correlation in which all
+		// frequencies count the same bears a drift.
+		noise.over(len(y), func(k int, v float64) {
+			y[k] = times(y[k], power(s[k])+alignShare*added[k]+scale*v)
+		})
+
+		for k, v := range neighbourhood(y, sampleRate) {
+			if v > 0 {
+				y[k] = times(y[k], mask[k]/math.Sqrt(v))
+			}
+		}
+
+		h, err = t.signal(y)
+		if err != nil {
+			return nil, nil, err
+		}
+
+		half := smear(min(len(x), len(dry)))
+
+		if c == 0 {
+			lags := loudestStretches(at, lowest, highest, half, places)
+			// Among few sounds a single sample can be right by chance, so it comes second.
+			for _, lag := range slices.Insert(lags, 1, out[0].largest) {
+				loud = append(loud, []int{lag})
+			}
+
+			continue
+		}
+
+		for i, place := range loud {
+			near := loudestStretches(at, max(lowest, place[0]-spread), min(highest, place[0]+spread), half, 1)
+			loud[i] = append(place, near[0])
+		}
 	}
 
-	return out, nil
+	return out, loud, nil
 }
 
 // find returns the arrival in a response with the magnitudes at, from lag lo to lag hi.
@@ -111,6 +155,47 @@ func find(at func(lag int) float64, lo, hi, before int) arrival {
 	}
 
 	return a
+}
+
+// loudestStretches returns the middles of up to count stretches of 2·half+1 samples of a response
+// with the magnitudes at from lag lo to lag hi, in the order of their energy. No two of them
+// overlap.
+func loudestStretches(at func(lag int) float64, lo, hi, half, count int) []int {
+	// sums holds the energy before every lag.
+	sums := make([]float64, hi-lo+2)
+	for i := range hi - lo + 1 {
+		sums[i+1] = sums[i] + at(lo+i)*at(lo+i)
+	}
+
+	var out []int
+
+	for range count {
+		most, loud := 0.0, 0
+
+		for i := 0; i <= hi-lo; i++ {
+			if k := slices.IndexFunc(out, func(lag int) bool { return max(lag-lo-i, i+lo-lag) <= 2*half }); k >= 0 {
+				i = out[k] - lo + 2*half
+
+				continue
+			}
+
+			if sum := sums[min(i+half, hi-lo)+1] - sums[max(i-half, 0)]; sum > most {
+				most, loud = sum, lo+i
+			}
+		}
+
+		if most == 0 {
+			break
+		}
+
+		out = append(out, loud)
+	}
+
+	if out == nil {
+		out = []int{lo}
+	}
+
+	return out
 }
 
 // limited writes the spectrum of x to dst after what is much louder than usual at its frequency
